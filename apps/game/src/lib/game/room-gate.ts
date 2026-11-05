@@ -7,8 +7,11 @@
  * The room's level is measured while nobody should sing yet: before the voice's first note.
  */
 
-/** The lowest level that counts, before (or without) a measurement: about -28 dBFS. */
-export const PHONE_MIN_LEVEL = 0.04;
+/**
+ * The lowest level that counts, before (or without) a measurement: about -32 dBFS. Measured on an
+ * Android phone held in hand: singing peaks at 0.03 to 0.1, the TV's vocals across the room at 0.01 to 0.02.
+ */
+export const PHONE_MIN_LEVEL = 0.025;
 /** The highest it goes, however loud the room: a singer at the phone stays above it. */
 export const PHONE_MAX_LEVEL = 0.15;
 /** How far above the room's typical level a frame must be. */
