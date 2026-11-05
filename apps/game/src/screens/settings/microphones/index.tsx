@@ -8,9 +8,7 @@ import TitleBar from "~/components/title-bar";
 import CardGrid, { type GridCard } from "~/components/ui/card-grid";
 import { t } from "~/lib/i18n";
 import { playSound } from "~/lib/sound";
-import { settingsStore } from "~/stores/settings";
-
-const MAX_MICROPHONES = 4;
+import { MAX_MICROPHONES, settingsStore } from "~/stores/settings";
 
 export default function MicrophonesScreen() {
   const navigate = useNavigate();

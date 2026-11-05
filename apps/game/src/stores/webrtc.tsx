@@ -2,6 +2,7 @@ import { ReactiveMap } from "@solid-primitives/map";
 import { createEffect, createMemo, on, onCleanup, untrack } from "solid-js";
 
 import { orpcClient } from "~/lib/orpc";
+import { phoneMics } from "~/lib/phone-mic";
 import { createHostConnection, type HostConnection } from "~/lib/webrtc/host-connection";
 import { getIceServers } from "~/lib/webrtc/ice-servers";
 
@@ -47,6 +48,7 @@ const abortableSleep = (ms: number, signal: AbortSignal) =>
 
 function createWebRTCStore() {
   const connections = new ReactiveMap<string, HostConnection>();
+  phoneMics.setConnectedSource((userId) => connections.has(userId));
   // A phone sends its offer and candidates as separate requests, so a candidate can arrive first.
   const pendingIceCandidates = new Map<string, PendingCandidate[]>();
   // Each phone's signals are handled in order, but a slow one (or a slow API call) doesn't hold up the others.
@@ -230,6 +232,8 @@ function createWebRTCStore() {
     startSignaling,
     stopSignaling,
     closeConnection,
+    /** Whether `userId`'s phone has a connection (it may be recovering from a dropout). Reactive. */
+    isConnected: (userId: string) => connections.has(userId),
   };
 }
 

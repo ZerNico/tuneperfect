@@ -2,10 +2,12 @@ import { implement } from "@orpc/server";
 import {
   CONTROL_CHANNEL_FEATURE,
   gameContract,
+  PHONE_MIC_FEATURE,
   REMOTE_FEATURE,
   type SongSummary,
 } from "@tuneperfect/webrtc/contracts/game";
 
+import { phoneMics, watchPhoneMic } from "~/lib/phone-mic";
 import { dispatchRemote, watchRemote } from "~/lib/remote";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
@@ -46,7 +48,7 @@ export const gameRouter = os.router({
   ping: os.ping.handler(async () => ({
     timestamp: Date.now(),
     libraryVersion: currentLibrary().version,
-    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE],
+    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE, PHONE_MIC_FEATURE],
   })),
 
   songs: {
@@ -60,5 +62,14 @@ export const gameRouter = os.router({
   remote: {
     watch: os.remote.watch.handler(({ context, signal }) => watchRemote(context.userId, signal)),
     act: os.remote.act.handler(({ context, input }) => dispatchRemote(context.userId, input)),
+  },
+
+  mic: {
+    watch: os.mic.watch.handler(({ context, signal }) => watchPhoneMic(context.userId, signal)),
+    set: os.mic.set.handler(({ context, input }) => {
+      phoneMics.set(context.userId, input.on);
+      return phoneMics.state(context.userId);
+    }),
+    clock: os.mic.clock.handler(() => ({ time: performance.now() })),
   },
 });

@@ -4,6 +4,7 @@ import * as v from "valibot";
 import RemoteSheet from "~/components/remote/remote-sheet";
 import { GameConnectionProvider } from "~/contexts/game-client";
 import { sessionQueryOptions } from "~/lib/auth";
+import { createPhoneMic, PhoneMicProvider } from "~/lib/phone-mic";
 import { createRemote, RemoteProvider } from "~/lib/remote";
 import { tryCatch } from "~/lib/utils/try-catch";
 import { createGameConnection } from "~/lib/webrtc/game-connection";
@@ -27,12 +28,16 @@ function LobbyLayout() {
   const gameConnection = createGameConnection();
   // Likewise one follow of the game's remote state, so the pop-up works on every lobby screen.
   const remote = createRemote(gameConnection);
+  // And one microphone: singing with this phone carries on while browsing the other lobby screens.
+  const phoneMic = createPhoneMic(gameConnection);
 
   return (
     <GameConnectionProvider client={gameConnection.client}>
       <RemoteProvider remote={remote}>
-        <Outlet />
-        <RemoteSheet />
+        <PhoneMicProvider mic={phoneMic}>
+          <Outlet />
+          <RemoteSheet />
+        </PhoneMicProvider>
       </RemoteProvider>
     </GameConnectionProvider>
   );

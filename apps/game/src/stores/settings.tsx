@@ -16,6 +16,7 @@ const defaultSettings: SettingsStore = {
     singingView: "classic",
     outputLatency: 0,
     visualEffects: "full",
+    phoneMicrophones: true,
   },
   volume: {
     master: 1,
@@ -43,6 +44,9 @@ export const updateSettings = settingsStoreInstance.updateSettings;
 export const initializeSettings = settingsStoreInstance.initialize;
 
 export type Microphone = SettingsStore["microphones"][number];
+/** Players per round, so microphones: wired ones and phones together. */
+export const MAX_MICROPHONES = 4;
+
 export type VolumeSettings = SettingsStore["volume"];
 export type GeneralSettings = SettingsStore["general"];
 

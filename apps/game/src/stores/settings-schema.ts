@@ -46,6 +46,8 @@ export const settingsStoreSchema = v.object({
     singingView: v.fallback(v.picklist(["classic", "scrolling"]), "classic"),
     outputLatency: v.fallback(v.number(), 0),
     visualEffects: v.fallback(v.picklist(["full", "reduced"]), "full"),
+    /** Players in the lobby may sing with their phone (see `~/lib/phone-mic`). */
+    phoneMicrophones: v.fallback(v.boolean(), true),
   }),
   volume: section({
     master: v.fallback(v.number(), 1),

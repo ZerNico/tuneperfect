@@ -126,7 +126,7 @@ export function createPlayer(options: Accessor<CreatePlayerOptions>) {
       const beatMs = beatToMsWithoutGap(song, 1);
       for (let beat = from + 1; beat <= target; beat++) {
         const endMs = beatToMs(song, beat + 1) + delay;
-        if (!ending && !isBeatCovered(endMs, latest, nowMs)) break;
+        if (!ending && !isBeatCovered(endMs, latest, nowMs, game.streamTimeout?.(options().index))) break;
         processBeat(beat, beatPitch(timeline, endMs, beatMs));
         lastScoredBeat = beat;
       }

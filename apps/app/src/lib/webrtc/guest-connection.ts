@@ -20,6 +20,8 @@ export interface GuestConnection {
   gameRpcChannel: RTCDataChannel;
   /** For small, urgent calls, once the game serves it (see `GameLink`). Not waited for: older games ignore it. */
   gameControlChannel: RTCDataChannel;
+  /** Pitch frames while this phone is a microphone (see `~/lib/phone-mic`). Older games ignore it too. */
+  gameMicChannel: RTCDataChannel;
   /** An offer for the game; with `iceRestart`, one that finds a new network path for this same connection. */
   createOffer: (options?: { iceRestart?: boolean }) => Promise<string>;
   setAnswer: (answerSdp: string) => Promise<void>;
@@ -40,6 +42,9 @@ export function createGuestConnection(
   const gameRpcChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameRpc);
   // Its own stream: ordered within itself (a press's down before its up), independent of the main one.
   const gameControlChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameControl);
+  // Ordered: the game drops a frame older than the newest it has.
+  const gameMicChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameMic);
+  gameMicChannel.binaryType = "arraybuffer";
   const channelSetup = setupDataChannelHandlers(gameRpcChannel, {
     onOpen: () => callbacks.onChannelOpen(),
     onClose: () => callbacks.onChannelClose(),
@@ -106,9 +111,20 @@ export function createGuestConnection(
 
     gameRpcChannel.close();
     gameControlChannel.close();
+    gameMicChannel.close();
     pc.close();
     iceBuffer.clear();
   };
 
-  return { pc, gameRpcChannel, gameControlChannel, createOffer, setAnswer, addIceCandidate, setIceServers, close };
+  return {
+    pc,
+    gameRpcChannel,
+    gameControlChannel,
+    gameMicChannel,
+    createOffer,
+    setAnswer,
+    addIceCandidate,
+    setIceServers,
+    close,
+  };
 }

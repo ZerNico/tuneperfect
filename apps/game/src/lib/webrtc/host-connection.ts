@@ -8,6 +8,7 @@ import {
   WEBRTC_CONFIG,
 } from "@tuneperfect/webrtc/utils";
 
+import { phoneMics } from "../phone-mic";
 import { type GameRouterContext, gameRouter } from "./router";
 
 export interface HostConnectionCallbacks {
@@ -43,6 +44,10 @@ export function createHostConnection(
 
   const handleDataChannel = (event: RTCDataChannelEvent) => {
     const channel = event.channel;
+    if (channel.label === WEBRTC_CONFIG.channels.gameMic) {
+      serveMic(channel);
+      return;
+    }
     // Older phones also open an unused "app-rpc" channel; it closes with the connection.
     if (!servedLabels.includes(channel.label)) return;
 
@@ -62,6 +67,23 @@ export function createHostConnection(
     });
     channels.set(channel, () => {
       stopServing?.();
+      setup.cleanup();
+      channel.close();
+    });
+  };
+
+  /** The phone's pitch frames while it's a microphone: binary messages, no calls. */
+  const serveMic = (channel: RTCDataChannel) => {
+    channel.binaryType = "arraybuffer";
+    const setup = setupDataChannelHandlers(channel, {
+      onMessage: (data) => {
+        if (data instanceof ArrayBuffer) phoneMics.receive(userId, data, performance.now());
+      },
+      onError: (event) => {
+        console.error(`[WebRTC] ${channel.label} channel error for user ${userId}:`, event);
+      },
+    });
+    channels.set(channel, () => {
       setup.cleanup();
       channel.close();
     });

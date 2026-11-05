@@ -4,6 +4,7 @@ import { type Accessor, batch, createEffect, createMemo, createSignal, type JSX,
 import type { SongPlayerRef } from "~/components/song-player";
 import { native } from "~/lib/native/client";
 import { logPerfReport, pauseFrames, recordClock, recordFrame, timeCall } from "~/lib/perf";
+import { phoneMics } from "~/lib/phone-mic";
 import { beatToMs, beatToMsWithoutGap, msToBeat, msToBeatWithoutGap } from "~/lib/ultrastar/bpm";
 import type { Song } from "~/lib/ultrastar/song";
 import { tryCatch } from "~/lib/utils/try-catch";
@@ -12,7 +13,6 @@ import { settingsStore } from "~/stores/settings";
 
 import { GameContext, type GameContextValue } from "./game-context";
 import { createLivePitch, createSimulatedLivePitch } from "./live-pitch";
-import { STREAM_TIMEOUT_MS } from "./score-loop";
 import { compareScoringEnabled } from "./scoring-comparison";
 import { createSimulatedSinger, simulatedSingerAccuracy } from "./simulated-singer";
 
@@ -57,9 +57,27 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   });
   const delays = () => players().map((p) => p?.microphone.delay ?? 0);
 
+  // Wired microphones record natively, in the order of their players; phones send their own frames.
+  const sources = untrack(() => {
+    const native: number[] = [];
+    const phones: { player: number; userId: string }[] = [];
+    for (const [player, selection] of players().entries()) {
+      if (!selection) continue;
+      if (selection.phone) phones.push({ player, userId: selection.phone.userId });
+      else native.push(player);
+    }
+    return { native, phones };
+  });
+
   // The voice, live from the pitch stream: scoring and the scrolling view read it.
-  const livePitch = simulatedSinger ? createSimulatedLivePitch(simulatedSinger, untrack(delays)) : createLivePitch();
+  const livePitch = simulatedSinger
+    ? createSimulatedLivePitch(simulatedSinger, untrack(delays))
+    : createLivePitch(sources);
   onCleanup(() => livePitch.dispose());
+
+  // Phones show they're singing (and keep their screens on) for as long as the round runs.
+  phoneMics.setSinging(sources.phones.map((phone) => phone.userId));
+  onCleanup(() => phoneMics.setSinging([]));
   // Development: the per-beat pitch requests scoring used before, scored on the side to compare.
   const comparingScoring = compareScoringEnabled();
 
@@ -80,15 +98,20 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     recording = (async () => {
       await teardown;
       if (disposed) return false;
+      const all = players();
+      const microphones = sources.native.flatMap((player) => all[player]?.microphone ?? []);
+      // Only phones: nothing to record here.
+      if (microphones.length === 0) return false;
       await native.recording.start({
-        microphones: roundStore.settings()?.songs[0]?.players.map((p) => p?.microphone) ?? [],
+        microphones,
         playbackEnabled: settingsStore.general().micPlaybackEnabled,
         playbackVolume: settingsStore.volume().micPlayback,
       });
       return true;
     })();
 
-    if (!(await recording) || disposed) return false;
+    await recording;
+    if (disposed) return false;
 
     setStarted(true);
     setPlaying(true);
@@ -118,7 +141,8 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     if (!current || !untrack(started) || untrack(finishing)) return;
 
     // The stream's frames arrive a little after they were sung, so that's waited for too.
-    const tailMs = Math.max(0, ...untrack(micDelays)) + beatToMsWithoutGap(current, 1) + STREAM_TIMEOUT_MS;
+    const timeout = Math.max(0, ...untrack(players).map((_, index) => livePitch.timeout(index)));
+    const tailMs = Math.max(0, ...untrack(micDelays)) + beatToMsWithoutGap(current, 1) + timeout;
     await new Promise((resolve) => setTimeout(resolve, tailMs));
     const last = comparingScoring
       ? await tryCatch(native.pitch.get({ windowMs: beatToMsWithoutGap(current, 1) }))
@@ -269,7 +293,12 @@ export function createGame(options: Accessor<CreateGameOptions>) {
           const result = simulatedSinger
             ? // The analysis covers the beat that just ended, so the singer is asked about its middle.
               untrack(delays).map((delay, mic) => simulatedSinger.hzAt(mic, untrack(ms) - delay - windowMs / 2))
-            : await timeCall("getPitches", () => native.pitch.get({ windowMs }));
+            : // By native microphone, so by player (phones have none: they get nothing here).
+              await timeCall("getPitches", () => native.pitch.get({ windowMs })).then((byMic) => {
+                const byPlayer: (number | null)[] = [];
+                for (const [mic, player] of sources.native.entries()) byPlayer[player] = byMic[mic] ?? null;
+                return byPlayer;
+              });
           if (request < appliedPitchRequest) return;
           appliedPitchRequest = request;
           setPitches(result);
@@ -347,6 +376,7 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     playerCount,
     finishing,
     pitchTimeline: livePitch.timeline,
+    streamTimeout: livePitch.timeout,
   };
 
   const Provider = (props: { children: JSX.Element }) => (

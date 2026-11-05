@@ -10,7 +10,7 @@ import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { native } from "~/lib/native/client";
 import { notify } from "~/lib/toast";
-import { getColorVar } from "~/lib/utils/color";
+import { getColorVar, MIC_COLORS } from "~/lib/utils/color";
 import { type Microphone, settingsStore } from "~/stores/settings";
 
 const route = getRouteApi("/settings/microphones/$id");
@@ -144,7 +144,7 @@ export default function MicrophoneScreen() {
                 onChange: (color: string) => {
                   setMicrophone((prev) => ({ ...prev, color }));
                 },
-                options: ["sky", "red", "blue", "green", "pink", "purple", "yellow", "orange"],
+                options: [...MIC_COLORS],
                 renderValue: (color: string | null) => (
                   <div
                     class="h-8 w-8 rounded-full border-[0.2cqw] border-white"
