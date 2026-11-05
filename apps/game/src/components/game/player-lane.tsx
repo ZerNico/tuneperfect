@@ -1,8 +1,12 @@
 import { createMemo, Show, untrack } from "solid-js";
+import IconPhone from "~icons/ph/device-mobile-fill";
 
 import { useGame } from "~/lib/game/game-context";
 import { createPlayer } from "~/lib/game/player";
+import { t } from "~/lib/i18n";
+import { phoneMics } from "~/lib/phone-mic";
 import { beatToMs } from "~/lib/ultrastar/bpm";
+import { roundStore } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
 
 import Avatar from "../ui/avatar";
@@ -27,6 +31,12 @@ export default function PlayerLane(props: PlayerLaneProps) {
   // Chosen once per round; switching mid-song would rebuild the lane.
   // Read once: a lane never switches views mid-round.
   const view = untrack(() => settingsStore.general().singingView);
+  // A phone singer whose phone went quiet (locked, out of WiFi): says why nothing is scored, and
+  // goes away by itself once it's back.
+  const phonePaused = () => {
+    const phone = roundStore.settings()?.songs[0]?.players[props.index]?.phone;
+    return !!phone && game.playing() && phoneMics.paused(phone.userId);
+  };
 
   // Hide the lane during long breaks: more than 20s to the next phrase hides it, 10s before it
   // shows again. Recomputed every frame, but only notifies when the flag flips.
@@ -91,6 +101,18 @@ export default function PlayerLane(props: PlayerLaneProps) {
                 >
                   {player().username}
                 </span>
+                <Show when={phonePaused()}>
+                  <span
+                    class="flex items-center gap-[0.3cqw] rounded-[0.4cqw] bg-black/40 font-bold text-white/90 [text-box:trim-both_cap_alphabetic]"
+                    classList={{
+                      "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
+                      "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
+                    }}
+                  >
+                    <IconPhone />
+                    {t("game.phonePaused")}
+                  </span>
+                </Show>
               </div>
             )}
           </Show>

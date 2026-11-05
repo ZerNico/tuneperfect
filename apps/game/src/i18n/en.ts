@@ -38,6 +38,8 @@ const en = {
     lobbyDescription: "Manage the party you are in and invite your friends.",
     settingsDescription: "Change your settings or add your songs and microphones.",
     microphoneRequired: "You have no microphones configured. Go to settings to add one.",
+    microphoneOrPhoneRequired:
+      "You have no microphones configured. Add one in the settings, or go online so players can sing with their phones.",
   },
   quit: {
     title: "Quit Game",
@@ -82,6 +84,12 @@ const en = {
     start: "Start",
     selectPlayer: "Select Player",
     micLabel: "Mic {{number}}",
+    phoneLabel: "Phone",
+    phoneJoin: "Scan and tap Sing with this phone",
+    phonePaused: "Phone paused",
+    sitsOut: "Sits out",
+    sitOut: "Sit this song out",
+    singAlong: "Sing this song",
     playerRequired: "Please select at least one player",
   },
   sing: {
@@ -172,6 +180,7 @@ const en = {
     bonus: "Bonus",
   },
   game: {
+    phonePaused: "Phone paused",
     pause: {
       resume: "Resume",
       restart: "Restart",
@@ -247,6 +256,14 @@ const en = {
         threshold: "Threshold",
         level: "Level",
         noDevice: "Choose a microphone first.",
+        phones: "Phones",
+        phonesOn: "Players can sing with their phone",
+        phonesOff: "Off",
+        phonesEnabled: "Sing with phones",
+        phonesHow:
+          "Players in the lobby open the app and tap Sing with this phone. The phone works out their pitch and sends only that, no audio.",
+        phonesSpots: "Phones and microphones share the {{count}} player spots.",
+        phonesOffline: "Go online to let players join with their phones.",
       },
       localPlayers: {
         title: "Local Players",

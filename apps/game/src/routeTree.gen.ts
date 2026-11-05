@@ -40,6 +40,7 @@ import { Route as SettingsLocalPlayersIndexRouteImport } from './routes/settings
 import { Route as SettingsLocalPlayersIdRouteImport } from './routes/settings/local-players/$id'
 import { Route as SettingsMicrophonesIndexRouteImport } from './routes/settings/microphones/index'
 import { Route as SettingsMicrophonesIdRouteImport } from './routes/settings/microphones/$id'
+import { Route as SettingsMicrophonesPhonesRouteImport } from './routes/settings/microphones/phones'
 import { Route as SettingsSongsIndexRouteImport } from './routes/settings/songs/index'
 import { Route as SettingsSongsPathRouteImport } from './routes/settings/songs/$path'
 import { Route as SettingsVolumeIndexRouteImport } from './routes/settings/volume/index'
@@ -201,6 +202,12 @@ const SettingsMicrophonesIdRoute = SettingsMicrophonesIdRouteImport.update({
   path: '/settings/microphones/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsMicrophonesPhonesRoute =
+  SettingsMicrophonesPhonesRouteImport.update({
+    id: '/settings/microphones/phones',
+    path: '/settings/microphones/phones',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SettingsSongsIndexRoute = SettingsSongsIndexRouteImport.update({
   id: '/settings/songs/',
   path: '/settings/songs/',
@@ -244,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/party/versus/settings': typeof PartyVersusSettingsRoute
   '/settings/local-players/$id': typeof SettingsLocalPlayersIdRoute
   '/settings/microphones/$id': typeof SettingsMicrophonesIdRoute
+  '/settings/microphones/phones': typeof SettingsMicrophonesPhonesRoute
   '/settings/songs/$path': typeof SettingsSongsPathRoute
   '/party/tic-tac-toe/': typeof PartyTicTacToeIndexRoute
   '/party/versus/': typeof PartyVersusIndexRoute
@@ -280,6 +288,7 @@ export interface FileRoutesByTo {
   '/party/versus/settings': typeof PartyVersusSettingsRoute
   '/settings/local-players/$id': typeof SettingsLocalPlayersIdRoute
   '/settings/microphones/$id': typeof SettingsMicrophonesIdRoute
+  '/settings/microphones/phones': typeof SettingsMicrophonesPhonesRoute
   '/settings/songs/$path': typeof SettingsSongsPathRoute
   '/party/tic-tac-toe': typeof PartyTicTacToeIndexRoute
   '/party/versus': typeof PartyVersusIndexRoute
@@ -317,6 +326,7 @@ export interface FileRoutesById {
   '/party/versus/settings': typeof PartyVersusSettingsRoute
   '/settings/local-players/$id': typeof SettingsLocalPlayersIdRoute
   '/settings/microphones/$id': typeof SettingsMicrophonesIdRoute
+  '/settings/microphones/phones': typeof SettingsMicrophonesPhonesRoute
   '/settings/songs/$path': typeof SettingsSongsPathRoute
   '/party/tic-tac-toe/': typeof PartyTicTacToeIndexRoute
   '/party/versus/': typeof PartyVersusIndexRoute
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/party/versus/settings'
     | '/settings/local-players/$id'
     | '/settings/microphones/$id'
+    | '/settings/microphones/phones'
     | '/settings/songs/$path'
     | '/party/tic-tac-toe/'
     | '/party/versus/'
@@ -391,6 +402,7 @@ export interface FileRouteTypes {
     | '/party/versus/settings'
     | '/settings/local-players/$id'
     | '/settings/microphones/$id'
+    | '/settings/microphones/phones'
     | '/settings/songs/$path'
     | '/party/tic-tac-toe'
     | '/party/versus'
@@ -427,6 +439,7 @@ export interface FileRouteTypes {
     | '/party/versus/settings'
     | '/settings/local-players/$id'
     | '/settings/microphones/$id'
+    | '/settings/microphones/phones'
     | '/settings/songs/$path'
     | '/party/tic-tac-toe/'
     | '/party/versus/'
@@ -464,6 +477,7 @@ export interface RootRouteChildren {
   PartyVersusSettingsRoute: typeof PartyVersusSettingsRoute
   SettingsLocalPlayersIdRoute: typeof SettingsLocalPlayersIdRoute
   SettingsMicrophonesIdRoute: typeof SettingsMicrophonesIdRoute
+  SettingsMicrophonesPhonesRoute: typeof SettingsMicrophonesPhonesRoute
   SettingsSongsPathRoute: typeof SettingsSongsPathRoute
   PartyTicTacToeIndexRoute: typeof PartyTicTacToeIndexRoute
   PartyVersusIndexRoute: typeof PartyVersusIndexRoute
@@ -693,6 +707,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof SettingsMicrophonesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/microphones/phones': {
+      id: '/settings/microphones/phones'
+      path: '/settings/microphones/phones'
+      fullPath: '/settings/microphones/phones'
+      preLoaderRoute: typeof SettingsMicrophonesPhonesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/songs/': {
       id: '/settings/songs/'
       path: '/settings/songs'
@@ -744,6 +765,7 @@ const rootRouteChildren: RootRouteChildren = {
   PartyVersusSettingsRoute: PartyVersusSettingsRoute,
   SettingsLocalPlayersIdRoute: SettingsLocalPlayersIdRoute,
   SettingsMicrophonesIdRoute: SettingsMicrophonesIdRoute,
+  SettingsMicrophonesPhonesRoute: SettingsMicrophonesPhonesRoute,
   SettingsSongsPathRoute: SettingsSongsPathRoute,
   PartyTicTacToeIndexRoute: PartyTicTacToeIndexRoute,
   PartyVersusIndexRoute: PartyVersusIndexRoute,

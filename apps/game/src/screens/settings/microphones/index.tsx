@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { createMemo } from "solid-js";
+import IconPhone from "~icons/ph/device-mobile-fill";
 import IconMicVocal from "~icons/ph/microphone-stage-fill";
 
 import Layout from "~/components/layout";
@@ -36,6 +37,17 @@ export default function MicrophonesScreen() {
         action: () => navigate({ to: "/settings/microphones/$id", params: { id: microphones.length.toString() } }),
       });
     }
+
+    // Not a microphone to set up: whether players may sing with their phone, and how.
+    cards.push({
+      id: "phones",
+      label: t("settings.sections.microphones.phones"),
+      subtitle: settingsStore.general().phoneMicrophones
+        ? t("settings.sections.microphones.phonesOn")
+        : t("settings.sections.microphones.phonesOff"),
+      visual: <IconPhone />,
+      action: () => navigate({ to: "/settings/microphones/phones" }),
+    });
 
     return cards;
   });

@@ -28,10 +28,13 @@ export default function HomeScreen() {
       icon: IconMicrophone,
       description: t("home.singDescription"),
       action: () => {
-        const microphones = settingsStore.microphones();
-        if (microphones.length === 0) {
+        // Without wired microphones, players can still sing with their phones from the lobby.
+        const phones = settingsStore.general().phoneMicrophones && !!lobbyStore.lobby();
+        if (settingsStore.microphones().length === 0 && !phones) {
           notify({
-            message: t("home.microphoneRequired"),
+            message: settingsStore.general().phoneMicrophones
+              ? t("home.microphoneOrPhoneRequired")
+              : t("home.microphoneRequired"),
             intent: "error",
           });
           return;

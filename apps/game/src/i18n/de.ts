@@ -40,6 +40,8 @@ const de = {
     lobbyDescription: "Verwalte deine Party und lade deine Freunde ein.",
     settingsDescription: "Ändere deine Einstellungen oder füge Lieder und Mikrofone hinzu.",
     microphoneRequired: "Du hast keine Mikrofone konfiguriert. Gehe zu den Einstellungen, um eines hinzuzufügen.",
+    microphoneOrPhoneRequired:
+      "Du hast keine Mikrofone konfiguriert. Füge eins in den Einstellungen hinzu oder geh online, damit Spieler mit dem Handy singen können.",
   },
   quit: {
     title: "Spiel beenden",
@@ -84,6 +86,12 @@ const de = {
     start: "Starten",
     selectPlayer: "Spieler auswählen",
     micLabel: "Mikro {{number}}",
+    phoneLabel: "Handy",
+    phoneJoin: "Scannen und Mit dem Handy singen tippen",
+    phonePaused: "Handy pausiert",
+    sitsOut: "Setzt aus",
+    sitOut: "Diesen Song aussetzen",
+    singAlong: "Diesen Song mitsingen",
     playerRequired: "Bitte wähle mindestens einen Spieler aus",
   },
   sing: {
@@ -174,6 +182,7 @@ const de = {
     bonus: "Bonus",
   },
   game: {
+    phonePaused: "Handy pausiert",
     pause: {
       resume: "Fortsetzen",
       restart: "Neustart",
@@ -249,6 +258,14 @@ const de = {
         threshold: "Schwellenwert",
         level: "Pegel",
         noDevice: "Wähle zuerst ein Mikrofon aus.",
+        phones: "Handys",
+        phonesOn: "Spieler können mit dem Handy singen",
+        phonesOff: "Aus",
+        phonesEnabled: "Mit Handys singen",
+        phonesHow:
+          "Spieler in der Lobby öffnen die App und tippen auf Mit dem Handy singen. Das Handy erkennt ihre Tonhöhe und schickt nur die, keinen Ton.",
+        phonesSpots: "Handys und Mikrofone teilen sich die {{count}} Spielerplätze.",
+        phonesOffline: "Geh online, damit Spieler mit dem Handy beitreten können.",
       },
       localPlayers: {
         title: "Lokale Spieler",
