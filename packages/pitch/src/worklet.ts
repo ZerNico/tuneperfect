@@ -18,8 +18,8 @@ declare function registerProcessor(name: string, processor: new (options: never)
 class PitchProcessor extends AudioWorkletProcessor {
   private readonly analyzer: PitchAnalyzer;
   private gain: number;
-  /** The context frame of the first analysed sample: frame times count from it. */
-  private startFrame: number | undefined;
+  /** Samples analysed so far: the analysis counts its frames' ends in these. */
+  private analysed = 0;
   private scaled = new Float32Array(128);
   /** Frames not posted yet, `FRAME_STRIDE` numbers each. */
   private batch: number[] = [];
@@ -40,15 +40,17 @@ class PitchProcessor extends AudioWorkletProcessor {
     // Mono: the first channel. A phone's microphone has one; a missing input (not started yet) is skipped.
     const channel = inputs[0]?.[0];
     if (!channel || channel.length === 0) return true;
-    this.startFrame ??= currentFrame;
 
     if (this.scaled.length !== channel.length) this.scaled = new Float32Array(channel.length);
     for (let i = 0; i < channel.length; i++) this.scaled[i] = channel[i]! * this.gain;
 
-    const start = this.startFrame;
+    // Each block is timed by where it is in the context, not by counting samples: a skipped block
+    // (no input for a moment) mustn't shift every later frame.
+    const blockStart = currentFrame - this.analysed;
     this.analyzer.push(this.scaled, (endSample, hz, level) => {
-      this.batch.push((start + endSample) / sampleRate, hz, level);
+      this.batch.push((blockStart + endSample) / sampleRate, hz, level);
     });
+    this.analysed += channel.length;
 
     if (this.batch.length > 0) {
       const frames = Float64Array.from(this.batch);

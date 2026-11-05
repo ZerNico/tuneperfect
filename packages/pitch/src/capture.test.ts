@@ -12,6 +12,14 @@ describe("ContextClock", () => {
     expect(clock.toLocal(2000)).toBe(6004);
   });
 
+  test("starts over when the context stood still (suspended in the background)", () => {
+    const clock = new ContextClock();
+    clock.observe(1000, 5010);
+    // 2 s in the background: context time paused, the page's went on.
+    clock.observe(1010, 7020);
+    expect(clock.toLocal(1010)).toBe(7020);
+  });
+
   test("forgets deliveries older than a few seconds", () => {
     const clock = new ContextClock();
     clock.observe(0, 4000); // fast, but old by the end

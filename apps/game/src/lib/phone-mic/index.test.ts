@@ -66,6 +66,36 @@ describe("phoneMics", () => {
     expect(phoneMics.active()).toEqual(["b", "c"]);
   });
 
+  it("keeps a phone's place and colour when it says it's on again (a reconnect)", () => {
+    testSettings.setMicrophones([{ color: "sky" }, { color: "red" }]);
+    setConnected(new Set(["a", "b", "c"]));
+    for (const userId of ["a", "b", "c"]) phoneMics.set(userId, true);
+    phoneMics.set("a", true);
+    expect(phoneMics.active()).toEqual(["a", "b"]);
+    expect(phoneMics.state("a").color).toBe("blue");
+    expect(phoneMics.state("c").status).toBe("full");
+  });
+
+  it("gives a singer's spot priority over a phone waiting before it", () => {
+    testSettings.setMicrophones([{ color: "sky" }, { color: "red" }, { color: "blue" }]);
+    setConnected(new Set(["a", "b"]));
+    phoneMics.set("a", true);
+    phoneMics.set("b", true);
+    // "b" got the spot while "a" was away, then "a" comes back during the song.
+    phoneMics.setSinging(["b"]);
+    expect(phoneMics.active()).toEqual(["b"]);
+    expect(phoneMics.state("a").status).toBe("full");
+  });
+
+  it("keeps colours stable when an earlier phone leaves", () => {
+    setConnected(new Set(["a", "b"]));
+    phoneMics.set("a", true);
+    phoneMics.set("b", true);
+    expect(phoneMics.state("b").color).toBe("red");
+    phoneMics.set("a", false);
+    expect(phoneMics.state("b").color).toBe("red");
+  });
+
   it("keeps a singing phone through a dropout, but not one that's only set up", () => {
     setConnected(new Set(["a", "b"]));
     phoneMics.set("a", true);

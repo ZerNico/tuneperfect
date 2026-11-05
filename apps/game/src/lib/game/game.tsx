@@ -68,6 +68,12 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     }
     return { native, phones };
   });
+  /** Per-player values from per-native-microphone ones (phones have none: they get null). */
+  const byPlayer = (byMic: readonly (number | null)[]) => {
+    const out: (number | null)[] = [];
+    for (const [mic, player] of sources.native.entries()) out[player] = byMic[mic] ?? null;
+    return out;
+  };
 
   // The voice, live from the pitch stream: scoring and the scrolling view read it.
   const livePitch = simulatedSinger
@@ -149,7 +155,7 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       : undefined;
     batch(() => {
       setFinishing(true);
-      if (last && !last[0]) setPitches(last[1]);
+      if (last && !last[0]) setPitches(byPlayer(last[1]));
     });
   };
 
@@ -293,12 +299,7 @@ export function createGame(options: Accessor<CreateGameOptions>) {
           const result = simulatedSinger
             ? // The analysis covers the beat that just ended, so the singer is asked about its middle.
               untrack(delays).map((delay, mic) => simulatedSinger.hzAt(mic, untrack(ms) - delay - windowMs / 2))
-            : // By native microphone, so by player (phones have none: they get nothing here).
-              await timeCall("getPitches", () => native.pitch.get({ windowMs })).then((byMic) => {
-                const byPlayer: (number | null)[] = [];
-                for (const [mic, player] of sources.native.entries()) byPlayer[player] = byMic[mic] ?? null;
-                return byPlayer;
-              });
+            : byPlayer(await timeCall("getPitches", () => native.pitch.get({ windowMs })));
           if (request < appliedPitchRequest) return;
           appliedPitchRequest = request;
           setPitches(result);

@@ -46,22 +46,36 @@ function createPhoneMics() {
       if (!enabled()) return [];
       const room = Math.max(0, MAX_MICROPHONES - settingsStore.microphones().length);
       const singers = singing();
-      // Singers keep their spot through a dropout; the rest have to be there to take one.
-      return requested()
-        .filter((userId) => singers.has(userId) || isConnected()(userId))
-        .slice(0, room);
+      // Singers keep their spot through a dropout, ahead of anyone waiting; the rest have to be
+      // there to take one.
+      const present = requested().filter((userId) => singers.has(userId) || isConnected()(userId));
+      const kept = new Set([...present.filter((userId) => singers.has(userId)), ...present].slice(0, room));
+      return present.filter((userId) => kept.has(userId));
     },
     [],
     { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
   );
 
-  /** A colour per active phone: the ones the wired microphones don't use, in order. */
-  const colors = createMemo(() => {
+  /**
+   * A colour per active phone, one the wired microphones don't use. A phone keeps its colour while
+   * it stays a microphone: it's what its phone and its lane show.
+   */
+  const colors = createMemo((previous: ReadonlyMap<string, string>) => {
     const taken = new Set(settingsStore.microphones().map((microphone) => microphone.color));
-    const free = MIC_COLORS.filter((color) => !taken.has(color));
-    const palette = free.length > 0 ? free : MIC_COLORS;
-    return new Map(active().map((userId, index) => [userId, palette[index % palette.length]!]));
-  });
+    const free: string[] = MIC_COLORS.filter((color) => !taken.has(color));
+    const palette: string[] = free.length > 0 ? free : [...MIC_COLORS];
+    const next = new Map<string, string>();
+    for (const userId of active()) {
+      const color = previous.get(userId);
+      if (color && palette.includes(color) && ![...next.values()].includes(color)) next.set(userId, color);
+    }
+    for (const userId of active()) {
+      if (next.has(userId)) continue;
+      const used = new Set(next.values());
+      next.set(userId, palette.find((color) => !used.has(color)) ?? palette[next.size % palette.length]!);
+    }
+    return next;
+  }, new Map());
 
   const state = (userId: string): MicState => {
     if (!enabled()) return { status: "disabled", color: null };
@@ -82,6 +96,8 @@ function createPhoneMics() {
   };
 
   const set = (userId: string, on: boolean) => {
+    // Phones say it again on every reconnect: that mustn't send them to the back of the queue.
+    if (on === requested().includes(userId)) return;
     const others = requested().filter((id) => id !== userId);
     setRequested(on ? [...others, userId] : others);
     if (!on) {
