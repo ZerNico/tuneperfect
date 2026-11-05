@@ -17,6 +17,7 @@ const defaultSettings: SettingsStore = {
     outputLatency: 0,
     visualEffects: "full",
     phoneMicrophones: true,
+    phoneDelay: 200,
   },
   volume: {
     master: 1,

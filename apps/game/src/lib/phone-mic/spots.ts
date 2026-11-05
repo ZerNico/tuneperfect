@@ -34,9 +34,13 @@ export function canSingOnPhone(user: User): boolean {
   return isApiUser(user);
 }
 
-/** A phone singer's stand-in for a wired microphone: its colour, and no delay (the phone corrects its frames). */
+/**
+ * A phone singer's stand-in for a wired microphone: its colour, and the phones' delay. The phone
+ * stamps each frame with when it was sung, but singers still come in late on the game's clock by
+ * the time the music takes to reach them, like on a wired microphone.
+ */
 function phoneMicrophone(name: string, color: string): Microphone {
-  return { name, color, channel: 0, delay: 0, gain: 1, threshold: 1 };
+  return { name, color, channel: 0, delay: settingsStore.general().phoneDelay, gain: 1, threshold: 1 };
 }
 
 /**

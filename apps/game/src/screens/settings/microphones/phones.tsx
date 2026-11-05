@@ -20,9 +20,10 @@ export default function PhonesScreen() {
   };
 
   const [enabled, setEnabled] = createSignal(settingsStore.general().phoneMicrophones);
+  const [delay, setDelay] = createSignal(settingsStore.general().phoneDelay);
 
   const save = () => {
-    settingsStore.saveGeneral({ ...settingsStore.general(), phoneMicrophones: enabled() });
+    settingsStore.saveGeneral({ ...settingsStore.general(), phoneMicrophones: enabled(), phoneDelay: delay() });
     onBack();
   };
 
@@ -34,6 +35,15 @@ export default function PhonesScreen() {
       onChange: (value) => setEnabled(value === "yes"),
       renderValue: (value) => t(`common.${value as "yes" | "no"}`),
     }),
+    {
+      type: "slider",
+      label: t("settings.sections.microphones.delay"),
+      value: delay,
+      min: 0,
+      max: 500,
+      step: 10,
+      onInput: setDelay,
+    },
     { type: "button", label: t("settings.save"), action: save },
   ];
 

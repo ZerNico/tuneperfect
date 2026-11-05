@@ -48,6 +48,8 @@ export const settingsStoreSchema = v.object({
     visualEffects: v.fallback(v.picklist(["full", "reduced"]), "full"),
     /** Players in the lobby may sing with their phone (see `~/lib/phone-mic`). */
     phoneMicrophones: v.fallback(v.boolean(), true),
+    /** Like a wired microphone's delay: how late singers are on the game's clock (the TV's sound, reacting). */
+    phoneDelay: v.fallback(v.number(), 200),
   }),
   volume: section({
     master: v.fallback(v.number(), 1),
