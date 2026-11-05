@@ -52,6 +52,11 @@ impl Analyzer {
         }
     }
 
+    /// Changes the level a window must exceed, in percent of full scale.
+    pub fn set_threshold(&mut self, threshold: f32) {
+        self.threshold = threshold / 100.0;
+    }
+
     /// Samples seen so far.
     pub fn total(&self) -> u64 {
         self.total

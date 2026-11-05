@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["rust/Cargo.toml", "rust/Cargo.lock", "rust/src/**", "scripts/build-wasm.ts"],
+      "outputs": ["src/pitch.wasm"]
+    },
+    "test": {
+      "dependsOn": ["build"]
+    }
+  }
+}

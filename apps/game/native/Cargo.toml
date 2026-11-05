@@ -23,6 +23,8 @@ lofty = "0.25"
 cpal = "0.18.2"
 ringbuf = "0"
 dywapitchtrack = "0.2.0"
+# The continuous analysis, shared with the phone app (built to WebAssembly there).
+tuneperfect_pitch = { path = "../../../packages/pitch/rust" }
 rubato = "5.0"
 log = "0.4"
 md5 = "0.8"

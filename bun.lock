@@ -213,6 +213,12 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/pitch": {
+      "name": "@tuneperfect/pitch",
+      "peerDependencies": {
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/webrtc": {
       "name": "@tuneperfect/webrtc",
       "dependencies": {
@@ -1129,6 +1135,8 @@
     "@tuneperfect/email": ["@tuneperfect/email@workspace:packages/email"],
 
     "@tuneperfect/game": ["@tuneperfect/game@workspace:apps/game"],
+
+    "@tuneperfect/pitch": ["@tuneperfect/pitch@workspace:packages/pitch"],
 
     "@tuneperfect/web": ["@tuneperfect/web@workspace:apps/web"],
 

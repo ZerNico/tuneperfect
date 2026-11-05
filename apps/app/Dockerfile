@@ -15,6 +15,12 @@ FROM base AS installer
 
 WORKDIR /usr/src/app
 
+# The phone's pitch analysis (packages/pitch) is Rust, built to WebAssembly during the build.
+COPY --from=rust:1-slim /usr/local/cargo /usr/local/cargo
+COPY --from=rust:1-slim /usr/local/rustup /usr/local/rustup
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH
+RUN rustup target add wasm32-unknown-unknown
+
 COPY --from=builder /usr/src/app/out/json/ .
 RUN bun install
 

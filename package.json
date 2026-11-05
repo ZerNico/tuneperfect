@@ -5,7 +5,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --parallel --force",
+    "dev": "turbo run dev --force",
     "build": "turbo run build",
     "tuneperfect": "bun run ./node_modules/@tuneperfect/cli/src/index.ts",
     "test": "turbo run test",
