@@ -1,11 +1,11 @@
 import { t } from "~/lib/i18n";
+import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
 import { notify } from "~/lib/toast";
 import type { User } from "~/lib/types";
 import { isLocalSong, type LocalSong } from "~/lib/ultrastar/song";
 import { getRoundTotalScores } from "~/lib/utils/score";
 import { lobbyStore } from "~/stores/lobby";
 import { type PlayerSelection, roundStore } from "~/stores/round";
-import { settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
 
 /** Party modes, keyed like their `party.*` translations. */
@@ -23,12 +23,12 @@ export function partyUsers(lobbyUsers: User[] | undefined): User[] {
   return [...(lobbyUsers ?? []), ...lobbyStore.localPlayersInLobby()];
 }
 
-/** Checks what every party mode needs to start (players, two microphones, songs); tells the user what's missing. */
+/** Checks what every party mode needs to start (players, two player spots, songs); tells the user what's missing. */
 export function validatePartyStart(users: User[], mode: PartyMode): boolean {
   const error =
     users.length < 2
       ? t(`party.${mode}.notEnoughPlayers`)
-      : settingsStore.microphones().length < 2
+      : singerSpots().length < 2
         ? t(`party.${mode}.microphoneRequired`)
         : partySongs().length === 0
           ? t(`party.${mode}.noSongs`)
@@ -41,23 +41,35 @@ export function validatePartyStart(users: User[], mode: PartyMode): boolean {
   return true;
 }
 
-/** The colour of a duel side: its microphone's colour, or sky/red when that microphone isn't set up. */
+/** The colour of a duel side: its player spot's colour, or sky/red when there's no such spot. */
 export function slotColor(slot: DuelSlot): string {
-  return settingsStore.microphones()[slot]?.color ?? (slot === 0 ? "sky" : "red");
+  return singerSpots()[slot]?.color ?? (slot === 0 ? "sky" : "red");
 }
 
-/** The two singers of a duel on microphones 1 and 2, or null (with a toast) when a microphone is missing. */
+/**
+ * The two singers of a duel in player spots 1 and 2, each in their side's colour, or null (with a
+ * toast) when they can't sing. A spot may be a phone's: a local player there swaps with the other
+ * side's singer, so they get the wired microphone if there is one.
+ */
 export function buildDuelPlayers(a: User, b: User, mode: PartyMode): PlayerSelection[] | null {
-  const [micA, micB] = settingsStore.microphones();
-  if (!micA || !micB) {
+  const [spotA, spotB] = singerSpots();
+  if (!spotA || !spotB) {
     notify({ message: t(`party.${mode}.microphoneRequired`), intent: "error" });
     return null;
   }
 
-  return [
-    { player: a, voice: 0, microphone: micA },
-    { player: b, voice: 0, microphone: micB },
-  ];
+  const sides = (first: Spot, second: Spot) => {
+    const selectionA = spotSelection(first, a, 0, slotColor(0));
+    const selectionB = spotSelection(second, b, 0, slotColor(1));
+    return selectionA && selectionB ? [selectionA, selectionB] : null;
+  };
+  const players = sides(spotA, spotB) ?? sides(spotB, spotA);
+  if (!players) {
+    const stuck = canSingOnPhone(a) ? b : a;
+    notify({ message: t("party.needsMicrophone", { name: stuck.username ?? "?" }), intent: "error" });
+    return null;
+  }
+  return players;
 }
 
 type RoundResult = ReturnType<typeof roundStore.results>[number];

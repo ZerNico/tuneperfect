@@ -66,9 +66,8 @@ export const gameRouter = os.router({
 
   mic: {
     watch: os.mic.watch.handler(({ context, signal }) => watchPhoneMic(context.userId, signal)),
-    set: os.mic.set.handler(({ context, input }) => {
-      phoneMics.set(context.userId, input.on);
-      return phoneMics.state(context.userId);
+    report: os.mic.report.handler(({ context, input }) => {
+      phoneMics.report(context.userId, input.capture);
     }),
     clock: os.mic.clock.handler(() => ({ time: performance.now() })),
   },

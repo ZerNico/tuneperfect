@@ -27,7 +27,6 @@ import { Route as AuthLobbyConnectedRouteImport } from './routes/_auth/_lobby/_c
 import { Route as AuthClubsIndexRouteImport } from './routes/_auth/clubs/index'
 import { Route as AuthClubsIdRouteImport } from './routes/_auth/clubs/$id'
 import { Route as AuthLobbyConnectedControllerRouteImport } from './routes/_auth/_lobby/_connected/controller'
-import { Route as AuthLobbyConnectedMicRouteImport } from './routes/_auth/_lobby/_connected/mic'
 import { Route as AuthLobbyConnectedSongsRouteImport } from './routes/_auth/_lobby/_connected/songs'
 import { Route as AuthNoLobbyJoinIndexRouteImport } from './routes/_auth/_no-lobby/join/index'
 import { Route as AuthNoLobbyJoinIdRouteImport } from './routes/_auth/_no-lobby/join/$id'
@@ -118,11 +117,6 @@ const AuthLobbyConnectedControllerRoute =
     path: '/controller',
     getParentRoute: () => AuthLobbyConnectedRoute,
   } as any)
-const AuthLobbyConnectedMicRoute = AuthLobbyConnectedMicRouteImport.update({
-  id: '/mic',
-  path: '/mic',
-  getParentRoute: () => AuthLobbyConnectedRoute,
-} as any)
 const AuthLobbyConnectedSongsRoute = AuthLobbyConnectedSongsRouteImport.update({
   id: '/songs',
   path: '/songs',
@@ -153,7 +147,6 @@ export interface FileRoutesByFullPath {
   '/clubs/$id': typeof AuthClubsIdRoute
   '/clubs/': typeof AuthClubsIndexRoute
   '/controller': typeof AuthLobbyConnectedControllerRoute
-  '/mic': typeof AuthLobbyConnectedMicRoute
   '/songs': typeof AuthLobbyConnectedSongsRoute
   '/join/$id': typeof AuthNoLobbyJoinIdRoute
   '/join/': typeof AuthNoLobbyJoinIndexRoute
@@ -172,7 +165,6 @@ export interface FileRoutesByTo {
   '/clubs/$id': typeof AuthClubsIdRoute
   '/clubs': typeof AuthClubsIndexRoute
   '/controller': typeof AuthLobbyConnectedControllerRoute
-  '/mic': typeof AuthLobbyConnectedMicRoute
   '/songs': typeof AuthLobbyConnectedSongsRoute
   '/join/$id': typeof AuthNoLobbyJoinIdRoute
   '/join': typeof AuthNoLobbyJoinIndexRoute
@@ -197,7 +189,6 @@ export interface FileRoutesById {
   '/_auth/_lobby/': typeof AuthLobbyIndexRoute
   '/_auth/clubs/': typeof AuthClubsIndexRoute
   '/_auth/_lobby/_connected/controller': typeof AuthLobbyConnectedControllerRoute
-  '/_auth/_lobby/_connected/mic': typeof AuthLobbyConnectedMicRoute
   '/_auth/_lobby/_connected/songs': typeof AuthLobbyConnectedSongsRoute
   '/_auth/_no-lobby/join/$id': typeof AuthNoLobbyJoinIdRoute
   '/_auth/_no-lobby/join/': typeof AuthNoLobbyJoinIndexRoute
@@ -218,7 +209,6 @@ export interface FileRouteTypes {
     | '/clubs/$id'
     | '/clubs/'
     | '/controller'
-    | '/mic'
     | '/songs'
     | '/join/$id'
     | '/join/'
@@ -237,7 +227,6 @@ export interface FileRouteTypes {
     | '/clubs/$id'
     | '/clubs'
     | '/controller'
-    | '/mic'
     | '/songs'
     | '/join/$id'
     | '/join'
@@ -261,7 +250,6 @@ export interface FileRouteTypes {
     | '/_auth/_lobby/'
     | '/_auth/clubs/'
     | '/_auth/_lobby/_connected/controller'
-    | '/_auth/_lobby/_connected/mic'
     | '/_auth/_lobby/_connected/songs'
     | '/_auth/_no-lobby/join/$id'
     | '/_auth/_no-lobby/join/'
@@ -400,13 +388,6 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthLobbyConnectedControllerRouteImport
       parentRoute: typeof AuthLobbyConnectedRoute
     }
-    '/_auth/_lobby/_connected/mic': {
-      id: '/_auth/_lobby/_connected/mic'
-      path: '/mic'
-      fullPath: '/mic'
-      preLoaderRoute: typeof AuthLobbyConnectedMicRouteImport
-      parentRoute: typeof AuthLobbyConnectedRoute
-    }
     '/_auth/_lobby/_connected/songs': {
       id: '/_auth/_lobby/_connected/songs'
       path: '/songs'
@@ -433,13 +414,11 @@ declare module '@tanstack/solid-router' {
 
 interface AuthLobbyConnectedRouteChildren {
   AuthLobbyConnectedControllerRoute: typeof AuthLobbyConnectedControllerRoute
-  AuthLobbyConnectedMicRoute: typeof AuthLobbyConnectedMicRoute
   AuthLobbyConnectedSongsRoute: typeof AuthLobbyConnectedSongsRoute
 }
 
 const AuthLobbyConnectedRouteChildren: AuthLobbyConnectedRouteChildren = {
   AuthLobbyConnectedControllerRoute: AuthLobbyConnectedControllerRoute,
-  AuthLobbyConnectedMicRoute: AuthLobbyConnectedMicRoute,
   AuthLobbyConnectedSongsRoute: AuthLobbyConnectedSongsRoute,
 }
 

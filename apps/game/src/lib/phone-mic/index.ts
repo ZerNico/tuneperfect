@@ -1,34 +1,53 @@
 import { ReactiveMap } from "@solid-primitives/map";
-import { decodeMicFrames, type MicState } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { decodeMicFrames, type MicCapture, type MicState } from "@tuneperfect/webrtc/contracts/game";
+import { createEffect, createRoot, createSignal } from "solid-js";
 
-import { MIC_COLORS } from "~/lib/utils/color";
-import { MAX_MICROPHONES, settingsStore } from "~/stores/settings";
+import { settingsStore } from "~/stores/settings";
 
 /**
- * Phones as microphones (see `micContract` in `@tuneperfect/webrtc`). A phone in the lobby turns
- * its microphone on, then it sends pitch frames already on the game's clock: `time` is the
- * `performance.now()` time it was sung at. Rounds read them with `subscribe`, like the native
- * pitch stream.
- *
- * A phone is a microphone while the setting allows it, it asked to be one, it's connected and
- * there's room next to the wired microphones. A phone that's singing stays one through a dropout.
+ * Phones as microphones (see `micContract` in `@tuneperfect/webrtc`). The game decides who sings
+ * on a phone: a player picked for a phone spot in the song setup (`pick`), or singing in a round
+ * (`setSinging`). Their phone follows that, opens its microphone and sends pitch frames already on
+ * the game's clock: `time` is the `performance.now()` time it was sung at. Rounds read them with
+ * `subscribe`, like the native pitch stream.
  */
 
 /** A phone's frames as they arrive: on the game's clock, and when they arrived. */
 export type PhoneFrameListener = (time: number, hz: number, level: number, receivedAt: number) => void;
+
+/** A player singing on their phone, in the colour of their spot. */
+export interface PhoneSinger {
+  userId: string;
+  color: string;
+}
+
+/** What a phone spot shows about its phone. */
+export type PhoneStatus = "offline" | "waiting" | "needs-tap" | "denied" | "unavailable" | "ready";
+
+export interface PhoneSong {
+  title: string;
+  artist: string;
+}
+
+interface Assignment {
+  color: string;
+  song: PhoneSong | null;
+}
 
 /** How often the setup screen's activity rings get a new level. */
 const LEVEL_INTERVAL_MS = 100;
 /** A phone sending nothing for this long counts as paused (locked, or out of range). */
 const PAUSED_AFTER_MS = 1000;
 
+const toAssignments = (singers: readonly PhoneSinger[], song: PhoneSong | null) =>
+  new Map(singers.map((singer) => [singer.userId, { color: singer.color, song }]));
+
 function createPhoneMics() {
   const [isConnected, setIsConnected] = createSignal<(userId: string) => boolean>(() => false);
-  /** Phones that asked to be a microphone, in the order they did. */
-  const [requested, setRequested] = createSignal<readonly string[]>([]);
+  /** Players in a phone spot of the song setup. */
+  const [picked, setPicked] = createSignal<ReadonlyMap<string, Assignment>>(new Map());
   /** Phones singing in the round that's running. */
-  const [singing, setSinging] = createSignal<ReadonlySet<string>>(new Set());
+  const [singing, setSingingMap] = createSignal<ReadonlyMap<string, Assignment>>(new Map());
 
   const listeners = new Map<string, Set<PhoneFrameListener>>();
   /** Loudest frame since the last level tick, and when the latest frame came. */
@@ -36,58 +55,23 @@ function createPhoneMics() {
   const lastFrameAt = new Map<string, number>();
   const levels = new ReactiveMap<string, number>();
   const paused = new ReactiveMap<string, boolean>();
+  const captures = new ReactiveMap<string, MicCapture>();
   let levelTimer: ReturnType<typeof setInterval> | undefined;
 
   const enabled = () => settingsStore.general().phoneMicrophones;
 
-  /** The phones that are microphones right now, in the order they asked. */
-  const active = createMemo(
-    () => {
-      if (!enabled()) return [];
-      const room = Math.max(0, MAX_MICROPHONES - settingsStore.microphones().length);
-      const singers = singing();
-      // Singers keep their spot through a dropout, ahead of anyone waiting; the rest have to be
-      // there to take one.
-      const present = requested().filter((userId) => singers.has(userId) || isConnected()(userId));
-      const kept = new Set([...present.filter((userId) => singers.has(userId)), ...present].slice(0, room));
-      return present.filter((userId) => kept.has(userId));
-    },
-    [],
-    { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
-  );
-
-  /**
-   * A colour per active phone, one the wired microphones don't use. A phone keeps its colour while
-   * it stays a microphone: it's what its phone and its lane show.
-   */
-  const colors = createMemo((previous: ReadonlyMap<string, string>) => {
-    const taken = new Set(settingsStore.microphones().map((microphone) => microphone.color));
-    const free: string[] = MIC_COLORS.filter((color) => !taken.has(color));
-    const palette: string[] = free.length > 0 ? free : [...MIC_COLORS];
-    const next = new Map<string, string>();
-    for (const userId of active()) {
-      const color = previous.get(userId);
-      if (color && palette.includes(color) && ![...next.values()].includes(color)) next.set(userId, color);
-    }
-    for (const userId of active()) {
-      if (next.has(userId)) continue;
-      const used = new Set(next.values());
-      next.set(userId, palette.find((color) => !used.has(color)) ?? palette[next.size % palette.length]!);
-    }
-    return next;
-  }, new Map());
+  const assignment = (userId: string) => (enabled() ? (singing().get(userId) ?? picked().get(userId)) : undefined);
+  const isMicrophone = (userId: string) => assignment(userId) !== undefined;
 
   const state = (userId: string): MicState => {
-    if (!enabled()) return { status: "disabled", color: null };
-    if (!requested().includes(userId)) return { status: "off", color: null };
-    const color = colors().get(userId);
-    if (!color) return { status: "full", color: null };
-    return { status: singing().has(userId) ? "singing" : "ready", color };
+    const current = assignment(userId);
+    if (!current) return { status: "off", color: null, song: null };
+    return { status: singing().has(userId) ? "singing" : "picked", color: current.color, song: current.song };
   };
 
   const tickLevels = () => {
     const now = performance.now();
-    for (const userId of requested()) {
+    for (const userId of new Set([...picked().keys(), ...singing().keys()])) {
       levels.set(userId, peaks.get(userId) ?? 0);
       peaks.set(userId, 0);
       const last = lastFrameAt.get(userId);
@@ -95,28 +79,28 @@ function createPhoneMics() {
     }
   };
 
-  const set = (userId: string, on: boolean) => {
-    // Phones say it again on every reconnect: that mustn't send them to the back of the queue.
-    if (on === requested().includes(userId)) return;
-    const others = requested().filter((id) => id !== userId);
-    setRequested(on ? [...others, userId] : others);
-    if (!on) {
+  // Levels tick while some phone is a microphone; a phone that stops being one starts over.
+  createEffect((previous: ReadonlySet<string>) => {
+    const current = new Set(enabled() ? [...picked().keys(), ...singing().keys()] : []);
+    for (const userId of previous) {
+      if (current.has(userId)) continue;
       peaks.delete(userId);
       lastFrameAt.delete(userId);
       levels.delete(userId);
       paused.delete(userId);
+      captures.delete(userId);
     }
-
-    if (requested().length > 0) levelTimer ??= setInterval(tickLevels, LEVEL_INTERVAL_MS);
+    if (current.size > 0) levelTimer ??= setInterval(tickLevels, LEVEL_INTERVAL_MS);
     else if (levelTimer !== undefined) {
       clearInterval(levelTimer);
       levelTimer = undefined;
     }
-  };
+    return current;
+  }, new Set<string>());
 
   /** A `game-mic` message from `userId`'s phone. */
   const receive = (userId: string, data: ArrayBuffer, receivedAt: number) => {
-    if (!enabled() || !requested().includes(userId)) return;
+    if (!isMicrophone(userId)) return;
     const subscribers = listeners.get(userId);
     let peak = peaks.get(userId) ?? 0;
     decodeMicFrames(data, (time, hz, level) => {
@@ -141,21 +125,37 @@ function createPhoneMics() {
     };
   };
 
+  /** What `userId`'s phone spot shows: whether the phone is there and hears them. Reactive. */
+  const status = (userId: string): PhoneStatus => {
+    if (!isConnected()(userId)) return "offline";
+    const capture = captures.get(userId);
+    if (capture === "needs-tap" || capture === "denied" || capture === "unavailable") return capture;
+    // Frames coming in: it works, whatever the phone said last.
+    if (paused.get(userId) === false) return "ready";
+    return "waiting";
+  };
+
   return {
     enabled,
-    active,
     state,
-    set,
+    status,
     receive,
     subscribe,
-    /** The colour `userId`'s phone sings in, while it's a microphone. */
-    color: (userId: string): string | undefined => colors().get(userId),
+    /** The players in the song setup's phone spots, and the song (or medley) they're picked for. */
+    pick: (singers: readonly PhoneSinger[], song: PhoneSong | null) => setPicked(toAssignments(singers, song)),
+    /** The phones singing in the running round (none between rounds). */
+    setSinging: (singers: readonly PhoneSinger[], song: PhoneSong | null) =>
+      setSingingMap(toAssignments(singers, song)),
+    /** How `userId`'s phone says its microphone is doing. */
+    report: (userId: string, capture: MicCapture) => {
+      if (isMicrophone(userId)) captures.set(userId, capture);
+    },
     /** `userId`'s phone's recent peak level (0–1), about ten times a second. Reactive. */
     level: (userId: string): number => levels.get(userId) ?? 0,
     /** `userId`'s phone is a microphone but nothing came from it for a moment. Reactive. */
     paused: (userId: string): boolean => paused.get(userId) ?? false,
-    /** The phones singing in the running round (none between rounds). */
-    setSinging: (userIds: Iterable<string>) => setSinging(new Set(userIds)),
+    /** Whether `userId`'s phone is connected to the game. Reactive. */
+    isConnected: (userId: string) => isConnected()(userId),
     /** Tells which phones are connected (reactively); the WebRTC store sets it, it can't be imported from here. */
     setConnectedSource: (source: (userId: string) => boolean) => setIsConnected(() => source),
   };

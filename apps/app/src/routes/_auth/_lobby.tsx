@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/solid-router";
 import * as v from "valibot";
 
+import PhoneMicOverlay from "~/components/phone-mic-overlay";
 import RemoteSheet from "~/components/remote/remote-sheet";
 import { GameConnectionProvider } from "~/contexts/game-client";
 import { sessionQueryOptions } from "~/lib/auth";
@@ -28,7 +29,7 @@ function LobbyLayout() {
   const gameConnection = createGameConnection();
   // Likewise one follow of the game's remote state, so the pop-up works on every lobby screen.
   const remote = createRemote(gameConnection);
-  // And one microphone: singing with this phone carries on while browsing the other lobby screens.
+  // And one microphone: the game turns it on when it picks this phone's player, on any lobby screen.
   const phoneMic = createPhoneMic(gameConnection);
 
   return (
@@ -37,6 +38,7 @@ function LobbyLayout() {
         <PhoneMicProvider mic={phoneMic}>
           <Outlet />
           <RemoteSheet />
+          <PhoneMicOverlay />
         </PhoneMicProvider>
       </RemoteProvider>
     </GameConnectionProvider>

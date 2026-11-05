@@ -3,6 +3,7 @@ import { subscribePitchStream } from "~/lib/audio/pitch-stream";
 import { PitchTimeline } from "~/lib/audio/pitch-timeline";
 import { phoneMics } from "~/lib/phone-mic";
 
+import { RoomGate } from "./room-gate";
 import { PHONE_STREAM_TIMEOUT_MS, STREAM_TIMEOUT_MS } from "./score-loop";
 import { SongClock } from "./scrolling/song-clock";
 import type { SimulatedSinger } from "./simulated-singer";
@@ -52,8 +53,11 @@ export function createSimulatedLivePitch(singer: SimulatedSinger, delays: number
 export interface LivePitchSources {
   /** The player of each native microphone, by its position in the recording. */
   native: readonly number[];
-  /** Players singing with their phone. */
-  phones: readonly { player: number; userId: string }[];
+  /**
+   * Players singing with their phone. `quietUntilMs`: song time of their voice's first note (less a
+   * margin), until which the phone measures how loud the room is (see `RoomGate`).
+   */
+  phones: readonly { player: number; userId: string; quietUntilMs: number }[];
 }
 
 /**
@@ -68,7 +72,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
   const phonePlayers = new Set(sources.phones.map((phone) => phone.player));
   let epoch = songClock.epoch;
 
-  const push = (player: number, perfMs: number, hz: number, level: number) => {
+  const push = (player: number, perfMs: number, hz: number, level: number, gate?: RoomGate) => {
     if (songClock.epoch !== epoch) {
       epoch = songClock.epoch;
       for (const timeline of timelines.values()) timeline.clear();
@@ -81,7 +85,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
       timeline = new PitchTimeline();
       timelines.set(player, timeline);
     }
-    timeline.push(song, hz, level);
+    timeline.push(song, gate ? gate.filter(song, hz, level) : hz, level);
   };
 
   const unsubscribers = [
@@ -93,9 +97,10 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
         if (player !== undefined && local !== undefined) push(player, local, frame.hz, frame.level);
       }
     }),
-    ...sources.phones.map(({ player, userId }) =>
-      phoneMics.subscribe(userId, (time, hz, level) => push(player, time, hz, level)),
-    ),
+    ...sources.phones.map(({ player, userId, quietUntilMs }) => {
+      const gate = new RoomGate(quietUntilMs);
+      return phoneMics.subscribe(userId, (time, hz, level) => push(player, time, hz, level, gate));
+    }),
   ];
 
   return {

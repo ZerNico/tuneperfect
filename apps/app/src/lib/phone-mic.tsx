@@ -1,7 +1,13 @@
 import { microphoneConstraints, type PitchCapture, startPitchCapture } from "@tuneperfect/pitch/capture";
 import wasmUrl from "@tuneperfect/pitch/pitch.wasm?url";
 import workletUrl from "@tuneperfect/pitch/worklet?worker&url";
-import { encodeMicFrames, type MicFrame, type MicState, PHONE_MIC_FEATURE } from "@tuneperfect/webrtc/contracts/game";
+import {
+  encodeMicFrames,
+  type MicCapture,
+  type MicFrame,
+  type MicState,
+  PHONE_MIC_FEATURE,
+} from "@tuneperfect/webrtc/contracts/game";
 import {
   type Accessor,
   createContext,
@@ -23,23 +29,28 @@ import { connectionStore } from "~/stores/connection";
  * the game's clock, over the `game-mic` channel. No audio leaves the phone.
  */
 
-/** What the phone's own microphone is doing. */
-export type CaptureStatus = "idle" | "starting" | "running" | "denied" | "unavailable";
+/** What the phone's own microphone is doing: idle, or what it tells the game (see `MicCapture`). */
+export type CaptureStatus = "idle" | MicCapture;
 
 export interface PhoneMic {
-  /** Whether the game takes phones as microphones (older games don't); undefined until it said. */
-  supported: Accessor<boolean | undefined>;
-  /** The game's side: whether it counts this phone as a microphone, and in which colour. Null until known. */
+  /** The game's side: whether this phone is a microphone, in which colour, for which song. Null until known. */
   state: Accessor<MicState | null>;
+  /** The game picked this phone, or it was just picked: the microphone runs (see `OFF_GRACE_MS`). */
+  active: Accessor<boolean>;
   capture: Accessor<CaptureStatus>;
-  /** The latest peak level (0–1) and pitch (Hz, -1 without one), about 30 times a second. */
+  /** The latest peak level (0–1), about 30 times a second. */
   level: Accessor<number>;
-  hz: Accessor<number>;
-  /** Starts singing with this phone. Call it straight from a tap: browsers only start audio from one. */
-  start: () => Promise<void>;
-  stop: () => void;
+  /** From a tap: starts the audio the browser held back (`needs-tap`), or tries the microphone again. */
+  tap: () => void;
 }
 
+/**
+ * How long the microphone stays on after the game stopped picking this phone. Going from the song
+ * setup to the song passes through `off` for a moment, and on iOS starting again would need a tap.
+ */
+const OFF_GRACE_MS = 3000;
+/** How long `resume()` gets to start the audio before the phone asks for a tap. */
+const RESUME_WAIT_MS = 500;
 /** Until the clock was synced this often, it's synced every second; after that, now and then. */
 const CLOCK_WARMUP_SYNCS = 8;
 const CLOCK_WARMUP_INTERVAL_MS = 1000;
@@ -48,7 +59,7 @@ const CLOCK_INTERVAL_MS = 5000;
 const CLOCK_SAMPLES = 12;
 /** Frames waiting to go out beyond this are dropped: they'd come too late to score anyway. */
 const MAX_BUFFERED_BYTES = 32 * 1024;
-/** How often the screen's level and pitch update. */
+/** How often the screen's level updates. */
 const UI_INTERVAL_MS = 33;
 
 let wasmBytes: Promise<ArrayBuffer> | undefined;
@@ -83,7 +94,7 @@ class GameClock {
   }
 }
 
-/** Keeps the screen on while this phone sings: a locked phone stops its microphone. */
+/** Keeps the screen on while this phone is a microphone: a locked phone stops it. */
 function createWakeLock(active: Accessor<boolean>) {
   createEffect(() => {
     if (!active() || !("wakeLock" in navigator)) return;
@@ -110,16 +121,38 @@ function createWakeLock(active: Accessor<boolean>) {
   });
 }
 
-/** Follows the game's microphone state and runs this phone's microphone. Create it once per lobby. */
+/** Whether the audio started within `RESUME_WAIT_MS`; without a tap, browsers may hold it back. */
+async function resumeAudio(context: AudioContext): Promise<boolean> {
+  if (context.state === "running") return true;
+  await Promise.race([context.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS))]);
+  return (context.state as AudioContextState) === "running";
+}
+
+/**
+ * Follows the game's microphone state and runs this phone's microphone: on while the game picks
+ * this phone's player, off otherwise. Create it once per lobby.
+ */
 export function createPhoneMic(connection: GameConnection): PhoneMic {
   const client = connection.client;
   const supported = () => connection.features()?.includes(PHONE_MIC_FEATURE);
   const [state, setState] = createSignal<MicState | null>(null);
   const [capture, setCapture] = createSignal<CaptureStatus>("idle");
   const [level, setLevel] = createSignal(0);
-  const [hz, setHz] = createSignal(-1);
-  /** The user wants to sing with this phone (until they stop, or the game turns phones off). */
-  const [wanted, setWanted] = createSignal(false);
+
+  const picked = () => {
+    const status = state()?.status;
+    return status === "picked" || status === "singing";
+  };
+  // Picked, or was a moment ago.
+  const [active, setActive] = createSignal(false);
+  createEffect(() => {
+    if (picked()) {
+      setActive(true);
+      return;
+    }
+    const timer = setTimeout(() => setActive(false), OFF_GRACE_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   const clock = new GameClock();
   let context: AudioContext | undefined;
@@ -128,19 +161,14 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   /** The capture's input latency (s) as the browser reports it; frames are moved back by it. */
   let inputLatencyMs = 0;
   let peak = 0;
-  let latestHz = -1;
 
   const sendFrames = (frames: { time: number; hz: number; level: number }[]) => {
-    for (const frame of frames) {
-      peak = Math.max(peak, frame.level);
-      latestHz = frame.hz;
-    }
+    for (const frame of frames) peak = Math.max(peak, frame.level);
 
     const channel = connectionStore.connection()?.gameMicChannel;
     const offset = clock.offset;
-    const status = untrack(state)?.status;
     if (!channel || channel.readyState !== "open" || offset === undefined) return;
-    if (status !== "ready" && status !== "singing") return;
+    if (!untrack(picked)) return;
     if (channel.bufferedAmount > MAX_BUFFERED_BYTES) return;
 
     const out: MicFrame[] = frames.map((frame) => ({
@@ -159,13 +187,12 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     void context?.close().catch(() => {});
     context = undefined;
     setLevel(0);
-    setHz(-1);
   };
 
   const start = async () => {
-    if (capture() === "starting" || capture() === "running") return;
+    if (context) return;
     setCapture("starting");
-    // Made in the tap, before anything is awaited: iOS only starts audio from a user gesture.
+    // Made right away: from a tap, iOS lets it start; otherwise it may wait for one (`needs-tap`).
     const audio = new AudioContext({ latencyHint: "interactive" });
     context = audio;
 
@@ -189,7 +216,6 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
         track.addEventListener("ended", () => {
           if (stream !== media) return;
           release();
-          setWanted(false);
           setCapture("unavailable");
         });
       }
@@ -199,9 +225,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
         pitch.stop();
         return;
       }
-      setCapture("running");
-      // Only now: the game shows a phone in the song setup once it can really sing.
-      setWanted(true);
+      setCapture((await resumeAudio(audio)) ? "running" : "needs-tap");
     } catch (error) {
       if (context !== audio) return;
       release();
@@ -212,9 +236,20 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   };
 
   const stop = () => {
-    setWanted(false);
     release();
     setCapture("idle");
+  };
+
+  const tap = () => {
+    const audio = context;
+    if (capture() === "needs-tap" && audio) {
+      // Straight from the tap, before anything is awaited.
+      void audio.resume().then(() => {
+        if (context === audio && audio.state === "running") setCapture("running");
+      });
+      return;
+    }
+    if (capture() === "denied" || capture() === "unavailable") void start();
   };
 
   // Follow the game's state while connected and in the foreground, like the remote does.
@@ -239,30 +274,29 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     onCleanup(() => controller.abort());
   });
 
-  // Tell the game whether this phone wants to sing: on every (re)connection, and when it changes.
-  createEffect(() => {
-    // oxlint-disable-next-line solid/reactivity
-    const game = client();
-    const on = wanted();
-    if (!game || connectionStore.status() !== "connected" || !supported()) return;
-    game.mic.set({ on }).then(setState, (error: unknown) => console.warn("[Mic] The game didn't take it:", error));
-  });
-
-  // The game switched phones off: let go of the microphone.
+  // Picked: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
+  // the next time the game picks this phone.
   createEffect(
-    on(
-      () => state()?.status,
-      (status) => {
-        if (status === "disabled" && untrack(wanted)) stop();
-      },
-    ),
+    on(active, (on) => {
+      if (on) void start();
+      else stop();
+    }),
   );
 
-  // Sync the clock while singing; every new connection starts over (the game may have restarted).
+  // Tell the game how the microphone is doing, so its spot can show it.
   createEffect(() => {
     // oxlint-disable-next-line solid/reactivity
     const game = client();
-    if (!game || !wanted() || connectionStore.status() !== "connected" || !connectionStore.visible()) return;
+    const current = capture();
+    if (!game || !picked() || current === "idle" || connectionStore.status() !== "connected") return;
+    game.mic.report({ capture: current }).catch((error: unknown) => console.warn("[Mic] Couldn't report:", error));
+  });
+
+  // Sync the clock while a microphone; every new connection starts over (the game may have restarted).
+  createEffect(() => {
+    // oxlint-disable-next-line solid/reactivity
+    const game = client();
+    if (!game || !active() || connectionStore.status() !== "connected" || !connectionStore.visible()) return;
     clock.reset();
     let syncs = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -285,28 +319,31 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     });
   });
 
-  // The screen's level and pitch, a few dozen times a second instead of on every frame.
+  // The screen's level, a few dozen times a second instead of on every frame.
   createEffect(() => {
     if (capture() !== "running") return;
     const timer = setInterval(() => {
       setLevel(peak);
-      setHz(latestHz);
       peak = 0;
     }, UI_INTERVAL_MS);
     onCleanup(() => clearInterval(timer));
   });
 
-  // Back from the background (or a call), the audio may have been suspended.
+  // Back from the background (or a call), the audio may have been suspended; without a tap it
+  // may not come back.
   createEffect(() => {
     if (!connectionStore.visible() || capture() !== "running" || !context) return;
-    if (context.state !== "running") void context.resume().catch(() => {});
+    const audio = context;
+    void resumeAudio(audio).then((running) => {
+      if (!running && context === audio) setCapture("needs-tap");
+    });
   });
 
-  createWakeLock(() => wanted() && capture() === "running");
+  createWakeLock(active);
 
   onCleanup(release);
 
-  return { supported, state, capture, level, hz, start, stop };
+  return { state, active, capture, level, tap };
 }
 
 const PhoneMicContext = createContext<PhoneMic>();

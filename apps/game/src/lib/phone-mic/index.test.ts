@@ -2,111 +2,77 @@ import { encodeMicFrames } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const settings = vi.hoisted(() => ({ phoneMicrophones: true, microphones: [] as { color: string }[] }));
 const [connected, setConnected] = createSignal<ReadonlySet<string>>(new Set());
 
 vi.mock("~/stores/settings", async () => {
   const { createSignal } = await import("solid-js");
-  const [general, setGeneral] = createSignal({ phoneMicrophones: settings.phoneMicrophones });
-  const [microphones, setMicrophones] = createSignal(settings.microphones);
+  const [general, setGeneral] = createSignal({ phoneMicrophones: true });
   return {
     MAX_MICROPHONES: 4,
-    settingsStore: { general, microphones },
-    testSettings: { setGeneral, setMicrophones },
+    settingsStore: { general },
+    testSettings: { setGeneral },
   };
 });
 
 const { phoneMics } = await import("./index");
 const { testSettings } = (await import("~/stores/settings")) as unknown as {
-  testSettings: {
-    setGeneral: (general: { phoneMicrophones: boolean }) => void;
-    setMicrophones: (microphones: { color: string }[]) => void;
-  };
+  testSettings: { setGeneral: (general: { phoneMicrophones: boolean }) => void };
 };
 // oxlint-disable-next-line solid/reactivity -- read inside the store's memos
 phoneMics.setConnectedSource((userId) => connected().has(userId));
 
-const reset = () => {
-  for (const userId of ["a", "b", "c", "d", "e"]) phoneMics.set(userId, false);
-  phoneMics.setSinging([]);
+const song = { title: "Song", artist: "Artist" };
+
+afterEach(() => {
+  phoneMics.pick([], null);
+  phoneMics.setSinging([], null);
   setConnected(new Set<string>());
   testSettings.setGeneral({ phoneMicrophones: true });
-  testSettings.setMicrophones([]);
-};
-afterEach(reset);
+});
 
 describe("phoneMics", () => {
-  it("makes a connected phone that asked a microphone, with a colour", () => {
-    setConnected(new Set(["a"]));
-    expect(phoneMics.state("a")).toEqual({ status: "off", color: null });
-    phoneMics.set("a", true);
-    expect(phoneMics.state("a")).toEqual({ status: "ready", color: "sky" });
-    expect(phoneMics.active()).toEqual(["a"]);
+  it("is off until the game picks the phone's player", () => {
+    expect(phoneMics.state("a")).toEqual({ status: "off", color: null, song: null });
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
+    expect(phoneMics.state("a")).toEqual({ status: "picked", color: "blue", song });
+    phoneMics.pick([], null);
+    expect(phoneMics.state("a").status).toBe("off");
+  });
+
+  it("sings while a round runs, whatever the setup picked", () => {
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
+    phoneMics.setSinging([{ userId: "a", color: "red" }], { title: "Other", artist: "" });
+    expect(phoneMics.state("a")).toEqual({ status: "singing", color: "red", song: { title: "Other", artist: "" } });
+    // The setup screen lets go when the round starts: the phone keeps singing.
+    phoneMics.pick([], null);
+    expect(phoneMics.state("a").status).toBe("singing");
   });
 
   it("is off for everyone while the setting is", () => {
-    setConnected(new Set(["a"]));
-    phoneMics.set("a", true);
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
     testSettings.setGeneral({ phoneMicrophones: false });
-    expect(phoneMics.state("a").status).toBe("disabled");
-    expect(phoneMics.active()).toEqual([]);
+    expect(phoneMics.state("a").status).toBe("off");
   });
 
-  it("shares the player spots with the wired microphones and skips their colours", () => {
-    testSettings.setMicrophones([{ color: "sky" }, { color: "red" }]);
-    setConnected(new Set(["a", "b", "c"]));
-    for (const userId of ["a", "b", "c"]) phoneMics.set(userId, true);
-    expect(phoneMics.active()).toEqual(["a", "b"]);
-    expect(phoneMics.state("a")).toEqual({ status: "ready", color: "blue" });
-    expect(phoneMics.state("b")).toEqual({ status: "ready", color: "green" });
-    expect(phoneMics.state("c")).toEqual({ status: "full", color: null });
+  it("tells a spot whether the phone is there and hears its singer", () => {
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
+    expect(phoneMics.status("a")).toBe("offline");
 
-    // A spot frees up: the next in line gets it.
-    phoneMics.set("a", false);
-    expect(phoneMics.active()).toEqual(["b", "c"]);
+    setConnected(new Set(["a"]));
+    expect(phoneMics.status("a")).toBe("waiting");
+
+    phoneMics.report("a", "needs-tap");
+    expect(phoneMics.status("a")).toBe("needs-tap");
   });
 
-  it("keeps a phone's place and colour when it says it's on again (a reconnect)", () => {
-    testSettings.setMicrophones([{ color: "sky" }, { color: "red" }]);
-    setConnected(new Set(["a", "b", "c"]));
-    for (const userId of ["a", "b", "c"]) phoneMics.set(userId, true);
-    phoneMics.set("a", true);
-    expect(phoneMics.active()).toEqual(["a", "b"]);
-    expect(phoneMics.state("a").color).toBe("blue");
-    expect(phoneMics.state("c").status).toBe("full");
+  it("ignores reports from phones that aren't microphones", () => {
+    setConnected(new Set(["a"]));
+    phoneMics.report("a", "denied");
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
+    expect(phoneMics.status("a")).toBe("waiting");
   });
 
-  it("gives a singer's spot priority over a phone waiting before it", () => {
-    testSettings.setMicrophones([{ color: "sky" }, { color: "red" }, { color: "blue" }]);
-    setConnected(new Set(["a", "b"]));
-    phoneMics.set("a", true);
-    phoneMics.set("b", true);
-    // "b" got the spot while "a" was away, then "a" comes back during the song.
-    phoneMics.setSinging(["b"]);
-    expect(phoneMics.active()).toEqual(["b"]);
-    expect(phoneMics.state("a").status).toBe("full");
-  });
-
-  it("keeps colours stable when an earlier phone leaves", () => {
-    setConnected(new Set(["a", "b"]));
-    phoneMics.set("a", true);
-    phoneMics.set("b", true);
-    expect(phoneMics.state("b").color).toBe("red");
-    phoneMics.set("a", false);
-    expect(phoneMics.state("b").color).toBe("red");
-  });
-
-  it("keeps a singing phone through a dropout, but not one that's only set up", () => {
-    setConnected(new Set(["a", "b"]));
-    phoneMics.set("a", true);
-    phoneMics.set("b", true);
-    phoneMics.setSinging(["a"]);
-    setConnected(new Set<string>());
-    expect(phoneMics.state("a").status).toBe("singing");
-    expect(phoneMics.active()).toEqual(["a"]);
-  });
-
-  it("hands frames to subscribers, only from phones that are on", () => {
+  it("hands frames to subscribers, only from phones that are microphones", () => {
     const frames: number[][] = [];
     const unsubscribe = createRoot(() => phoneMics.subscribe("a", (time, hz, level) => frames.push([time, hz, level])));
     const data = encodeMicFrames([{ time: 100, hz: 220, level: 0.5 }]);
@@ -114,8 +80,7 @@ describe("phoneMics", () => {
     phoneMics.receive("a", data, 120);
     expect(frames).toEqual([]);
 
-    setConnected(new Set(["a"]));
-    phoneMics.set("a", true);
+    phoneMics.pick([{ userId: "a", color: "blue" }], song);
     phoneMics.receive("a", data, 120);
     expect(frames).toEqual([[100, 220, 0.5]]);
 

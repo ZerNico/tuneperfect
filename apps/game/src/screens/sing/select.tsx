@@ -1,7 +1,6 @@
-import { Key } from "@solid-primitives/keyed";
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, type JSX, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, Match, on, onCleanup, Show, Switch } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
 
@@ -9,13 +8,13 @@ import TagChip from "~/components/fx/tag-chip";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { select, type MenuItem } from "~/components/menu";
-import QRCodeView from "~/components/qr-code";
 import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
+import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
 import { popup } from "~/lib/popup";
 import { lobbyQueryOptions } from "~/lib/queries";
 import { playSound } from "~/lib/sound";
@@ -30,7 +29,6 @@ import { localStore } from "~/stores/local";
 import { medleyStore } from "~/stores/medley";
 import { type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";
-import { MAX_MICROPHONES, type Microphone, settingsStore } from "~/stores/settings";
 
 const LENGTH_OPTIONS: RoundLength[] = ["full", "medium", "short"];
 
@@ -51,35 +49,10 @@ interface Selection {
 }
 
 const [slotSelections, setSlotSelections] = createSignal<(Selection | undefined)[]>([]);
-/** Phone singers' voices (duets), by user; remembered like the wired slots. */
-const [phoneVoices, setPhoneVoices] = createSignal<ReadonlyMap<string, number>>(new Map());
-/** Phones that sit this song out. */
-const [sittingOut, setSittingOut] = createSignal<ReadonlySet<string>>(new Set());
-
-/** A phone that's a microphone, as a slot after the wired ones. */
-interface PhoneSlot {
-  userId: string;
-  player: User;
-  color: string;
-  voice: number;
-  /** It sings this song: not sitting out, and its player isn't on a wired microphone. */
-  sings: boolean;
-}
-
-/** A phone singer's stand-in for a wired microphone: its colour, and no delay (the phone corrects its frames). */
-const phoneMicrophone = (name: string, color: string): Microphone => ({
-  name,
-  color,
-  channel: 0,
-  delay: 0,
-  gain: 1,
-  threshold: 1,
-});
 const [singleLength, setSingleLength] = createSignal<RoundLength>("full");
 const [medleyLength, setMedleyLength] = createSignal<RoundLength>("short");
 
 export default function PlayerSelectionScreen() {
-  const lobbyQuery = useQuery(() => lobbyQueryOptions());
   const roundActions = useRoundActions();
 
   const navigate = useNavigate();
@@ -104,8 +77,10 @@ export default function PlayerSelectionScreen() {
     }
   };
 
+  const spots = createMemo(() => singerSpots());
+
   const initializeSlotSelections = () => {
-    const micCount = settingsStore.microphones().length;
+    const current = spots();
     const song = songs().length === 1 ? songs()[0] : null;
     const maxVoice = song ? voiceCount(song) - 1 : 0;
 
@@ -113,10 +88,12 @@ export default function PlayerSelectionScreen() {
     const localIds = new Set(localStore.players().map((player) => player.id));
 
     setSlotSelections((prev) => {
-      const next: (Selection | undefined)[] = Array.from({ length: micCount }, (_, i) => {
+      const next: (Selection | undefined)[] = current.map((spot, i) => {
         const existing = prev[i];
         if (!existing) return undefined;
         if (isLocalUser(existing.player) && !localIds.has(existing.player.id)) return undefined;
+        // The spot became a phone's (a wired microphone was removed): only lobby members have one.
+        if (spot.kind === "phone" && !canSingOnPhone(existing.player)) return undefined;
 
         const validVoice = Math.min(existing.voice, maxVoice);
         return { ...existing, voice: validVoice };
@@ -127,53 +104,38 @@ export default function PlayerSelectionScreen() {
   };
 
   createEffect(
-    on([songs, () => settingsStore.microphones().length], () => {
-      initializeSlotSelections();
-    }),
+    on(
+      [
+        songs,
+        () =>
+          spots()
+            .map((spot) => spot.kind)
+            .join(),
+      ],
+      () => {
+        initializeSlotSelections();
+      },
+    ),
   );
 
   const getSlotSelection = (index: number) => slotSelections()[index] ?? null;
 
-  const phoneSlots = createMemo((): PhoneSlot[] => {
-    const users = lobbyQuery.data?.users ?? [];
-    const onWired = new Set(slotSelections().flatMap((selection) => (selection ? [selection.player.id] : [])));
+  // The players in phone spots sing on their phones: those open their microphones now, so the
+  // spots show whether they hear them before the song starts.
+  createEffect(() => {
     const song = songs().length === 1 ? songs()[0] : null;
-    const voices = song ? voiceCount(song) : 1;
-    return phoneMics.active().map((userId, index) => {
-      const player: User = users.find((user) => user.id === userId) ?? { id: userId, username: null, image: null };
-      // A duet's next singer takes the other voice, unless they picked one.
-      const fallbackVoice = (settingsStore.microphones().length + index) % Math.max(1, voices);
-      return {
-        userId,
-        player,
-        color: phoneMics.color(userId) ?? "sky",
-        voice: Math.min(phoneVoices().get(userId) ?? fallbackVoice, Math.max(0, voices - 1)),
-        sings: !sittingOut().has(userId) && !onWired.has(userId),
-      };
+    const singers = spots().flatMap((spot, index) => {
+      const selection = slotSelections()[index];
+      return spot.kind === "phone" && selection ? [{ userId: selection.player.id, color: spot.color }] : [];
     });
+    phoneMics.pick(
+      singers,
+      isMedley() || !song ? { title: t("sing.medley.title"), artist: "" } : { title: song.title, artist: song.artist },
+    );
   });
+  onCleanup(() => phoneMics.pick([], null));
 
-  const setPhoneSlot = (userId: string, change: { voice?: number; sings?: boolean }) => {
-    if (change.voice !== undefined) {
-      const voice = change.voice;
-      setPhoneVoices((prev) => new Map(prev).set(userId, voice));
-    }
-    if (change.sings !== undefined) {
-      const sings = change.sings;
-      setSittingOut((prev) => {
-        const next = new Set(prev);
-        if (sings) next.delete(userId);
-        else next.add(userId);
-        return next;
-      });
-      // Singing with the phone takes the player off a wired microphone.
-      if (sings) {
-        setSlotSelections((prev) => prev.map((selection) => (selection?.player.id === userId ? undefined : selection)));
-      }
-    }
-  };
-
-  const playerSlotLoop = createLoop(() => settingsStore.microphones().length + phoneSlots().length);
+  const playerSlotLoop = createLoop(() => spots().length);
 
   const setSlotSelection = (index: number, selection: Selection | null) => {
     setSlotSelections((prev) => {
@@ -205,9 +167,9 @@ export default function PlayerSelectionScreen() {
     navigate({ to: songList() });
   };
 
-  const hasAnyPlayer = createMemo(
-    () => slotSelections().some((selection) => selection !== undefined) || phoneSlots().some((slot) => slot.sings),
-  );
+  const hasAnyPlayer = createMemo(() => slotSelections().some((selection) => selection !== undefined));
+  /** Phones that weren't ready when Start was pressed: pressing it again starts anyway. */
+  let warnedNotReady = "";
 
   const startGame = () => {
     if (!hasAnyPlayer()) {
@@ -220,19 +182,21 @@ export default function PlayerSelectionScreen() {
 
     const players: PlayerSelection[] = [];
     for (const [index, selection] of slotSelections().entries()) {
-      const microphone = settingsStore.microphones()[index];
-      if (selection && microphone) {
-        players.push({ player: selection.player, voice: selection.voice, microphone });
-      }
+      const spot = spots()[index];
+      const player = selection && spot && spotSelection(spot, selection.player, selection.voice);
+      if (player) players.push(player);
     }
-    for (const slot of phoneSlots()) {
-      if (!slot.sings) continue;
-      players.push({
-        player: slot.player,
-        voice: slot.voice,
-        microphone: phoneMicrophone(slot.player.username ?? "", slot.color),
-        phone: { userId: slot.userId },
+
+    // A phone that doesn't hear its singer yet (locked, mic blocked): say so once, then let them start.
+    const notReady = players.filter((player) => player.phone && phoneMics.status(player.phone.userId) !== "ready");
+    const notReadyKey = notReady.map((player) => player.player.id).join();
+    if (notReady.length > 0 && notReadyKey !== warnedNotReady) {
+      warnedNotReady = notReadyKey;
+      notify({
+        message: t("select.phonesNotReady", { names: notReady.map((player) => player.player.username).join(", ") }),
+        intent: "warning",
       });
+      return;
     }
 
     const length = selectedLength();
@@ -320,10 +284,9 @@ export default function PlayerSelectionScreen() {
                   selected={ctx.selected()}
                   song={!isMedley() ? songs()[0] : null}
                   playerSlotLoop={playerSlotLoop}
+                  spots={spots()}
                   getSlotSelection={getSlotSelection}
                   setSlotSelection={setSlotSelection}
-                  phoneSlots={phoneSlots()}
-                  setPhoneSlot={setPhoneSlot}
                 />
               ),
             },
@@ -388,10 +351,9 @@ interface PlayerSlotsRowProps {
   selected: boolean;
   song: Song | null | undefined;
   playerSlotLoop: ReturnType<typeof createLoop>;
+  spots: Spot[];
   getSlotSelection: (index: number) => Selection | null;
   setSlotSelection: (index: number, selection: Selection | null) => void;
-  phoneSlots: PhoneSlot[];
-  setPhoneSlot: (userId: string, change: { voice?: number; sings?: boolean }) => void;
 }
 
 function PlayerSlotsRow(props: PlayerSlotsRowProps) {
@@ -406,11 +368,11 @@ function PlayerSlotsRow(props: PlayerSlotsRowProps) {
 
   return (
     <div class="flex items-center justify-center gap-6 py-4">
-      <For each={settingsStore.microphones()}>
-        {(microphone, index) => (
-          <WiredSlot
+      <For each={props.spots}>
+        {(spot, index) => (
+          <SpotCard
             number={index() + 1}
-            microphone={microphone}
+            spot={spot}
             song={props.song}
             selection={props.getSlotSelection(index())}
             onSelect={(selection) => props.setSlotSelection(index(), selection)}
@@ -419,29 +381,6 @@ function PlayerSlotsRow(props: PlayerSlotsRowProps) {
           />
         )}
       </For>
-      <Key each={props.phoneSlots} by={(slot) => slot.userId}>
-        {(slot, index) => {
-          const position = () => settingsStore.microphones().length + index();
-          return (
-            <PhoneSlotCard
-              slot={slot()}
-              song={props.song}
-              onChange={(change) => props.setPhoneSlot(slot().userId, change)}
-              selected={props.selected && props.playerSlotLoop.position() === position()}
-              onMouseEnter={() => props.playerSlotLoop.set(position())}
-            />
-          );
-        }}
-      </Key>
-      <Show
-        when={
-          phoneMics.enabled() &&
-          lobbyStore.lobby() &&
-          settingsStore.microphones().length + props.phoneSlots.length < MAX_MICROPHONES
-        }
-      >
-        <PhoneJoinCard />
-      </Show>
     </div>
   );
 }
@@ -564,27 +503,9 @@ function SlotCard(props: SlotCardProps) {
   );
 }
 
-/**
- * How to sing with a phone, after the singers while there's room: not a slot to select, the phone
- * shows up as one once it's on.
- */
-function PhoneJoinCard() {
-  const appUrl = import.meta.env.VITE_APP_URL as string;
-
-  return (
-    <div class="flex h-[27cqh] w-48 flex-col items-center gap-3 rounded-[1.4cqw] border-[0.2cqw] border-dashed border-white/30 bg-white/5 p-5 opacity-80">
-      <TagChip class="self-start text-xs" label={t("select.phoneLabel")} accent={<IconPhone class="text-[1.1em]" />} />
-      <Show when={lobbyStore.lobby()}>
-        {(lobby) => <QRCodeView value={`${appUrl}/join/${lobby().lobby.id}`} class="aspect-square min-h-0 grow" />}
-      </Show>
-      <span class="text-center text-sm leading-tight font-bold opacity-80">{t("select.phoneJoin")}</span>
-    </div>
-  );
-}
-
-interface WiredSlotProps {
+interface SpotCardProps {
   number: number;
-  microphone: Microphone;
+  spot: Spot;
   song: Song | null | undefined;
   selection: Selection | null;
   onSelect: (selection: Selection | null) => void;
@@ -592,13 +513,17 @@ interface WiredSlotProps {
   onMouseEnter?: () => void;
 }
 
-/** A wired microphone's card: confirming picks who sings on it. */
-function WiredSlot(props: WiredSlotProps) {
+/** A player spot's card: confirming picks who sings in it, on the wired microphone or their phone. */
+function SpotCard(props: SpotCardProps) {
+  const phone = () => props.spot.kind === "phone";
+  const phoneUser = () => (phone() && props.selection ? props.selection.player.id : null);
+
   const openSelectPlayerPopup = async () => {
     const result = await popup.show<Selection | null>({
       render: (resolve) => (
         <SelectPlayerPopup
           selection={props.selection}
+          phone={phone()}
           onClose={() => resolve(props.selection)}
           onSelect={(selection) => resolve(selection)}
           onRemove={() => resolve(null)}
@@ -612,14 +537,21 @@ function WiredSlot(props: WiredSlotProps) {
 
   return (
     <SlotCard
-      label={t("select.micLabel", { number: props.number })}
-      color={props.microphone.color}
+      label={phone() ? t("select.phoneLabel") : t("select.micLabel", { number: props.number })}
+      icon={phone() ? <IconPhone class="text-[1.1em]" /> : undefined}
+      color={props.spot.color}
       player={props.selection?.player ?? null}
       filled={!!props.selection}
+      level={phoneUser() ? phoneMics.level(phoneUser()!) : undefined}
       details={
-        <Show when={isDuet(props.song) && props.selection}>
-          {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
-        </Show>
+        <Switch>
+          <Match when={phoneUser() && phoneMics.status(phoneUser()!) !== "ready"}>
+            <TagChip class="text-xs" label={t(`select.phoneStatus.${phoneMics.status(phoneUser()!)}`)} />
+          </Match>
+          <Match when={isDuet(props.song) && props.selection}>
+            {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
+          </Match>
+        </Switch>
       }
       selected={props.selected}
       onActivate={() => void openSelectPlayerPopup()}
@@ -628,108 +560,10 @@ function WiredSlot(props: WiredSlotProps) {
   );
 }
 
-interface PhoneSlotCardProps {
-  slot: PhoneSlot;
-  song: Song | null | undefined;
-  onChange: (change: { voice?: number; sings?: boolean }) => void;
-  selected?: boolean;
-  onMouseEnter?: () => void;
-}
-
-/**
- * A phone that's a microphone. Its player is the phone's, so confirming only picks the voice
- * (duets) or lets them sit this song out.
- */
-function PhoneSlotCard(props: PhoneSlotCardProps) {
-  const openPopup = async () => {
-    const result = await popup.show<{ voice: number; sings: boolean } | null>({
-      render: (resolve) => (
-        <PhoneSlotPopup
-          slot={props.slot}
-          song={props.song ?? null}
-          onDone={(change) => resolve(change)}
-          onClose={() => resolve(null)}
-        />
-      ),
-    });
-    if (result) props.onChange(result);
-  };
-
-  return (
-    <SlotCard
-      label={t("select.phoneLabel")}
-      icon={<IconPhone class="text-[1.1em]" />}
-      color={props.slot.color}
-      player={props.slot.player}
-      filled={props.slot.sings}
-      level={phoneMics.level(props.slot.userId)}
-      details={
-        <Switch>
-          <Match when={phoneMics.paused(props.slot.userId)}>
-            <TagChip class="text-xs" label={t("select.phonePaused")} />
-          </Match>
-          <Match when={!props.slot.sings}>
-            <TagChip class="text-xs" label={t("select.sitsOut")} />
-          </Match>
-          <Match when={isDuet(props.song)}>
-            <TagChip class="text-xs" label={getVoiceName(props.song ?? null, props.slot.voice)} />
-          </Match>
-        </Switch>
-      }
-      selected={props.selected}
-      onActivate={() => void openPopup()}
-      onMouseEnter={props.onMouseEnter}
-    />
-  );
-}
-
-interface PhoneSlotPopupProps {
-  slot: PhoneSlot;
-  song: Song | null;
-  onDone: (change: { voice: number; sings: boolean }) => void;
-  onClose: () => void;
-}
-
-function PhoneSlotPopup(props: PhoneSlotPopupProps) {
-  // oxlint-disable-next-line solid/reactivity -- the popup starts from the slot as it was when opened
-  const [voice, setVoice] = createSignal(props.slot.voice);
-
-  const items = createMemo((): MenuItem[] => {
-    const items: MenuItem[] = [];
-    if (isDuet(props.song)) {
-      items.push(
-        select({
-          label: t("sing.voice"),
-          value: () => voice(),
-          onChange: (next: number) => setVoice(next),
-          options: props.song ? Array.from({ length: voiceCount(props.song) }, (_, index) => index) : [],
-          renderValue: (next: number | null) => <span>{next !== null ? getVoiceName(props.song, next) : "?"}</span>,
-        }),
-      );
-    }
-    items.push({
-      type: "button",
-      label: props.slot.sings ? t("select.sitOut") : t("select.singAlong"),
-      action: () => props.onDone({ voice: voice(), sings: !props.slot.sings }),
-    });
-    return items;
-  });
-
-  const done = () => props.onDone({ voice: voice(), sings: props.slot.sings });
-
-  return (
-    <Layout
-      intent="popup"
-      header={<TitleBar title={props.slot.player.username ?? t("select.phoneLabel")} onBack={done} />}
-      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
-    >
-      <Menu items={items()} onBack={done} gradient="gradient-sing" layer={1} />
-    </Layout>
-  );
-}
-
 interface SelectPlayerPopupProps {
   selection: Selection | null;
+  /** A phone spot: only lobby members, who sing on their phone. */
+  phone: boolean;
   onClose: () => void;
   onSelect: (selection: Selection) => void;
   onRemove: () => void;
@@ -763,7 +597,9 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
       username: t("common.players.guest"),
       type: "guest",
     };
-    return [guestUser, ...lobbyStore.localPlayersInLobby(), ...(lobbyQuery.data?.users || [])];
+    const lobbyUsers = lobbyQuery.data?.users ?? [];
+    if (props.phone) return lobbyUsers;
+    return [guestUser, ...lobbyStore.localPlayersInLobby(), ...lobbyUsers];
   });
 
   const playerMenuItems = createMemo((): MenuItem[] => {
@@ -788,9 +624,19 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
           <div class="flex items-center gap-4">
             <Avatar user={player} />
             {player.username}
+            <Show when={props.phone && !phoneMics.isConnected(player.id)}>
+              <span class="text-sm font-normal opacity-60">{t("select.phoneStatus.offline")}</span>
+            </Show>
           </div>
         ),
         action: () => handlePlayerSelect(player),
+      });
+    }
+
+    if (props.phone && users().length === 0) {
+      items.push({
+        type: "custom",
+        render: () => <p class="px-4 py-2 text-center opacity-70">{t("select.noPhonePlayers")}</p>,
       });
     }
 

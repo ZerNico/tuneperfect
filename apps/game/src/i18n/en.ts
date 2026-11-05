@@ -39,7 +39,7 @@ const en = {
     settingsDescription: "Change your settings or add your songs and microphones.",
     microphoneRequired: "You have no microphones configured. Go to settings to add one.",
     microphoneOrPhoneRequired:
-      "You have no microphones configured. Add one in the settings, or go online so players can sing with their phones.",
+      "You have no microphones configured. Add one in the settings, or go online so players can sing on their phones.",
   },
   quit: {
     title: "Quit Game",
@@ -85,11 +85,16 @@ const en = {
     selectPlayer: "Select Player",
     micLabel: "Mic {{number}}",
     phoneLabel: "Phone",
-    phoneJoin: "Scan and tap Sing with this phone",
-    phonePaused: "Phone paused",
-    sitsOut: "Sits out",
-    sitOut: "Sit this song out",
-    singAlong: "Sing this song",
+    phoneStatus: {
+      offline: "Not connected",
+      waiting: "Waiting for phone",
+      "needs-tap": "Tap the phone",
+      denied: "Mic blocked",
+      unavailable: "No mic on phone",
+      ready: "Ready",
+    },
+    noPhonePlayers: "Nobody is in the lobby yet. Players join by scanning the code on the home screen.",
+    phonesNotReady: "{{names}} can't be heard yet. Check the phone, or press Start again to sing anyway.",
     playerRequired: "Please select at least one player",
   },
   sing: {
@@ -261,8 +266,9 @@ const en = {
         phonesOff: "Off",
         phonesEnabled: "Sing with phones",
         phonesHow:
-          "Players in the lobby open the app and tap Sing with this phone. The phone works out their pitch and sends only that, no audio.",
-        phonesSpots: "Phones and microphones share the {{count}} player spots.",
+          "Player spots without a microphone are sung on a phone. Pick a player from the lobby for one and their phone turns into a microphone. It works out their pitch and sends only that, no audio.",
+        phonesSpots:
+          "Phones and microphones share the {{count}} player spots. Players on this device need a microphone.",
         phonesOffline: "Go online to let players join with their phones.",
       },
       localPlayers: {
@@ -308,12 +314,13 @@ const en = {
     title: "Party",
     versusDescription: "One on one, everyone gets a turn. Win the most rounds to take the crown.",
     ticTacToeDescription: "Two teams sing for the cells of the board. Get a line to win.",
+    needsMicrophone: "{{name}} has no phone in the lobby and needs a microphone.",
     versus: {
       title: "Versus",
       start: "Start",
       jokers: "Jokers",
       notEnoughPlayers: "Not enough players. You need at least 2 players to start a versus game.",
-      microphoneRequired: "You need at least 2 microphones to start a versus game.",
+      microphoneRequired: "You need 2 microphones to start a versus game, or turn on phones in the settings.",
       noSongs: "No songs available. Add some songs to play Versus.",
       exit: "Exit",
       continue: "Continue",
@@ -358,7 +365,7 @@ const en = {
       boardFull: "Every cell is taken. Run it back?",
       wins: "wins!",
       notEnoughPlayers: "Not enough players. You need at least 2 players to start a Tic Tac Toe game.",
-      microphoneRequired: "You need at least 2 microphones to start a Tic Tac Toe game.",
+      microphoneRequired: "You need 2 microphones to start a Tic Tac Toe game, or turn on phones in the settings.",
       teamNeedsPlayer: "Each team needs at least one player.",
       noSongs: "No songs available. Add some songs to play Tic Tac Toe.",
     },

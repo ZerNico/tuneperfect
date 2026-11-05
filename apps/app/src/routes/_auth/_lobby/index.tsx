@@ -8,7 +8,6 @@ import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconCheckCircle from "~icons/ph/check-circle-fill";
 import IconCircleNotch from "~icons/ph/circle-notch-bold";
 import IconGameController from "~icons/ph/game-controller-fill";
-import IconMicrophone from "~icons/ph/microphone-stage-fill";
 import IconSignOut from "~icons/ph/sign-out-bold";
 import IconUserPlus from "~icons/ph/user-plus-bold";
 import IconWarningCircle from "~icons/ph/warning-circle-fill";
@@ -25,7 +24,6 @@ import { useDialog } from "~/lib/dialog";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
-import { usePhoneMic } from "~/lib/phone-mic";
 import { useRemote } from "~/lib/remote";
 import { notify } from "~/lib/toast";
 import { connectionStore } from "~/stores/connection";
@@ -71,7 +69,6 @@ function LobbyComponent() {
       />
 
       <div class="flex flex-col gap-6">
-        <PhoneMicCard />
         {/* Its own boundary, so loading the song list doesn't blank the whole lobby screen. */}
         <Suspense fallback={<BrowseSongsPlaceholder />}>
           <BrowseSongs />
@@ -236,63 +233,6 @@ function Controller() {
         <Link
           to="/controller"
           class="gradient-party flex items-center gap-3 rounded-[14px] bg-linear-to-r p-3 transition-transform active:scale-[0.98]"
-        >
-          {content()}
-        </Link>
-      </Match>
-    </Switch>
-  );
-}
-
-/**
- * The way to singing with this phone, the lobby's main thing to do. Dimmed until the game said
- * whether it takes phones, like the controller; only a game without it hides it.
- */
-function PhoneMicCard() {
-  const mic = usePhoneMic();
-  const status = () => mic.state()?.status;
-  const running = () => mic.capture() === "running";
-  const color = () => mic.state()?.color;
-
-  const content = (): JSX.Element => (
-    <>
-      <span
-        class="flex size-11 shrink-0 items-center justify-center rounded-[8px] bg-black/20 text-2xl"
-        style={{ "background-color": running() && color() ? `var(--color-${color()}-500)` : undefined }}
-      >
-        <IconMicrophone />
-      </span>
-      <div class="flex min-w-0 grow flex-col">
-        <span class="text-[17px] font-black">{t("mic.title")}</span>
-        <span class="truncate text-sm text-white/80">
-          <Switch fallback={t("mic.card")}>
-            <Match when={mic.supported() === undefined}>{t("songs.connecting")}</Match>
-            <Match when={status() === "disabled"}>{t("mic.disabled")}</Match>
-            <Match when={mic.capture() === "starting"}>{t("mic.cardStarting")}</Match>
-            <Match when={running() && status() === "singing"}>{t("mic.cardSinging")}</Match>
-            <Match when={running() && status() === "ready"}>{t("mic.cardReady")}</Match>
-            <Match when={running() && status() === "full"}>{t("mic.cardFull")}</Match>
-          </Switch>
-        </span>
-      </div>
-      <IconCaretRight class="shrink-0 text-lg" />
-    </>
-  );
-
-  return (
-    <Switch>
-      <Match when={mic.supported() === undefined}>
-        <div
-          class="gradient-lobby flex items-center gap-3 rounded-[14px] bg-linear-to-r p-3 opacity-50"
-          aria-disabled="true"
-        >
-          {content()}
-        </div>
-      </Match>
-      <Match when={mic.supported()}>
-        <Link
-          to="/mic"
-          class="gradient-lobby flex items-center gap-3 rounded-[14px] bg-linear-to-r p-3 transition-transform active:scale-[0.98]"
         >
           {content()}
         </Link>

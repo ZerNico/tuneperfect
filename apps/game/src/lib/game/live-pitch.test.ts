@@ -33,7 +33,7 @@ const { createLivePitch } = await import("./live-pitch");
 describe("createLivePitch", () => {
   it("puts native and phone frames on their players' timelines, in song time", () => {
     // Player 0 and 2 on wired microphones (native 0 and 1), player 1 on a phone.
-    const live = createLivePitch({ native: [0, 2], phones: [{ player: 1, userId: "u" }] });
+    const live = createLivePitch({ native: [0, 2], phones: [{ player: 1, userId: "u", quietUntilMs: 0 }] });
     // Song time 5000 at performance time 1000, playing.
     live.frame(1000, 5000, true);
     live.frame(1010, 5010, true);

@@ -6,30 +6,45 @@ import * as v from "valibot";
  * sends the frames, not the audio, over the `game-mic` data channel (`WEBRTC_CONFIG.channels`).
  * Each frame carries the time it was sung on the game's clock (`mic.clock` syncs it), so network
  * delay never moves where it lands. Only games listing `PHONE_MIC_FEATURE` in `ping` answer `mic`.
+ *
+ * The game decides who sings on a phone: whoever is picked for a player spot without a wired
+ * microphone. The phone follows `mic.watch`, opens its microphone while it's picked, and says how
+ * that went with `mic.report`.
  */
 export const PHONE_MIC_FEATURE = "phone-mic";
 
 export const MicStateSchema = v.object({
   /**
-   * - `disabled`: the game's settings don't take phones as microphones.
-   * - `off`: this phone isn't singing.
-   * - `full`: it wants to, but every player spot is taken.
-   * - `ready`: it's a microphone; the game shows it in the song setup.
+   * - `off`: this phone isn't a microphone.
+   * - `picked`: its player is in a phone spot of the song setup; the microphone should be on.
    * - `singing`: a song is running with this phone as a player.
    */
-  status: v.picklist(["disabled", "off", "full", "ready", "singing"]),
-  /** The colour this phone's player sings in, while it's a microphone (`ready` or `singing`). */
+  status: v.picklist(["off", "picked", "singing"]),
+  /** The colour of its spot, while it's a microphone. */
   color: v.nullable(v.string()),
+  /** The song it's picked for or singing, for the phone to show. */
+  song: v.nullable(v.object({ title: v.string(), artist: v.string() })),
 });
 
 export type MicState = v.InferOutput<typeof MicStateSchema>;
 export type MicStatus = MicState["status"];
 
+/**
+ * What the phone's microphone is doing:
+ * - `starting`: asking for the microphone.
+ * - `running`: it sends frames.
+ * - `needs-tap`: the browser only starts audio after a tap on the phone (iOS).
+ * - `denied`: the microphone isn't allowed for the app.
+ * - `unavailable`: there's no microphone, or something else took it.
+ */
+export const MicCaptureSchema = v.picklist(["starting", "running", "needs-tap", "denied", "unavailable"]);
+export type MicCapture = v.InferOutput<typeof MicCaptureSchema>;
+
 export const micContract = {
   /** This phone's microphone state, now and after every change, until the phone stops listening. */
   watch: oc.output(eventIterator(MicStateSchema)),
-  /** Turns this phone's microphone on or off; returns the state it's in now. */
-  set: oc.input(v.object({ on: v.boolean() })).output(MicStateSchema),
+  /** How the phone's microphone is doing, while it's picked or singing; the game shows it on the spot. */
+  report: oc.input(v.object({ capture: MicCaptureSchema })),
   /** The game's clock (`performance.now()`), for the phone to put its frames on it. */
   clock: oc.output(v.object({ time: v.number() })),
 };

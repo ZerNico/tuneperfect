@@ -87,11 +87,17 @@ const de = {
     selectPlayer: "Spieler auswählen",
     micLabel: "Mikro {{number}}",
     phoneLabel: "Handy",
-    phoneJoin: "Scannen und Mit dem Handy singen tippen",
-    phonePaused: "Handy pausiert",
-    sitsOut: "Setzt aus",
-    sitOut: "Diesen Song aussetzen",
-    singAlong: "Diesen Song mitsingen",
+    phoneStatus: {
+      offline: "Nicht verbunden",
+      waiting: "Warte aufs Handy",
+      "needs-tap": "Aufs Handy tippen",
+      denied: "Mikro blockiert",
+      unavailable: "Kein Mikro am Handy",
+      ready: "Bereit",
+    },
+    noPhonePlayers:
+      "Noch niemand in der Lobby. Spieler treten bei, indem sie den Code auf dem Startbildschirm scannen.",
+    phonesNotReady: "Noch nicht zu hören: {{names}}. Prüf das Handy oder drück nochmal Starten, um trotzdem zu singen.",
     playerRequired: "Bitte wähle mindestens einen Spieler aus",
   },
   sing: {
@@ -263,8 +269,9 @@ const de = {
         phonesOff: "Aus",
         phonesEnabled: "Mit Handys singen",
         phonesHow:
-          "Spieler in der Lobby öffnen die App und tippen auf Mit dem Handy singen. Das Handy erkennt ihre Tonhöhe und schickt nur die, keinen Ton.",
-        phonesSpots: "Handys und Mikrofone teilen sich die {{count}} Spielerplätze.",
+          "Spielerplätze ohne Mikrofon werden am Handy gesungen. Wähl dafür einen Spieler aus der Lobby und sein Handy wird zum Mikrofon. Es erkennt die Tonhöhe und schickt nur die, keinen Ton.",
+        phonesSpots:
+          "Handys und Mikrofone teilen sich die {{count}} Spielerplätze. Spieler auf diesem Gerät brauchen ein Mikrofon.",
         phonesOffline: "Geh online, damit Spieler mit dem Handy beitreten können.",
       },
       localPlayers: {
@@ -310,12 +317,14 @@ const de = {
     title: "Party",
     versusDescription: "Eins gegen eins, jeder ist mal dran. Wer die meisten Runden gewinnt, holt die Krone.",
     ticTacToeDescription: "Zwei Teams singen um die Felder. Wer eine Reihe schafft, gewinnt.",
+    needsMicrophone: "{{name}} hat kein Handy in der Lobby und braucht ein Mikrofon.",
     versus: {
       title: "Versus",
       start: "Start",
       jokers: "Joker",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Versus-Spiels.",
-      microphoneRequired: "Du brauchst 2 Mikrofone zum Starten eines Versus-Spiels.",
+      microphoneRequired:
+        "Du brauchst 2 Mikrofone zum Starten eines Versus-Spiels oder schalte Handys in den Einstellungen ein.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Versus zu spielen.",
       exit: "Beenden",
       continue: "Weiter",
@@ -360,7 +369,8 @@ const de = {
       boardFull: "Alle Felder sind belegt. Nochmal?",
       wins: "gewinnt!",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Tic-Tac-Toe-Spiels.",
-      microphoneRequired: "Du brauchst mindestens 2 Mikrofone zum Starten eines Tic-Tac-Toe-Spiels.",
+      microphoneRequired:
+        "Du brauchst 2 Mikrofone zum Starten eines Tic-Tac-Toe-Spiels oder schalte Handys in den Einstellungen ein.",
       teamNeedsPlayer: "Jedes Team braucht mindestens einen Spieler.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Tic Tac Toe zu spielen.",
     },

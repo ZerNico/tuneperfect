@@ -23,6 +23,9 @@ export interface CreateGameOptions {
 
 export { useGame } from "./game-context";
 
+/** How long before a phone singer's first note the room's level stops being measured. */
+const QUIET_MARGIN_MS = 1500;
+
 /** The previous game's recorder teardown; a new game's recording waits for it. */
 let teardown: Promise<void> = Promise.resolve();
 
@@ -59,12 +62,23 @@ export function createGame(options: Accessor<CreateGameOptions>) {
 
   // Wired microphones record natively, in the order of their players; phones send their own frames.
   const sources = untrack(() => {
+    const current = options().song;
     const native: number[] = [];
-    const phones: { player: number; userId: string }[] = [];
+    const phones: { player: number; userId: string; color: string; quietUntilMs: number }[] = [];
     for (const [player, selection] of players().entries()) {
       if (!selection) continue;
-      if (selection.phone) phones.push({ player, userId: selection.phone.userId });
-      else native.push(player);
+      if (!selection.phone) {
+        native.push(player);
+        continue;
+      }
+      const firstNote = current?.voices[selection.voice]?.phrases[0]?.notes[0];
+      phones.push({
+        player,
+        userId: selection.phone.userId,
+        color: selection.microphone.color,
+        // The room is measured before the first note; a singer warming up just before it doesn't count.
+        quietUntilMs: current && firstNote ? beatToMs(current, firstNote.startBeat) - QUIET_MARGIN_MS : -Infinity,
+      });
     }
     return { native, phones };
   });
@@ -82,8 +96,11 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   onCleanup(() => livePitch.dispose());
 
   // Phones show they're singing (and keep their screens on) for as long as the round runs.
-  phoneMics.setSinging(sources.phones.map((phone) => phone.userId));
-  onCleanup(() => phoneMics.setSinging([]));
+  untrack(() => {
+    const current = options().song;
+    phoneMics.setSinging(sources.phones, current ? { title: current.title, artist: current.artist } : null);
+  });
+  onCleanup(() => phoneMics.setSinging([], null));
   // Development: the per-beat pitch requests scoring used before, scored on the side to compare.
   const comparingScoring = compareScoringEnabled();
 
