@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, type JSX, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
 
@@ -175,6 +175,8 @@ export default function PlayerSelectionScreen() {
     // A phone singer whose phone isn't connected (locked, app closed): say so once, then let them start.
     const offline = players.filter((player) => player.phone && !phoneMics.isConnected(player.phone.userId));
     const offlineKey = offline.map((player) => player.player.id).join();
+    // Warned about these phones already: start. Once all are back, a later drop warns again.
+    if (offline.length === 0) warnedOffline = "";
     if (offline.length > 0 && offlineKey !== warnedOffline) {
       warnedOffline = offlineKey;
       notify({
@@ -512,14 +514,14 @@ function SpotCard(props: SpotCardProps) {
       player={props.selection?.player ?? null}
       filled={!!props.selection}
       details={
-        <Switch>
-          <Match when={phoneUser() && !phoneMics.isConnected(phoneUser()!)}>
-            <TagChip class="text-xs" label={t("select.phoneOffline")} />
-          </Match>
-          <Match when={isDuet(props.song) && props.selection}>
+        <div class="flex flex-wrap justify-center gap-1">
+          <Show when={isDuet(props.song) && props.selection}>
             {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
-          </Match>
-        </Switch>
+          </Show>
+          <Show when={phoneUser() && !phoneMics.isConnected(phoneUser()!)}>
+            <TagChip class="text-xs" label={t("select.phoneOffline")} />
+          </Show>
+        </div>
       }
       selected={props.selected}
       onActivate={() => void openSelectPlayerPopup()}

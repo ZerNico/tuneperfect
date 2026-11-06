@@ -63,19 +63,23 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     const current = options().song;
     const native: number[] = [];
     const phones: { player: number; userId: string; color: string; quiet: QuietSpan[] }[] = [];
+    // The room is measured whenever nobody should sing: outside every voice's lines, as the TV
+    // plays a duet's other voice too.
+    const lines = (current?.voices ?? [])
+      .flatMap((voice) => voice.phrases)
+      .flatMap((phrase): QuietSpan[] => {
+        const first = phrase.notes[0];
+        const last = phrase.notes.at(-1);
+        if (!current || !first || !last) return [];
+        return [[beatToMs(current, first.startBeat), beatToMs(current, last.startBeat + last.length)]];
+      })
+      .toSorted((a, b) => a[0] - b[0]);
     for (const [player, selection] of players().entries()) {
       if (!selection) continue;
       if (!selection.phone) {
         native.push(player);
         continue;
       }
-      // The room is measured whenever this player shouldn't sing: outside their lines.
-      const lines = (current?.voices[selection.voice]?.phrases ?? []).flatMap((phrase): QuietSpan[] => {
-        const first = phrase.notes[0];
-        const last = phrase.notes.at(-1);
-        if (!current || !first || !last) return [];
-        return [[beatToMs(current, first.startBeat), beatToMs(current, last.startBeat + last.length)]];
-      });
       phones.push({
         player,
         userId: selection.phone.userId,
@@ -101,9 +105,12 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   // Phones show they're singing (and keep their screens on) for as long as the round runs.
   untrack(() => {
     const current = options().song;
-    phoneMics.setSinging(sources.phones, current ? { title: current.title, artist: current.artist } : null);
+    const release = phoneMics.setSinging(
+      sources.phones,
+      current ? { title: current.title, artist: current.artist } : null,
+    );
+    onCleanup(release);
   });
-  onCleanup(() => phoneMics.setSinging([], null));
   // Development: the per-beat pitch requests scoring used before, scored on the side to compare.
   const comparingScoring = compareScoringEnabled();
 

@@ -42,8 +42,9 @@ export function createGuestConnection(
   const gameRpcChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameRpc);
   // Its own stream: ordered within itself (a press's down before its up), independent of the main one.
   const gameControlChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameControl);
-  // Ordered: the game drops a frame older than the newest it has.
-  const gameMicChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameMic);
+  // Ordered: the game drops a frame older than the newest it has. Frames held up longer than the
+  // game waits for them are useless, so the channel gives up on them instead of queueing behind.
+  const gameMicChannel = createOrderedDataChannel(pc, WEBRTC_CONFIG.channels.gameMic, { maxPacketLifeTime: 500 });
   gameMicChannel.binaryType = "arraybuffer";
   const channelSetup = setupDataChannelHandlers(gameRpcChannel, {
     onOpen: () => callbacks.onChannelOpen(),

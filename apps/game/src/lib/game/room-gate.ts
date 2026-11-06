@@ -55,7 +55,8 @@ export function quietSpans(lines: readonly QuietSpan[], delayMs: number): QuietS
 }
 
 export class RoomGate {
-  private levels: number[] = [];
+  /** The room's recent levels, a ring of `MAX_ROOM_FRAMES`. */
+  private levels = new Float32Array(MAX_ROOM_FRAMES);
   private added = 0;
   private gate = PHONE_MIN_LEVEL;
   private span = 0;
@@ -70,10 +71,9 @@ export class RoomGate {
   /** A frame at song time `songMs`: its pitch, or -1 if it's too quiet to be the singer. */
   filter(songMs: number, hz: number, level: number): number {
     if (this.isQuiet(songMs)) {
-      this.levels.push(level);
-      if (this.levels.length > MAX_ROOM_FRAMES) this.levels.shift();
+      this.levels[this.added % MAX_ROOM_FRAMES] = level;
       this.added++;
-      if (this.levels.length >= MIN_ROOM_FRAMES && this.added % UPDATE_EVERY === 0) this.measure();
+      if (this.added >= MIN_ROOM_FRAMES && this.added % UPDATE_EVERY === 0) this.measure();
     }
     return level >= this.gate ? hz : -1;
   }
@@ -87,7 +87,7 @@ export class RoomGate {
   }
 
   private measure() {
-    const sorted = this.levels.toSorted((a, b) => a - b);
+    const sorted = this.levels.subarray(0, Math.min(this.added, MAX_ROOM_FRAMES)).toSorted();
     const room = sorted[Math.floor((sorted.length - 1) * ROOM_PERCENTILE)]!;
     this.gate = Math.min(PHONE_MAX_LEVEL, Math.max(PHONE_MIN_LEVEL, room * ROOM_MARGIN));
   }

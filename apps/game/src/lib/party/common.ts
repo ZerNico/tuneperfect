@@ -65,8 +65,15 @@ export function buildDuelPlayers(a: User, b: User, mode: PartyMode): PlayerSelec
   };
   const players = sides(spotA, spotB) ?? sides(spotB, spotA);
   if (!players) {
-    const stuck = canSingOnPhone(a) ? b : a;
-    notify({ message: t("party.needsMicrophone", { name: stuck.username ?? "?" }), intent: "error" });
+    // Whoever has no phone in the lobby: one of them, or both when there's only one wired microphone.
+    const stuck = [a, b].filter((user) => !canSingOnPhone(user)).map((user) => user.username ?? "?");
+    notify({
+      message:
+        stuck.length > 1
+          ? t("party.needMicrophones", { names: stuck.join(", ") })
+          : t("party.needsMicrophone", { name: stuck[0] ?? "?" }),
+      intent: "error",
+    });
     return null;
   }
   return players;

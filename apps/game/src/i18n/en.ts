@@ -302,6 +302,7 @@ const en = {
     versusDescription: "One on one, everyone gets a turn. Win the most rounds to take the crown.",
     ticTacToeDescription: "Two teams sing for the cells of the board. Get a line to win.",
     needsMicrophone: "{{name}} has no phone in the lobby and needs a microphone.",
+    needMicrophones: "{{names}} have no phone in the lobby and each need a microphone.",
     versus: {
       title: "Versus",
       start: "Start",

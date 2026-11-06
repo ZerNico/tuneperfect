@@ -1,7 +1,13 @@
 import { microphoneConstraints, type PitchCapture, startPitchCapture } from "@tuneperfect/pitch/capture";
 import wasmUrl from "@tuneperfect/pitch/pitch.wasm?url";
 import workletUrl from "@tuneperfect/pitch/worklet?worker&url";
-import { encodeMicFrames, type MicFrame, type MicState, PHONE_MIC_FEATURE } from "@tuneperfect/webrtc/contracts/game";
+import {
+  encodeMicFrames,
+  MIC_MAX_FRAMES,
+  type MicFrame,
+  type MicState,
+  PHONE_MIC_FEATURE,
+} from "@tuneperfect/webrtc/contracts/game";
 import {
   type Accessor,
   createContext,
@@ -60,8 +66,10 @@ const CLOCK_WARMUP_INTERVAL_MS = 1000;
 const CLOCK_INTERVAL_MS = 5000;
 /** Syncs kept; the one with the quickest reply is the most exact. */
 const CLOCK_SAMPLES = 12;
-/** Frames waiting to go out beyond this are dropped: they'd come too late to score anyway. */
-const MAX_BUFFERED_BYTES = 32 * 1024;
+/** Frames waiting to go out beyond this (about half a second) are dropped: they'd come too late to score. */
+const MAX_BUFFERED_BYTES = 2 * 1024;
+/** Frames per message (10 ms each): fewer, slightly fuller messages keep the WiFi radio calmer. */
+const FRAMES_PER_MESSAGE = 3;
 /** How often the screen's level updates. */
 const UI_INTERVAL_MS = 33;
 
@@ -161,21 +169,27 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   /** The capture's input latency (s) as the browser reports it; frames are moved back by it. */
   let inputLatencyMs = 0;
   let peak = 0;
+  /** Frames not sent yet: they go out a few at a time. */
+  let pending: MicFrame[] = [];
 
   const sendFrames = (frames: { time: number; hz: number; level: number }[]) => {
     for (const frame of frames) peak = Math.max(peak, frame.level);
 
     const channel = connectionStore.connection()?.gameMicChannel;
     const offset = clock.offset;
-    if (!channel || channel.readyState !== "open" || offset === undefined) return;
-    if (!untrack(singing)) return;
-    if (channel.bufferedAmount > MAX_BUFFERED_BYTES) return;
+    if (!channel || channel.readyState !== "open" || offset === undefined || !untrack(singing)) {
+      pending = [];
+      return;
+    }
 
-    const out: MicFrame[] = frames.map((frame) => ({
-      time: frame.time - inputLatencyMs + offset,
-      hz: frame.hz,
-      level: frame.level,
-    }));
+    for (const frame of frames) {
+      pending.push({ time: frame.time - inputLatencyMs + offset, hz: frame.hz, level: frame.level });
+    }
+    if (pending.length < FRAMES_PER_MESSAGE) return;
+    // After a stall, only the newest fit in one message.
+    const out = pending.slice(-MIC_MAX_FRAMES);
+    pending = [];
+    if (channel.bufferedAmount > MAX_BUFFERED_BYTES) return;
     channel.send(encodeMicFrames(out));
   };
 

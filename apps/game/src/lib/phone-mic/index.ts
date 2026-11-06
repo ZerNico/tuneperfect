@@ -117,9 +117,17 @@ function createPhoneMics() {
     state,
     receive,
     subscribe,
-    /** The phones singing in the running round (none between rounds). */
-    setSinging: (singers: readonly PhoneSinger[], song: PhoneSong | null) =>
-      setSingingMap(toAssignments(singers, song)),
+    /**
+     * The phones singing in the running round. Returns the function that ends it, which does
+     * nothing once a newer round set its own.
+     */
+    setSinging: (singers: readonly PhoneSinger[], song: PhoneSong | null) => {
+      const assignments = toAssignments(singers, song);
+      setSingingMap(assignments);
+      return () => {
+        if (singing() === assignments) setSingingMap(new Map());
+      };
+    },
     /** `userId`'s phone is a microphone but nothing came from it for a moment. Reactive. */
     paused: (userId: string): boolean => paused.get(userId) ?? false,
     /** Whether `userId`'s phone is connected to the game. Reactive. */

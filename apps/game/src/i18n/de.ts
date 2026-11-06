@@ -307,6 +307,7 @@ const de = {
     versusDescription: "Eins gegen eins, jeder ist mal dran. Wer die meisten Runden gewinnt, holt die Krone.",
     ticTacToeDescription: "Zwei Teams singen um die Felder. Wer eine Reihe schafft, gewinnt.",
     needsMicrophone: "{{name}} hat kein Handy in der Lobby und braucht ein Mikrofon.",
+    needMicrophones: "{{names}} haben kein Handy in der Lobby und brauchen jeweils ein Mikrofon.",
     versus: {
       title: "Versus",
       start: "Start",
