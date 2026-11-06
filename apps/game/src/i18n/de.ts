@@ -262,12 +262,6 @@ const de = {
         addPhone: "Handy hinzufügen",
         phone: "Handy",
         phoneSubtitle: "Gesungen am Handy eines Spielers",
-        phonesHow:
-          "Ein Handy ist ein Spielerplatz wie ein Mikrofon. Wähl dafür einen Spieler aus der Lobby und sein Handy wird zum Mikrofon, sobald der Song startet. Es erkennt die Tonhöhe und schickt nur die, keinen Ton.",
-        phonesDelay: "Erhöh die Verzögerung, wenn Handy-Sänger als zu spät gewertet werden.",
-        phonesSpots:
-          "Mikrofone und Handys teilen sich die {{count}} Spielerplätze. Spieler auf diesem Gerät brauchen ein Mikrofon.",
-        phonesOffline: "Geh online, damit Spieler mit dem Handy beitreten können.",
       },
       localPlayers: {
         title: "Lokale Spieler",

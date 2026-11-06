@@ -257,12 +257,6 @@ const en = {
         addPhone: "Add phone",
         phone: "Phone",
         phoneSubtitle: "Sung on a player's phone",
-        phonesHow:
-          "A phone is a player spot like a microphone. Pick a player from the lobby for it and their phone becomes their microphone once the song starts. It works out their pitch and sends only that, no audio.",
-        phonesDelay: "Raise the delay if phone singers are scored as late.",
-        phonesSpots:
-          "Microphones and phones share the {{count}} player spots. Players on this device need a microphone.",
-        phonesOffline: "Go online to let players join with their phones.",
       },
       localPlayers: {
         title: "Local Players",
