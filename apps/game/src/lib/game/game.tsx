@@ -13,6 +13,7 @@ import { settingsStore } from "~/stores/settings";
 
 import { GameContext, type GameContextValue } from "./game-context";
 import { createLivePitch, createSimulatedLivePitch } from "./live-pitch";
+import { type QuietSpan, quietSpans } from "./room-gate";
 import { compareScoringEnabled } from "./scoring-comparison";
 import { createSimulatedSinger, simulatedSingerAccuracy } from "./simulated-singer";
 
@@ -22,9 +23,6 @@ export interface CreateGameOptions {
 }
 
 export { useGame } from "./game-context";
-
-/** How long before a phone singer's first note the room's level stops being measured. */
-const QUIET_MARGIN_MS = 1500;
 
 /** The previous game's recorder teardown; a new game's recording waits for it. */
 let teardown: Promise<void> = Promise.resolve();
@@ -64,20 +62,25 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   const sources = untrack(() => {
     const current = options().song;
     const native: number[] = [];
-    const phones: { player: number; userId: string; color: string; quietUntilMs: number }[] = [];
+    const phones: { player: number; userId: string; color: string; quiet: QuietSpan[] }[] = [];
     for (const [player, selection] of players().entries()) {
       if (!selection) continue;
       if (!selection.phone) {
         native.push(player);
         continue;
       }
-      const firstNote = current?.voices[selection.voice]?.phrases[0]?.notes[0];
+      // The room is measured whenever this player shouldn't sing: outside their lines.
+      const lines = (current?.voices[selection.voice]?.phrases ?? []).flatMap((phrase): QuietSpan[] => {
+        const first = phrase.notes[0];
+        const last = phrase.notes.at(-1);
+        if (!current || !first || !last) return [];
+        return [[beatToMs(current, first.startBeat), beatToMs(current, last.startBeat + last.length)]];
+      });
       phones.push({
         player,
         userId: selection.phone.userId,
         color: selection.microphone.color,
-        // The room is measured before the first note; a singer warming up just before it doesn't count.
-        quietUntilMs: current && firstNote ? beatToMs(current, firstNote.startBeat) - QUIET_MARGIN_MS : -Infinity,
+        quiet: quietSpans(lines, selection.microphone.delay),
       });
     }
     return { native, phones };

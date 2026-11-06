@@ -3,7 +3,7 @@ import { subscribePitchStream } from "~/lib/audio/pitch-stream";
 import { PitchTimeline } from "~/lib/audio/pitch-timeline";
 import { phoneMics } from "~/lib/phone-mic";
 
-import { RoomGate } from "./room-gate";
+import { type QuietSpan, RoomGate } from "./room-gate";
 import { PHONE_STREAM_TIMEOUT_MS, STREAM_TIMEOUT_MS } from "./score-loop";
 import { SongClock } from "./scrolling/song-clock";
 import type { SimulatedSinger } from "./simulated-singer";
@@ -54,10 +54,10 @@ export interface LivePitchSources {
   /** The player of each native microphone, by its position in the recording. */
   native: readonly number[];
   /**
-   * Players singing with their phone. `quietUntilMs`: song time of their voice's first note (less a
-   * margin), until which the phone measures how loud the room is (see `RoomGate`).
+   * Players singing with their phone. `quiet`: song times they shouldn't be singing, when the
+   * phone measures how loud the room is (see `RoomGate`).
    */
-  phones: readonly { player: number; userId: string; quietUntilMs: number }[];
+  phones: readonly { player: number; userId: string; quiet: readonly QuietSpan[] }[];
 }
 
 /**
@@ -97,8 +97,8 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
         if (player !== undefined && local !== undefined) push(player, local, frame.hz, frame.level);
       }
     }),
-    ...sources.phones.map(({ player, userId, quietUntilMs }) => {
-      const gate = new RoomGate(quietUntilMs);
+    ...sources.phones.map(({ player, userId, quiet }) => {
+      const gate = new RoomGate(quiet);
       return phoneMics.subscribe(userId, (time, hz, level) => push(player, time, hz, level, gate));
     }),
   ];

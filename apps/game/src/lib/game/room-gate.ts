@@ -2,9 +2,11 @@
  * The level a phone's frame needs to count as singing. A phone hears the whole room, the TV
  * included, and the TV plays the song's own vocals: picked up, they would score for a player who
  * isn't singing. A voice right at the phone is far louder than the TV across the room, so frames
- * quieter than the room count as silence.
+ * not clearly louder than the room count as silence.
  *
- * The room's level is measured while nobody should sing yet: before the voice's first note.
+ * The room is measured whenever the player shouldn't be singing: before their first note, in the
+ * gaps between their lines and after the last one. It keeps being measured through the song, so a
+ * louder chorus or a turned-up TV raises the level with it.
  */
 
 /**
@@ -14,19 +16,51 @@
 export const PHONE_MIN_LEVEL = 0.025;
 /** The highest it goes, however loud the room: a singer at the phone stays above it. */
 export const PHONE_MAX_LEVEL = 0.15;
-/** How far above the room's typical level a frame must be. */
+/**
+ * How far above the room a frame must be. The room is measured between lines, where the TV
+ * plays without the song's vocals, so this leaves room for those on top.
+ */
 const ROOM_MARGIN = 2;
+/** Which of the room's levels counts: its louder moments, not its average. */
+const ROOM_PERCENTILE = 0.9;
 /** Frames (10 ms each) needed before the measurement counts: half a second of room. */
 const MIN_ROOM_FRAMES = 50;
+/** The room's recent frames that count: about 20 seconds, so it follows the song's loudness. */
+const MAX_ROOM_FRAMES = 2000;
 /** The measurement is redone every this many frames, not on every one. */
 const UPDATE_EVERY = 25;
 
+/** Song times (ms) when a player shouldn't be singing, from start to end. */
+export type QuietSpan = readonly [start: number, end: number];
+
+/** Around each line, this long isn't quiet: singers come in a bit early and hold the last note. */
+const LINE_MARGIN_MS = 500;
+/** Gaps shorter than this between lines (after the margins) aren't measured. */
+const MIN_SPAN_MS = 300;
+
+/**
+ * When a player shouldn't be singing: outside their lines (`[start, end]` song times in ms), with
+ * a margin around each. `delayMs` is their microphone's delay: they sing that much after the note.
+ */
+export function quietSpans(lines: readonly QuietSpan[], delayMs: number): QuietSpan[] {
+  const spans: QuietSpan[] = [];
+  let quietFrom = -Infinity;
+  for (const [start, end] of lines) {
+    const quietTo = start + delayMs - LINE_MARGIN_MS;
+    if (quietTo - quietFrom >= MIN_SPAN_MS) spans.push([quietFrom, quietTo]);
+    quietFrom = Math.max(quietFrom, end + delayMs + LINE_MARGIN_MS);
+  }
+  spans.push([quietFrom, Infinity]);
+  return spans;
+}
+
 export class RoomGate {
   private levels: number[] = [];
+  private added = 0;
   private gate = PHONE_MIN_LEVEL;
+  private span = 0;
 
-  /** `quietUntilMs`: song time of the voice's first note, minus a margin; the room is measured before it. */
-  constructor(private readonly quietUntilMs: number) {}
+  constructor(private readonly quiet: readonly QuietSpan[]) {}
 
   /** The level a frame needs now. */
   get threshold() {
@@ -35,17 +69,26 @@ export class RoomGate {
 
   /** A frame at song time `songMs`: its pitch, or -1 if it's too quiet to be the singer. */
   filter(songMs: number, hz: number, level: number): number {
-    if (songMs < this.quietUntilMs) {
+    if (this.isQuiet(songMs)) {
       this.levels.push(level);
-      if (this.levels.length >= MIN_ROOM_FRAMES && this.levels.length % UPDATE_EVERY === 0) this.measure();
+      if (this.levels.length > MAX_ROOM_FRAMES) this.levels.shift();
+      this.added++;
+      if (this.levels.length >= MIN_ROOM_FRAMES && this.added % UPDATE_EVERY === 0) this.measure();
     }
     return level >= this.gate ? hz : -1;
   }
 
+  /** Frames come in song order (mostly), so the span to check moves along with them. */
+  private isQuiet(songMs: number) {
+    while (this.span > 0 && songMs < this.quiet[this.span]![0]) this.span--;
+    while (this.span < this.quiet.length - 1 && songMs >= this.quiet[this.span]![1]) this.span++;
+    const span = this.quiet[this.span];
+    return !!span && songMs >= span[0] && songMs < span[1];
+  }
+
   private measure() {
-    // The median: someone talking over the intro for a moment doesn't move it much.
     const sorted = this.levels.toSorted((a, b) => a - b);
-    const room = sorted[Math.floor(sorted.length / 2)]!;
+    const room = sorted[Math.floor((sorted.length - 1) * ROOM_PERCENTILE)]!;
     this.gate = Math.min(PHONE_MAX_LEVEL, Math.max(PHONE_MIN_LEVEL, room * ROOM_MARGIN));
   }
 }
