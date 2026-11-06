@@ -1,13 +1,7 @@
 import { microphoneConstraints, type PitchCapture, startPitchCapture } from "@tuneperfect/pitch/capture";
 import wasmUrl from "@tuneperfect/pitch/pitch.wasm?url";
 import workletUrl from "@tuneperfect/pitch/worklet?worker&url";
-import {
-  encodeMicFrames,
-  type MicCapture,
-  type MicFrame,
-  type MicState,
-  PHONE_MIC_FEATURE,
-} from "@tuneperfect/webrtc/contracts/game";
+import { encodeMicFrames, type MicFrame, type MicState, PHONE_MIC_FEATURE } from "@tuneperfect/webrtc/contracts/game";
 import {
   type Accessor,
   createContext,
@@ -29,13 +23,21 @@ import { connectionStore } from "~/stores/connection";
  * the game's clock, over the `game-mic` channel. No audio leaves the phone.
  */
 
-/** What the phone's own microphone is doing: idle, or what it tells the game (see `MicCapture`). */
-export type CaptureStatus = "idle" | MicCapture;
+/**
+ * What the phone's own microphone is doing:
+ * - `idle`: off.
+ * - `starting`: asking for the microphone.
+ * - `running`: it sends frames.
+ * - `needs-tap`: the browser only starts audio after a tap on the phone (iOS).
+ * - `denied`: the microphone isn't allowed for the app.
+ * - `unavailable`: there's no microphone, or something else took it.
+ */
+export type CaptureStatus = "idle" | "starting" | "running" | "needs-tap" | "denied" | "unavailable";
 
 export interface PhoneMic {
   /** The game's side: whether this phone is a microphone, in which colour, for which song. Null until known. */
   state: Accessor<MicState | null>;
-  /** The game picked this phone, or it was just picked: the microphone runs (see `OFF_GRACE_MS`). */
+  /** This phone's player sings, or did a moment ago: the microphone runs (see `OFF_GRACE_MS`). */
   active: Accessor<boolean>;
   capture: Accessor<CaptureStatus>;
   /** The latest peak level (0–1), about 30 times a second. */
@@ -45,8 +47,9 @@ export interface PhoneMic {
 }
 
 /**
- * How long the microphone stays on after the game stopped picking this phone. Going from the song
- * setup to the song passes through `off` for a moment, and on iOS starting again would need a tap.
+ * How long the microphone stays on after this phone's player stopped singing. Going from one song
+ * of a medley or party game to the next may pass through `off` for a moment, and on iOS starting
+ * again would need a tap.
  */
 const OFF_GRACE_MS = 3000;
 /** How long `resume()` gets to start the audio before the phone asks for a tap. */
@@ -129,8 +132,8 @@ async function resumeAudio(context: AudioContext): Promise<boolean> {
 }
 
 /**
- * Follows the game's microphone state and runs this phone's microphone: on while the game picks
- * this phone's player, off otherwise. Create it once per lobby.
+ * Follows the game's microphone state and runs this phone's microphone: on while this phone's
+ * player sings, off otherwise. Create it once per lobby.
  */
 export function createPhoneMic(connection: GameConnection): PhoneMic {
   const client = connection.client;
@@ -139,14 +142,11 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   const [capture, setCapture] = createSignal<CaptureStatus>("idle");
   const [level, setLevel] = createSignal(0);
 
-  const picked = () => {
-    const status = state()?.status;
-    return status === "picked" || status === "singing";
-  };
-  // Picked, or was a moment ago.
+  const singing = () => state()?.status === "singing";
+  // Singing, or was a moment ago.
   const [active, setActive] = createSignal(false);
   createEffect(() => {
-    if (picked()) {
+    if (singing()) {
       setActive(true);
       return;
     }
@@ -168,7 +168,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     const channel = connectionStore.connection()?.gameMicChannel;
     const offset = clock.offset;
     if (!channel || channel.readyState !== "open" || offset === undefined) return;
-    if (!untrack(picked)) return;
+    if (!untrack(singing)) return;
     if (channel.bufferedAmount > MAX_BUFFERED_BYTES) return;
 
     const out: MicFrame[] = frames.map((frame) => ({
@@ -274,23 +274,14 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     onCleanup(() => controller.abort());
   });
 
-  // Picked: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
-  // the next time the game picks this phone.
+  // Singing: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
+  // the next song.
   createEffect(
     on(active, (on) => {
       if (on) void start();
       else stop();
     }),
   );
-
-  // Tell the game how the microphone is doing, so its spot can show it.
-  createEffect(() => {
-    // oxlint-disable-next-line solid/reactivity
-    const game = client();
-    const current = capture();
-    if (!game || !picked() || current === "idle" || connectionStore.status() !== "connected") return;
-    game.mic.report({ capture: current }).catch((error: unknown) => console.warn("[Mic] Couldn't report:", error));
-  });
 
   // Sync the clock while a microphone; every new connection starts over (the game may have restarted).
   createEffect(() => {

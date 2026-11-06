@@ -85,16 +85,9 @@ const en = {
     selectPlayer: "Select Player",
     micLabel: "Mic {{number}}",
     phoneLabel: "Phone",
-    phoneStatus: {
-      offline: "Not connected",
-      waiting: "Waiting for phone",
-      "needs-tap": "Tap the phone",
-      denied: "Mic blocked",
-      unavailable: "No mic on phone",
-      ready: "Ready",
-    },
+    phoneOffline: "Not connected",
     noPhonePlayers: "Nobody is in the lobby yet. Players join by scanning the code on the home screen.",
-    phonesNotReady: "{{names}} can't be heard yet. Check the phone, or press Start again to sing anyway.",
+    phonesOffline: "The phone of {{names}} isn't connected. Open the app on it, or press Start again to sing anyway.",
     playerRequired: "Please select at least one player",
   },
   sing: {

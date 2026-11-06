@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, type JSX, Match, on, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, Match, on, Show, Switch } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
 
@@ -120,21 +120,6 @@ export default function PlayerSelectionScreen() {
 
   const getSlotSelection = (index: number) => slotSelections()[index] ?? null;
 
-  // The players in phone spots sing on their phones: those open their microphones now, so the
-  // spots show whether they hear them before the song starts.
-  createEffect(() => {
-    const song = songs().length === 1 ? songs()[0] : null;
-    const singers = spots().flatMap((spot, index) => {
-      const selection = slotSelections()[index];
-      return spot.kind === "phone" && selection ? [{ userId: selection.player.id, color: spot.color }] : [];
-    });
-    phoneMics.pick(
-      singers,
-      isMedley() || !song ? { title: t("sing.medley.title"), artist: "" } : { title: song.title, artist: song.artist },
-    );
-  });
-  onCleanup(() => phoneMics.pick([], null));
-
   const playerSlotLoop = createLoop(() => spots().length);
 
   const setSlotSelection = (index: number, selection: Selection | null) => {
@@ -168,8 +153,8 @@ export default function PlayerSelectionScreen() {
   };
 
   const hasAnyPlayer = createMemo(() => slotSelections().some((selection) => selection !== undefined));
-  /** Phones that weren't ready when Start was pressed: pressing it again starts anyway. */
-  let warnedNotReady = "";
+  /** Phones that weren't connected when Start was pressed: pressing it again starts anyway. */
+  let warnedOffline = "";
 
   const startGame = () => {
     if (!hasAnyPlayer()) {
@@ -187,13 +172,13 @@ export default function PlayerSelectionScreen() {
       if (player) players.push(player);
     }
 
-    // A phone that doesn't hear its singer yet (locked, mic blocked): say so once, then let them start.
-    const notReady = players.filter((player) => player.phone && phoneMics.status(player.phone.userId) !== "ready");
-    const notReadyKey = notReady.map((player) => player.player.id).join();
-    if (notReady.length > 0 && notReadyKey !== warnedNotReady) {
-      warnedNotReady = notReadyKey;
+    // A phone singer whose phone isn't connected (locked, app closed): say so once, then let them start.
+    const offline = players.filter((player) => player.phone && !phoneMics.isConnected(player.phone.userId));
+    const offlineKey = offline.map((player) => player.player.id).join();
+    if (offline.length > 0 && offlineKey !== warnedOffline) {
+      warnedOffline = offlineKey;
       notify({
-        message: t("select.phonesNotReady", { names: notReady.map((player) => player.player.username).join(", ") }),
+        message: t("select.phonesOffline", { names: offline.map((player) => player.player.username).join(", ") }),
         intent: "warning",
       });
       return;
@@ -397,8 +382,6 @@ interface SlotCardProps {
   details?: JSX.Element;
   /** Shown instead of "Add Player" while there's no player. */
   emptyLabel?: string;
-  /** A ring around the avatar growing with this level (0–1), for a microphone that's live here. */
-  level?: number;
   selected?: boolean;
   onActivate: () => void;
   onMouseEnter?: () => void;
@@ -463,26 +446,12 @@ function SlotCard(props: SlotCardProps) {
           }
         >
           {(player) => (
-            <div class="relative">
-              <Show when={props.level !== undefined}>
-                {/* How loud the microphone hears its singer: a quick check that it works before the song. */}
-                <span
-                  class="pointer-events-none absolute -inset-[0.5cqh] rounded-full border-[0.35cqh] transition-transform duration-100 ease-out"
-                  style={{
-                    "border-color": props.filled ? "white" : color(300),
-                    transform: `scale(${1 + Math.min(1, (props.level ?? 0) * 2.5) * 0.22})`,
-                    opacity: (props.level ?? 0) > 0.01 ? 0.9 : 0.35,
-                  }}
-                  aria-hidden="true"
-                />
-              </Show>
-              <Avatar
-                user={player()}
-                class="h-20 w-20 text-3xl"
-                classList={{ "opacity-60": !props.filled }}
-                fallbackClass="bg-white/20"
-              />
-            </div>
+            <Avatar
+              user={player()}
+              class="h-20 w-20 text-3xl"
+              classList={{ "opacity-60": !props.filled }}
+              fallbackClass="bg-white/20"
+            />
           )}
         </Show>
       </div>
@@ -542,11 +511,10 @@ function SpotCard(props: SpotCardProps) {
       color={props.spot.color}
       player={props.selection?.player ?? null}
       filled={!!props.selection}
-      level={phoneUser() ? phoneMics.level(phoneUser()!) : undefined}
       details={
         <Switch>
-          <Match when={phoneUser() && phoneMics.status(phoneUser()!) !== "ready"}>
-            <TagChip class="text-xs" label={t(`select.phoneStatus.${phoneMics.status(phoneUser()!)}`)} />
+          <Match when={phoneUser() && !phoneMics.isConnected(phoneUser()!)}>
+            <TagChip class="text-xs" label={t("select.phoneOffline")} />
           </Match>
           <Match when={isDuet(props.song) && props.selection}>
             {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
@@ -625,7 +593,7 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
             <Avatar user={player} />
             {player.username}
             <Show when={props.phone && !phoneMics.isConnected(player.id)}>
-              <span class="text-sm font-normal opacity-60">{t("select.phoneStatus.offline")}</span>
+              <span class="text-sm font-normal opacity-60">{t("select.phoneOffline")}</span>
             </Show>
           </div>
         ),

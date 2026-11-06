@@ -87,17 +87,11 @@ const de = {
     selectPlayer: "Spieler auswählen",
     micLabel: "Mikro {{number}}",
     phoneLabel: "Handy",
-    phoneStatus: {
-      offline: "Nicht verbunden",
-      waiting: "Warte aufs Handy",
-      "needs-tap": "Aufs Handy tippen",
-      denied: "Mikro blockiert",
-      unavailable: "Kein Mikro am Handy",
-      ready: "Bereit",
-    },
+    phoneOffline: "Nicht verbunden",
     noPhonePlayers:
       "Noch niemand in der Lobby. Spieler treten bei, indem sie den Code auf dem Startbildschirm scannen.",
-    phonesNotReady: "Noch nicht zu hören: {{names}}. Prüf das Handy oder drück nochmal Starten, um trotzdem zu singen.",
+    phonesOffline:
+      "Handy nicht verbunden: {{names}}. Öffne die App darauf oder drück nochmal Starten, um trotzdem zu singen.",
     playerRequired: "Bitte wähle mindestens einen Spieler aus",
   },
   sing: {

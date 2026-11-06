@@ -264,8 +264,6 @@ const de: Dict = {
     hide: "Ausblenden",
     retry: "Nochmal versuchen",
     starting: "Mikro wird eingeschaltet",
-    pickedTitle: "Du bist dran",
-    pickedHint: "Dein Handy ist dein Mikro. Halte es nah an den Mund.",
     singingTitle: "Sing!",
     singingHint: "Halte das Handy nah an den Mund und lass diesen Bildschirm offen.",
     tapTitle: "Tippen, um dein Mikro einzuschalten",

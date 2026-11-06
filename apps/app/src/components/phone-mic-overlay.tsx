@@ -11,27 +11,27 @@ import { t } from "~/lib/i18n";
 import { usePhoneMic } from "~/lib/phone-mic";
 
 /**
- * The phone as a microphone: it takes over the screen when the game picks this phone's player
- * (in the song setup, or a party game's duel), and stays while the song runs. Calm on purpose: a
- * mic in your spot's colour that glows as it hears you, the song, and what to do.
+ * The phone as a microphone: it takes over the screen when a song starts with this phone's
+ * player, and stays while it runs. Calm on purpose: a mic in your spot's colour that glows as it
+ * hears you, the song, and what to do.
  */
 export default function PhoneMicOverlay() {
   const mic = usePhoneMic();
-  /** The game's state, kept through the moment it's `off` between the setup and the song. */
+  /** The game's state, kept through the moment it's `off` between two songs. */
   const shown = createMemo<MicState | null>((previous) => {
     const state = mic.state();
     return state && state.status !== "off" ? state : previous;
   }, null);
   const [hidden, setHidden] = createSignal(false);
 
-  // Picked, or the song starts: come back up (and buzz once when picked).
+  // A song starts: come up and buzz once.
   createEffect(
     on(
       () => mic.state()?.status,
       (status, previous) => {
-        if (status !== "picked" && status !== "singing") return;
-        if (status !== previous) setHidden(false);
-        if (!previous || previous === "off") navigator.vibrate?.([40, 60, 40]);
+        if (status !== "singing" || status === previous) return;
+        setHidden(false);
+        navigator.vibrate?.([40, 60, 40]);
       },
     ),
   );
@@ -131,13 +131,9 @@ export default function PhoneMicOverlay() {
                     <Match when={capture() === "starting" || capture() === "idle"}>
                       <span class="text-3xl font-black">{t("mic.starting")}</span>
                     </Match>
-                    <Match when={state().status === "singing"}>
+                    <Match when={true}>
                       <span class="text-3xl font-black">{t("mic.singingTitle")}</span>
                       <span class="text-[15px] text-white/70">{t("mic.singingHint")}</span>
-                    </Match>
-                    <Match when={true}>
-                      <span class="text-3xl font-black">{t("mic.pickedTitle")}</span>
-                      <span class="text-[15px] text-white/70">{t("mic.pickedHint")}</span>
                     </Match>
                   </Switch>
                 </div>

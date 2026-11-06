@@ -7,7 +7,7 @@ import {
   type SongSummary,
 } from "@tuneperfect/webrtc/contracts/game";
 
-import { phoneMics, watchPhoneMic } from "~/lib/phone-mic";
+import { watchPhoneMic } from "~/lib/phone-mic";
 import { dispatchRemote, watchRemote } from "~/lib/remote";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
@@ -66,9 +66,6 @@ export const gameRouter = os.router({
 
   mic: {
     watch: os.mic.watch.handler(({ context, signal }) => watchPhoneMic(context.userId, signal)),
-    report: os.mic.report.handler(({ context, input }) => {
-      phoneMics.report(context.userId, input.capture);
-    }),
     clock: os.mic.clock.handler(() => ({ time: performance.now() })),
   },
 });

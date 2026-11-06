@@ -261,8 +261,6 @@ const en = {
     hide: "Hide",
     retry: "Try again",
     starting: "Turning on your mic",
-    pickedTitle: "You're up",
-    pickedHint: "Your phone is your mic. Hold it close to your mouth.",
     singingTitle: "Sing!",
     singingHint: "Hold the phone close to your mouth and keep this screen open.",
     tapTitle: "Tap to turn on your mic",
