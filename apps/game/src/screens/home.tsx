@@ -12,10 +12,10 @@ import Layout from "~/components/layout";
 import ModeCardRow, { type ModeCardItem } from "~/components/mode-card-row";
 import Avatar from "~/components/ui/avatar";
 import { t } from "~/lib/i18n";
+import { hasPhoneSlots, singerSpots } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions } from "~/lib/queries";
 import { notify } from "~/lib/toast";
 import { lobbyStore } from "~/stores/lobby";
-import { settingsStore } from "~/stores/settings";
 
 const MAX_LOBBY_AVATARS = 6;
 
@@ -28,13 +28,10 @@ export default function HomeScreen() {
       icon: IconMicrophone,
       description: t("home.singDescription"),
       action: () => {
-        // Without wired microphones, players can still sing with their phones from the lobby.
-        const phones = settingsStore.general().phoneMicrophones && !!lobbyStore.lobby();
-        if (settingsStore.microphones().length === 0 && !phones) {
+        // Phone slots only count online, with a lobby to pick their singers from.
+        if (singerSpots().length === 0) {
           notify({
-            message: settingsStore.general().phoneMicrophones
-              ? t("home.microphoneOrPhoneRequired")
-              : t("home.microphoneRequired"),
+            message: hasPhoneSlots() ? t("home.phonesNeedLobby") : t("home.microphoneRequired"),
             intent: "error",
           });
           return;

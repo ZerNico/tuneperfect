@@ -65,8 +65,9 @@ export default function MicrophoneScreen() {
               : {
                   deviceId: microphones()[0]?.id ?? undefined,
                   name: microphones()[0]?.name || null,
+                  kind: "wired" as const,
                   channel: 0,
-                  color: "sky",
+                  color: settingsStore.freeMicColor(id()),
                   delay: 200,
                   gain: 1,
                   threshold: 2,

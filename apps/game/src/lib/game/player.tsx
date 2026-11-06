@@ -21,7 +21,15 @@ interface CreatePlayerOptions {
 
 export { usePlayer } from "./player-context";
 
-const FALLBACK_MICROPHONE: Microphone = { name: "", channel: 0, color: "sky", delay: 0, gain: 1, threshold: 1 };
+const FALLBACK_MICROPHONE: Microphone = {
+  kind: "wired",
+  name: "",
+  channel: 0,
+  color: "sky",
+  delay: 0,
+  gain: 1,
+  threshold: 1,
+};
 
 export function createPlayer(options: Accessor<CreatePlayerOptions>) {
   const game = useGame();

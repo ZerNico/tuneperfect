@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { settingsStoreSchema } from "./settings-schema";
 
-const mic = { name: "Mic", channel: 1, color: "red", delay: 120, gain: 2, threshold: 3 };
+const mic = { kind: "wired", name: "Mic", channel: 1, color: "red", delay: 120, gain: 2, threshold: 3 };
 
 describe("settingsStoreSchema", () => {
   it("fills a missing file with defaults", () => {
@@ -31,10 +31,17 @@ describe("settingsStoreSchema", () => {
     expect(result.microphones).toEqual([mic]);
   });
 
+  it("reads a microphone without a kind as wired, and keeps phone slots", () => {
+    const result = v.parse(settingsStoreSchema, {
+      microphones: [{ name: "Old mic" }, { kind: "phone", name: "", color: "pink" }],
+    });
+    expect(result.microphones.map((microphone) => microphone.kind)).toEqual(["wired", "phone"]);
+  });
+
   it("fills missing microphone fields", () => {
     const result = v.parse(settingsStoreSchema, { microphones: [{ name: "Old mic" }] });
     expect(result.microphones).toEqual([
-      { name: "Old mic", channel: 0, color: "sky", delay: 0, gain: 1, threshold: 1 },
+      { kind: "wired", name: "Old mic", channel: 0, color: "sky", delay: 0, gain: 1, threshold: 1 },
     ]);
   });
 

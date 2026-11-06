@@ -1,23 +1,10 @@
 import { encodeMicFrames } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const [connected, setConnected] = createSignal<ReadonlySet<string>>(new Set());
 
-vi.mock("~/stores/settings", async () => {
-  const { createSignal } = await import("solid-js");
-  const [general, setGeneral] = createSignal({ phoneMicrophones: true });
-  return {
-    MAX_MICROPHONES: 4,
-    settingsStore: { general },
-    testSettings: { setGeneral },
-  };
-});
-
 const { phoneMics } = await import("./index");
-const { testSettings } = (await import("~/stores/settings")) as unknown as {
-  testSettings: { setGeneral: (general: { phoneMicrophones: boolean }) => void };
-};
 // oxlint-disable-next-line solid/reactivity -- read inside the store's memos
 phoneMics.setConnectedSource((userId) => connected().has(userId));
 
@@ -26,7 +13,6 @@ const song = { title: "Song", artist: "Artist" };
 afterEach(() => {
   phoneMics.setSinging([], null);
   setConnected(new Set<string>());
-  testSettings.setGeneral({ phoneMicrophones: true });
 });
 
 describe("phoneMics", () => {
@@ -35,12 +21,6 @@ describe("phoneMics", () => {
     phoneMics.setSinging([{ userId: "a", color: "blue" }], song);
     expect(phoneMics.state("a")).toEqual({ status: "singing", color: "blue", song });
     phoneMics.setSinging([], null);
-    expect(phoneMics.state("a").status).toBe("off");
-  });
-
-  it("is off for everyone while the setting is", () => {
-    phoneMics.setSinging([{ userId: "a", color: "blue" }], song);
-    testSettings.setGeneral({ phoneMicrophones: false });
     expect(phoneMics.state("a").status).toBe("off");
   });
 

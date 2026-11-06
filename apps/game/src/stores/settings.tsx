@@ -1,3 +1,5 @@
+import { MIC_COLORS } from "~/lib/utils/color";
+
 import { createPersistentStore } from "../lib/utils/store";
 import { type SettingsStore, settingsStoreSchema } from "./settings-schema";
 
@@ -16,8 +18,6 @@ const defaultSettings: SettingsStore = {
     singingView: "classic",
     outputLatency: 0,
     visualEffects: "full",
-    phoneMicrophones: true,
-    phoneDelay: 200,
   },
   volume: {
     master: 1,
@@ -45,7 +45,7 @@ export const updateSettings = settingsStoreInstance.updateSettings;
 export const initializeSettings = settingsStoreInstance.initialize;
 
 export type Microphone = SettingsStore["microphones"][number];
-/** Players per round, so microphones: wired ones and phones together. */
+/** Players per round, so microphones: wired ones and phone slots together. */
 export const MAX_MICROPHONES = 4;
 
 export type VolumeSettings = SettingsStore["volume"];
@@ -62,6 +62,14 @@ function createSettingsStore() {
       next[index] = microphone;
       return next;
     });
+  };
+
+  /** A colour no other microphone uses, for a new one; the first colour once all are taken. */
+  const freeMicColor = (exceptIndex?: number): string => {
+    const taken = new Set(
+      microphones().flatMap((microphone, index) => (index === exceptIndex ? [] : [microphone.color])),
+    );
+    return MIC_COLORS.find((color) => !taken.has(color)) ?? MIC_COLORS[0];
   };
 
   const deleteMicrophone = (index: number) => {
@@ -87,6 +95,7 @@ function createSettingsStore() {
   return {
     microphones,
     saveMicrophone,
+    freeMicColor,
     deleteMicrophone,
     volume,
     saveVolume,

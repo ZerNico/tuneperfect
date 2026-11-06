@@ -2,8 +2,6 @@ import { ReactiveMap } from "@solid-primitives/map";
 import { decodeMicFrames, type MicState } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createRoot, createSignal } from "solid-js";
 
-import { settingsStore } from "~/stores/settings";
-
 /**
  * Phones as microphones (see `micContract` in `@tuneperfect/webrtc`). The game decides who sings
  * on a phone: the players of a running round in phone spots (`setSinging`). Their phone follows
@@ -53,9 +51,7 @@ function createPhoneMics() {
   const paused = new ReactiveMap<string, boolean>();
   let pausedTimer: ReturnType<typeof setInterval> | undefined;
 
-  const enabled = () => settingsStore.general().phoneMicrophones;
-
-  const assignment = (userId: string) => (enabled() ? singing().get(userId) : undefined);
+  const assignment = (userId: string) => singing().get(userId);
   const isMicrophone = (userId: string) => assignment(userId) !== undefined;
 
   const state = (userId: string): MicState => {
@@ -74,7 +70,7 @@ function createPhoneMics() {
 
   // Checked while some phone sings; a phone that stops singing starts over.
   createEffect((previous: ReadonlySet<string>) => {
-    const current = new Set(enabled() ? singing().keys() : []);
+    const current = new Set(singing().keys());
     for (const userId of previous) {
       if (current.has(userId)) continue;
       lastFrameAt.delete(userId);
@@ -118,7 +114,6 @@ function createPhoneMics() {
   };
 
   return {
-    enabled,
     state,
     receive,
     subscribe,

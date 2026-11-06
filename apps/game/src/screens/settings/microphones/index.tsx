@@ -20,34 +20,45 @@ export default function MicrophonesScreen() {
 
   const cards = createMemo(() => {
     const microphones = settingsStore.microphones();
-    const cards: GridCard[] = microphones.map((microphone, index) => ({
-      id: String(index),
-      label: microphone.name,
-      subtitle: `${t("settings.sections.microphones.channel")} ${microphone.channel + 1}`,
-      visual: <IconMicVocal />,
-      accent: microphone.color,
-      action: () => navigate({ to: "/settings/microphones/$id", params: { id: index.toString() } }),
-    }));
+    const cards: GridCard[] = microphones.map((microphone, index) =>
+      microphone.kind === "phone"
+        ? {
+            id: String(index),
+            label: t("settings.sections.microphones.phone"),
+            subtitle: t("settings.sections.microphones.phoneSubtitle"),
+            visual: <IconPhone />,
+            accent: microphone.color,
+            action: () => navigate({ to: "/settings/microphones/phone/$id", params: { id: index.toString() } }),
+          }
+        : {
+            id: String(index),
+            label: microphone.name,
+            subtitle: `${t("settings.sections.microphones.channel")} ${microphone.channel + 1}`,
+            visual: <IconMicVocal />,
+            accent: microphone.color,
+            action: () => navigate({ to: "/settings/microphones/$id", params: { id: index.toString() } }),
+          },
+    );
 
+    // Wired microphones and phone slots share the player spots.
     if (microphones.length < MAX_MICROPHONES) {
-      cards.push({
-        id: "add",
-        label: t("settings.add"),
-        add: true,
-        action: () => navigate({ to: "/settings/microphones/$id", params: { id: microphones.length.toString() } }),
-      });
+      const next = microphones.length.toString();
+      cards.push(
+        {
+          id: "add",
+          label: t("settings.sections.microphones.addMicrophone"),
+          add: true,
+          action: () => navigate({ to: "/settings/microphones/$id", params: { id: next } }),
+        },
+        {
+          id: "add-phone",
+          label: t("settings.sections.microphones.addPhone"),
+          add: true,
+          visual: <IconPhone />,
+          action: () => navigate({ to: "/settings/microphones/phone/$id", params: { id: next } }),
+        },
+      );
     }
-
-    // Not a microphone to set up: whether players may sing with their phone, and how.
-    cards.push({
-      id: "phones",
-      label: t("settings.sections.microphones.phones"),
-      subtitle: settingsStore.general().phoneMicrophones
-        ? t("settings.sections.microphones.phonesOn")
-        : t("settings.sections.microphones.phonesOff"),
-      visual: <IconPhone />,
-      action: () => navigate({ to: "/settings/microphones/phones" }),
-    });
 
     return cards;
   });

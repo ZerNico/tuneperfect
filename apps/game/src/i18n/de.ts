@@ -39,9 +39,9 @@ const de = {
     partyDescription: "Tritt gegen deine Freunde in verschiedenen Party-Spielmodi an!",
     lobbyDescription: "Verwalte deine Party und lade deine Freunde ein.",
     settingsDescription: "Ändere deine Einstellungen oder füge Lieder und Mikrofone hinzu.",
-    microphoneRequired: "Du hast keine Mikrofone konfiguriert. Gehe zu den Einstellungen, um eines hinzuzufügen.",
-    microphoneOrPhoneRequired:
-      "Du hast keine Mikrofone konfiguriert. Füge eins in den Einstellungen hinzu oder geh online, damit Spieler mit dem Handy singen können.",
+    microphoneRequired:
+      "Du hast keine Mikrofone eingerichtet. Füge in den Einstellungen ein Mikrofon oder ein Handy hinzu.",
+    phonesNeedLobby: "Deine Handy-Plätze brauchen das Spiel online, damit Spieler mit dem Handy beitreten können.",
   },
   quit: {
     title: "Spiel beenden",
@@ -258,14 +258,15 @@ const de = {
         threshold: "Schwellenwert",
         level: "Pegel",
         noDevice: "Wähle zuerst ein Mikrofon aus.",
-        phones: "Handys",
-        phonesOn: "Spieler können mit dem Handy singen",
-        phonesOff: "Aus",
-        phonesEnabled: "Mit Handys singen",
+        addMicrophone: "Mikrofon hinzufügen",
+        addPhone: "Handy hinzufügen",
+        phone: "Handy",
+        phoneSubtitle: "Gesungen am Handy eines Spielers",
         phonesHow:
-          "Spielerplätze ohne Mikrofon werden am Handy gesungen. Wähl dafür einen Spieler aus der Lobby und sein Handy wird zum Mikrofon. Es erkennt die Tonhöhe und schickt nur die, keinen Ton.",
+          "Ein Handy ist ein Spielerplatz wie ein Mikrofon. Wähl dafür einen Spieler aus der Lobby und sein Handy wird zum Mikrofon, sobald der Song startet. Es erkennt die Tonhöhe und schickt nur die, keinen Ton.",
+        phonesDelay: "Erhöh die Verzögerung, wenn Handy-Sänger als zu spät gewertet werden.",
         phonesSpots:
-          "Handys und Mikrofone teilen sich die {{count}} Spielerplätze. Spieler auf diesem Gerät brauchen ein Mikrofon.",
+          "Mikrofone und Handys teilen sich die {{count}} Spielerplätze. Spieler auf diesem Gerät brauchen ein Mikrofon.",
         phonesOffline: "Geh online, damit Spieler mit dem Handy beitreten können.",
       },
       localPlayers: {
@@ -318,7 +319,7 @@ const de = {
       jokers: "Joker",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Versus-Spiels.",
       microphoneRequired:
-        "Du brauchst 2 Mikrofone zum Starten eines Versus-Spiels oder schalte Handys in den Einstellungen ein.",
+        "Du brauchst 2 Mikrofone oder Handys zum Starten eines Versus-Spiels. Füge sie in den Einstellungen hinzu.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Versus zu spielen.",
       exit: "Beenden",
       continue: "Weiter",
@@ -364,7 +365,7 @@ const de = {
       wins: "gewinnt!",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Tic-Tac-Toe-Spiels.",
       microphoneRequired:
-        "Du brauchst 2 Mikrofone zum Starten eines Tic-Tac-Toe-Spiels oder schalte Handys in den Einstellungen ein.",
+        "Du brauchst 2 Mikrofone oder Handys zum Starten eines Tic-Tac-Toe-Spiels. Füge sie in den Einstellungen hinzu.",
       teamNeedsPlayer: "Jedes Team braucht mindestens einen Spieler.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Tic Tac Toe zu spielen.",
     },
