@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/solid-router";
-import { cn } from "cn";
 import { For, Show } from "solid-js";
 import IconDownload from "~icons/ph/download-simple-bold";
 import IconGithub from "~icons/ph/github-logo-fill";
 
 import Glow from "~/components/glow";
+import { cn } from "~/lib/cn";
 import { PLATFORMS, usePlatform } from "~/lib/platform";
 
 import Reveal from "./reveal";

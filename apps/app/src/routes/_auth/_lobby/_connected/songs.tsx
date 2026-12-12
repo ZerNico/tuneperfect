@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import type { GameClient, SongSummary } from "@tuneperfect/webrtc/contracts/game";
-import { cn } from "cn";
-import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, snapshot } from "solid-js";
 import IconArrowClockwise from "~icons/ph/arrow-clockwise-bold";
 import IconMagnifyingGlass from "~icons/ph/magnifying-glass-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
@@ -13,6 +12,7 @@ import SongCover from "~/components/song-cover";
 import Button from "~/components/ui/button";
 import { useGameClient } from "~/contexts/game-client";
 import { useSongSearch } from "~/hooks/use-song-search";
+import { cn } from "~/lib/cn";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
 import { HEADER_HEIGHT, setStuckBarHeight } from "~/lib/top-bar";
@@ -42,7 +42,7 @@ const COMPARE: Record<SortOption, (a: SongSummary, b: SongSummary) => number> = 
 /** The game's song library; the game client comes from the connected layout. */
 function SongsComponent() {
   const gameClient = useGameClient();
-  const songsQuery = useQuery(() => songsQueryOptions(gameClient));
+  const songsQuery = useQuery(() => songsQueryOptions(gameClient()));
 
   const [searchQuery, setSearchQuery] = createSignal("");
   // Remembered on this phone across visits.
@@ -54,6 +54,13 @@ function SongsComponent() {
     setSortSignal(option);
     localStorage.setItem(SORT_STORAGE_KEY, option);
   };
+
+  // The whole list as one plain value. Sorting and searching go through every song anyway, so following each of
+  // their fields (thousands, the query's data is fine-grained) would cost more than redoing them on a new list.
+  const songs = createMemo(() => {
+    void songsQuery.dataUpdatedAt;
+    return snapshot(songsQuery.data);
+  });
 
   // While the search bar is stuck under the header, the header's backdrop grows to cover it (one layer,
   // no seam). A marker just above the bar leaves the area under the header exactly when the bar sticks.
@@ -80,7 +87,13 @@ function SongsComponent() {
       setStuckBarHeight(0);
     };
   });
-  createEffect(() => (stuck() ? barHeight() : 0), setStuckBarHeight);
+  // A block, not the setter itself: an effect's second function may only return a cleanup.
+  createEffect(
+    () => (stuck() ? barHeight() : 0),
+    (height) => {
+      setStuckBarHeight(height);
+    },
+  );
 
   return (
     <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4">
@@ -168,7 +181,7 @@ function SongsComponent() {
       >
         {/* Its own boundary: the list suspends until the game sent it, the search bar stays usable. */}
         <Loading fallback={<SongListPlaceholder />}>
-          <SongResults songs={songsQuery.data} sort={sort()} searchQuery={searchQuery()} client={gameClient} />
+          <SongResults songs={songs()} sort={sort()} searchQuery={searchQuery()} client={gameClient()} />
         </Loading>
       </Show>
     </main>

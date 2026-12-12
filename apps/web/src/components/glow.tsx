@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "~/lib/cn";
 
 export const MODES = {
   sing: ["var(--color-green-400)", "var(--color-teal-600)"],

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
 import { createSignal, onSettled } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { prefersReducedMotion } from "~/lib/motion";
 
 const EASE = "cubic-bezier(0.22,1,0.36,1)";

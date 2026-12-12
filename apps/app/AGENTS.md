@@ -52,7 +52,7 @@ Routes use TanStack Router layout prefixes:
 - ✅ **DO**: Build accessible primitives on ui-sdk (`@ui-sdk/solid/<component>`, docs in
   `node_modules/@ui-sdk/solid/docs/components/*.md`), styled with Tailwind through its `data-*` state attributes —
   see `src/components/ui/dialog.tsx`
-- ✅ **DO**: Merge classes with `cn(...)` from `cn` (clsx + tailwind-merge in one), with `props.class` last
+- ✅ **DO**: Merge classes with `cn(...)` from `~/lib/cn` (the `cn` package, clsx + tailwind-merge in one, told about our own utilities: add new `text-*`/`bg-*`-like ones there), with `props.class` last. A pixel size passed in after a text colour needs the type hint (`text-[length:11px]`): `text-[11px]` reads as a colour to `cn` and replaces it
 - ✅ **DO**: Use `~/` path alias for imports
 - ✅ **DO**: Use TanStack Form for forms with Valibot validation, through the local adapter `~/lib/form` (same API as
   `@tanstack/solid-form`, which has no Solid 2 version yet)

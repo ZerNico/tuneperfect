@@ -1,12 +1,12 @@
 import { Dynamic } from "@solidjs/web";
 import { Toast, ToastClose, ToastDescription, ToastRegion as UiToastRegion, ToastTitle } from "@ui-sdk/solid/toast";
-import { cn } from "cn";
 import CircleCheck from "~icons/ph/check-circle-fill";
 import Info from "~icons/ph/info-fill";
 import CircleAlert from "~icons/ph/warning-circle-fill";
 import X from "~icons/ph/x-bold";
 import CircleX from "~icons/ph/x-circle-fill";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 // Full class names (not built at runtime) so Tailwind picks them up.

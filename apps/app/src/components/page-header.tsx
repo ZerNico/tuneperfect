@@ -35,7 +35,7 @@ export default function PageHeader(props: PageHeaderProps) {
         </Show>
         <h1 class="text-[34px] leading-none font-bold text-box-cap">{props.title}</h1>
         <Show when={props.tag}>
-          <Tag class="text-[13px]">{props.tag}</Tag>
+          <Tag class="text-[length:13px]">{props.tag}</Tag>
         </Show>
         <Show when={props.action}>
           <div class="ml-auto">{props.action}</div>

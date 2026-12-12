@@ -55,7 +55,7 @@ src/
   (see `useFrame` in `sing-screen.tsx`)
 - Setup and teardown go in `onSettled` (return the cleanup); effects take `(compute, apply)`
 - Lists of plain numbers use `<Repeat count>`, index-based lists `<For keyed={false}>`
-- Classes: `cn(...)` from `cn` (clsx + tailwind-merge in one), with `props.class` last
+- Classes: `cn(...)` from `~/lib/cn` (the `cn` package, clsx + tailwind-merge in one, told about our own utilities: add new `text-*`/`bg-*`-like ones there), with `props.class` last. A pixel size passed in after a text colour needs the type hint (`text-[length:11px]`): `text-[11px]` reads as a colour to `cn` and replaces it
 - `vite.config.ts` dedupes the router packages: the root node_modules still holds the game's Solid 1 copies
 
 ### Styling

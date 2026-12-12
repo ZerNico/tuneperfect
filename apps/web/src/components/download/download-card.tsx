@@ -1,10 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
 import { For, Show } from "solid-js";
 import IconDownload from "~icons/ph/download-simple-bold";
 
 import Button from "~/components/ui/button";
 import Tag from "~/components/ui/tag";
+import { cn } from "~/lib/cn";
 
 interface DownloadCardProps {
   class?: string;

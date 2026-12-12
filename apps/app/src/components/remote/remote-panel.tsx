@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import type { Panel } from "@tuneperfect/webrtc/contracts/game";
-import { cn } from "cn";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import IconDice from "~icons/ph/dice-five-fill";
 import IconMonitor from "~icons/ph/monitor-bold";
@@ -10,6 +9,7 @@ import SongCover from "~/components/song-cover";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import { useGameConnection } from "~/contexts/game-client";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
 

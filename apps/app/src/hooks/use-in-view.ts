@@ -10,28 +10,32 @@ export function useInView(
 ): Accessor<boolean> {
   const [inView, setInView] = createSignal(false);
 
-  createEffect(element, (target) => {
-    if (!target || inView()) return;
+  // Once in view there's nothing left to watch: the element counts as gone, which also closes the observer.
+  createEffect(
+    () => (inView() ? undefined : element()),
+    (target) => {
+      if (!target) return;
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((entry) => entry.isIntersecting);
+          clearTimeout(timer);
+          if (!visible) return;
+          timer = setTimeout(() => {
+            setInView(true);
+            observer.disconnect();
+          }, delay);
+        },
+        { rootMargin },
+      );
+      observer.observe(target);
+      return () => {
         clearTimeout(timer);
-        if (!visible) return;
-        timer = setTimeout(() => {
-          setInView(true);
-          observer.disconnect();
-        }, delay);
-      },
-      { rootMargin },
-    );
-    observer.observe(target);
-    return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-    };
-  });
+        observer.disconnect();
+      };
+    },
+  );
 
   return inView;
 }

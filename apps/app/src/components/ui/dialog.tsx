@@ -7,9 +7,9 @@ import {
   DialogDescription as UiDialogDescription,
   DialogTitle,
 } from "@ui-sdk/solid/dialog";
-import { cn } from "cn";
 import IconX from "~icons/ph/x-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 interface DialogProps {

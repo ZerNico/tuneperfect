@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { cva, type VariantProps } from "cva";
 import { createSignal, Show } from "solid-js";
 import { joinURL } from "ufo";
 
+import { cn } from "~/lib/cn";
 import { config } from "~/lib/config";
 
 const avatar = cva({

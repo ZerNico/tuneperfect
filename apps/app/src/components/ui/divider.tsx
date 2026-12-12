@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
+
+import { cn } from "~/lib/cn";
 
 /** A thin line with a label in the middle, e.g. "or" between two ways to do something. */
 export default function Divider(props: { children: JSX.Element; class?: string }) {

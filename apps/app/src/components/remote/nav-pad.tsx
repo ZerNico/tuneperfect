@@ -1,6 +1,5 @@
 import { dynamic, type JSX } from "@solidjs/web";
 import type { NavAction } from "@tuneperfect/webrtc/contracts/game";
-import { cn } from "cn";
 import { type Component, createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import IconArrowFatLeft from "~icons/ph/arrow-fat-left-fill";
 import IconArrowLeft from "~icons/ph/arrow-left-bold";
@@ -23,6 +22,7 @@ import IconSkipForward from "~icons/ph/skip-forward-bold";
 import IconSliders from "~icons/ph/sliders-horizontal-bold";
 import IconX from "~icons/ph/x-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
 

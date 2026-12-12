@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
 import { Show } from "solid-js";
+
+import { cn } from "~/lib/cn";
 
 /** Game screenshots, captured from the game with demo data. */
 export const SHOTS = {

@@ -36,7 +36,8 @@ interface Attempt {
 }
 
 /**
- * A value the store's own logic reads back right after writing it, plus a signal showing it to the screens.
+ * A value the store's own logic reads back right after writing it, plus a signal showing it to the screens (status,
+ * channels, attempts, visibility: the connection steps on what was just written).
  * Solid batches writes, so a signal alone would still read the old value until the batch is through.
  */
 function createState<T>(initial: T): [now: () => T, set: (value: T) => void, signal: Accessor<T>] {
@@ -54,12 +55,15 @@ function createState<T>(initial: T): [now: () => T, set: (value: T) => void, sig
 }
 
 function createConnectionStore() {
-  const [, setConnection, connection] = createState<GuestConnection | null>(null);
+  // Only for the screens: the store's own logic never reads these back.
+  // Written from WebRTC and DOM callbacks, which may run while Solid is updating.
+  const [connection, setConnection] = createSignal<GuestConnection | null>(null, { ownedWrite: true });
+  const [error, setError] = createSignal<string | null>(null, { ownedWrite: true });
   const [status, setStatus, statusSignal] = createState<ConnectionStatus>("idle");
   const [channelsReady, setChannelsReady, channelsReadySignal] = createState(false);
-  const [, setError, error] = createState<string | null>(null);
   const [reconnectAttempts, setReconnectAttempts, reconnectAttemptsSignal] = createState(0);
-  const [currentUserId, setCurrentUserId] = createState<string | null>(null);
+  /** Who the connection is for: only the store's own logic reads it, so a plain value. */
+  let currentUserId: string | null = null;
   const [visible, setVisible, visibleSignal] = createState(document.visibilityState === "visible");
 
   let attempt: Attempt | null = null;
@@ -102,7 +106,7 @@ function createConnectionStore() {
     getIceServers.invalidate();
     setError(reason);
 
-    const userId = currentUserId();
+    const userId = currentUserId;
     const attempts = reconnectAttempts();
     if (!userId || attempts >= WEBRTC_CONFIG.reconnect.maxAttempts) {
       setStatus("failed");
@@ -267,15 +271,15 @@ function createConnectionStore() {
 
   /** Connects to the lobby's game as `userId`; does nothing if that's already under way or done. */
   function startConnection(userId: string) {
-    if (currentUserId() === userId && status() !== "idle" && status() !== "failed") return;
-    setCurrentUserId(userId);
+    if (currentUserId === userId && status() !== "idle" && status() !== "failed") return;
+    currentUserId = userId;
     setReconnectAttempts(0);
     void connect(userId);
   }
 
   /** Starts over after the phone gave up (or right away while waiting for the next attempt). */
   function retryConnection() {
-    const userId = currentUserId();
+    const userId = currentUserId;
     if (!userId) return;
     setReconnectAttempts(0);
     void connect(userId);
@@ -293,7 +297,7 @@ function createConnectionStore() {
         .catch(() => {});
     }
     clearTimeout(reconnectTimer);
-    setCurrentUserId(null);
+    currentUserId = null;
     setReconnectAttempts(0);
     endAttempt();
     setError(null);
@@ -309,7 +313,7 @@ function createConnectionStore() {
   // backoff, and start over if the phone had given up.
   const resume = () => {
     setVisible(document.visibilityState === "visible");
-    if (!visible() || !currentUserId()) return;
+    if (!visible() || !currentUserId) return;
     // Waiting for the next attempt, or given up.
     if ((status() === "reconnecting" && !attempt) || status() === "failed") retryConnection();
   };

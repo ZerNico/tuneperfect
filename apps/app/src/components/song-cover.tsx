@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/solid-query";
 import type { GameClient } from "@tuneperfect/webrtc/contracts/game";
-import { cn } from "cn";
 import { createSignal, Show, Loading } from "solid-js";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
 
 import { useInView } from "~/hooks/use-in-view";
+import { cn } from "~/lib/cn";
 import { songCoverQueryOptions } from "~/lib/game-query";
 
 interface SongCoverProps {

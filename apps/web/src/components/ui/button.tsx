@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Link, type LinkProps as TanstackLinkProps } from "@tanstack/solid-router";
-import { cn } from "cn";
 import { cva, type VariantProps } from "cva";
+
+import { cn } from "~/lib/cn";
 
 interface ButtonProps extends BaseProps {
   type?: "button" | "submit" | "reset";

@@ -1,5 +1,4 @@
-import { cn } from "cn";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import IconCheckCircle from "~icons/ph/check-circle-fill";
 import IconConfetti from "~icons/ph/confetti-fill";
 import IconGear from "~icons/ph/gear-fill";
@@ -9,7 +8,8 @@ import IconUserCircle from "~icons/ph/user-circle-fill";
 import IconUsersThree from "~icons/ph/users-three-fill";
 
 import Glow from "~/components/glow";
-import { clamp, prefersReducedMotion, useFrame, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { clamp, useFrame, useInView, useReducedMotion } from "~/lib/motion";
 
 import SingScreen from "./sing-screen";
 
@@ -33,13 +33,10 @@ export default function Phone() {
   const [element, setElement] = createSignal<HTMLDivElement>();
   const inView = useInView(element, "0px");
   const [time, setTime] = createSignal(3600);
-  let reduced = true;
-  onSettled(() => {
-    reduced = prefersReducedMotion();
-  });
+  const reduced = useReducedMotion();
   useFrame(
     (elapsed) => setTime(elapsed % CYCLE_MS),
-    () => !reduced && inView(),
+    () => !reduced() && inView(),
   );
 
   const singing = () => time() >= LOBBY_MS;

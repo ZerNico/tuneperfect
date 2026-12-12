@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import Button from "./button";
@@ -241,7 +241,9 @@ export default function ImageCrop(props: ImageCropProps) {
   // Every change to the crop shows right away: zoom, drag and the initial fit of a new picture.
   createEffect(
     () => ({ img: image(), state: cropState() }),
-    ({ img, state }) => drawImage(img, state),
+    ({ img, state }) => {
+      drawImage(img, state);
+    },
   );
 
   const currentScale = createMemo(() => cropState().scale);

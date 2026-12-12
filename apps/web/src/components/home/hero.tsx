@@ -1,7 +1,6 @@
-import { cn } from "cn";
-
 import DownloadButton from "~/components/download-button";
 import Glow from "~/components/glow";
+import { cn } from "~/lib/cn";
 
 function Note(props: { class: string; color: string; golden?: boolean; delay: number; duration: number }) {
   return (

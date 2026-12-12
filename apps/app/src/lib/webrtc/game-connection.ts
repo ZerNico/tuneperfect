@@ -23,32 +23,26 @@ export interface GameConnection {
  */
 export function createGameConnection(): GameConnection {
   const queryClient = useQueryClient();
-  const [features, setFeatures] = createSignal<readonly string[] | undefined>(undefined, {
-    // Every heartbeat reports them: only a real change should reach the screens
-    equals: (a, b) => a?.join() === b?.join(),
-    // Cleared when the link closes, which happens while `client` below recomputes
-    ownedWrite: true,
-  });
-  let link: GameLink | null = null;
   /** The client the last heartbeat ran for, to tell a new connection from the page coming back. */
   let pingedClient: GameClient | null = null;
 
-  const closeLink = () => {
-    link?.close();
-    link = null;
-    setFeatures(undefined);
-  };
-
-  const client = createMemo(() => {
-    const connection = connectionStore.connection();
-    if (!connection || !connectionStore.channelsReady()) {
-      closeLink();
-      return null;
-    }
-
-    link ??= new GameLink({ main: connection.gameRpcChannel, control: connection.gameControlChannel }, setFeatures);
-    return createORPCClient(link) as GameClient;
+  // One link per connection that's ready: a new connection (or the same one after its channels reopened) gets a
+  // new link, and the old one closes with it. Each link has its own features, so a late answer to the old link's
+  // ping can't speak for the new game.
+  const ready = createMemo(() => (connectionStore.channelsReady() ? connectionStore.connection() : null));
+  const current = createMemo(() => {
+    const connection = ready();
+    if (!connection) return null;
+    const [features, setFeatures] = createSignal<readonly string[] | undefined>(undefined, {
+      // Every heartbeat reports them: only a real change should reach the screens
+      equals: (a, b) => a?.join() === b?.join(),
+    });
+    const link = new GameLink({ main: connection.gameRpcChannel, control: connection.gameControlChannel }, setFeatures);
+    onCleanup(() => link.close());
+    return { client: createORPCClient(link) as GameClient, features };
   });
+  const client = () => current()?.client ?? null;
+  const features = () => current()?.features();
 
   // Runs while connected and in the foreground: a reconnect or a recovered connection starts it over,
   // so a heartbeat that failed while the connection was down doesn't stay stopped. In the background
@@ -90,8 +84,6 @@ export function createGameConnection(): GameConnection {
       return () => heartbeat.stop();
     },
   );
-
-  onCleanup(closeLink);
 
   return { client, features };
 }

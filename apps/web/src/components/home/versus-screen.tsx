@@ -1,8 +1,8 @@
-import { cn } from "cn";
-import { createEffect, createSignal, onSettled, Repeat, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Repeat, Show } from "solid-js";
 import IconDiceFive from "~icons/ph/dice-five-fill";
 
-import { clamp, easeOutQuart, prefersReducedMotion, useFrame, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { clamp, easeOutQuart, useFrame, useInView, useReducedMotion } from "~/lib/motion";
 
 export const SONGS = [
   ["Queen", "Bohemian Rhapsody"],
@@ -83,14 +83,11 @@ export default function VersusScreen() {
   const [landed, setLanded] = createSignal(true);
   let spin: { from: number; to: number; start?: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let reduced = false;
-  onSettled(() => {
-    reduced = prefersReducedMotion();
-    return () => clearTimeout(timer);
-  });
+  const reduced = useReducedMotion();
+  onSettled(() => () => clearTimeout(timer));
 
   const roll = () => {
-    if (reduced) return;
+    if (reduced()) return;
     const from = Math.round(position()) % SONGS.length;
     const to = from + SONGS.length * 3 + 1 + Math.floor(Math.random() * (SONGS.length - 1));
     setLanded(false);
@@ -98,9 +95,10 @@ export default function VersusScreen() {
     spin = { from, to };
   };
 
-  createEffect(inView, (visible) => {
-    if (visible && !spin) roll();
-    if (!visible) clearTimeout(timer);
+  const playing = createMemo(() => inView() && !reduced());
+  createEffect(playing, (on) => {
+    if (on && !spin) roll();
+    if (!on) clearTimeout(timer);
   });
 
   useFrame((_, now) => {

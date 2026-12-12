@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
 import { createSignal, Show } from "solid-js";
 import Eye from "~icons/ph/eye-bold";
 import EyeOff from "~icons/ph/eye-slash-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 interface InputProps {

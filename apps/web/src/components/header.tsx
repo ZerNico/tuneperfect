@@ -1,9 +1,9 @@
 import { Link, useLocation } from "@tanstack/solid-router";
-import { cn } from "cn";
 import { createSignal, onSettled, Show } from "solid-js";
 import IconGithub from "~icons/ph/github-logo-fill";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
+import { cn } from "~/lib/cn";
 import { usePlatform } from "~/lib/platform";
 
 import Button from "./ui/button";

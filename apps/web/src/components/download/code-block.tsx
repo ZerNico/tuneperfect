@@ -1,14 +1,24 @@
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconCopy from "~icons/ph/copy-bold";
 
 /** A shell command with a copy button. */
 export default function CodeBlock(props: { label?: string; code: string }) {
-  const [copied, setCopied] = createSignal(false);
+  // Bumped on every copy: each one shows the check for its full time (a pending reset is cancelled).
+  const [copies, setCopies] = createSignal(0);
+  const copied = () => copies() > 0;
+  createEffect(copies, (count) => {
+    if (!count) return;
+    const timer = setTimeout(() => setCopies(0), 1500);
+    return () => clearTimeout(timer);
+  });
   const copy = async () => {
-    await navigator.clipboard.writeText(props.code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(props.code);
+      setCopies((count) => count + 1);
+    } catch {
+      // Not allowed (an old browser, no permission): the command is still there to select by hand.
+    }
   };
 
   return (

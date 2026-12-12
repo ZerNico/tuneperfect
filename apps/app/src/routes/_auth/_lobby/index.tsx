@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
 import type { GameClient, SongSummary } from "@tuneperfect/webrtc/contracts/game";
-import { cn } from "cn";
 import { createMemo, createSignal, For, Loading, Match, Repeat, Show, Switch } from "solid-js";
 import IconArrowClockwise from "~icons/ph/arrow-clockwise-bold";
 import IconCaretRight from "~icons/ph/caret-right-bold";
@@ -23,6 +22,7 @@ import Dialog from "~/components/ui/dialog";
 import Tag from "~/components/ui/tag";
 import { useGameConnection } from "~/contexts/game-client";
 import { sessionQueryOptions } from "~/lib/auth";
+import { cn } from "~/lib/cn";
 import { confirm } from "~/lib/dialog";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
@@ -350,7 +350,7 @@ function Players() {
                   <Avatar user={user()} class="shrink-0" />
                   <span class="min-w-0 grow truncate text-[17px] font-bold">{user().username}</span>
                   <Show when={isYou()}>
-                    <Tag class="text-[11px]">{t("lobby.you")}</Tag>
+                    <Tag class="text-[length:11px]">{t("lobby.you")}</Tag>
                   </Show>
                   <Show when={canInvite()}>
                     <button

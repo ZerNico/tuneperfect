@@ -1,7 +1,7 @@
-import { cn } from "cn";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
-import { clamp, prefersReducedMotion, useFrame, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { clamp, useFrame, useInView, useReducedMotion } from "~/lib/motion";
 
 import { SHOTS } from "./screen";
 
@@ -160,10 +160,7 @@ export default function SingScreen() {
   let finished = new Set<number>();
   let eventId = 0;
   let clock: number | undefined;
-  let reduced = false;
-  onSettled(() => {
-    reduced = prefersReducedMotion();
-  });
+  const reduced = useReducedMotion();
 
   const current = () => LINES[line()]!;
   const next = () => LINES[(line() + 1) % LINES.length]!;
@@ -172,54 +169,56 @@ export default function SingScreen() {
   const take = (singer: Singer) => singer.lines[line()]!;
 
   // Signal writes only become readable after a flush, so each frame works on locals and writes once.
-  useFrame((_, now) => {
-    if (reduced) return;
-    lineStart ??= now - progress() * LINE_MS;
-    // Frames pause off screen: cap the step so the clock doesn't jump when it comes back.
-    const step = Math.min(now - (clock ?? now), 100);
-    clock = now;
-    setElapsed((value) => (value + step) % SONG_MS);
+  useFrame(
+    (_, now) => {
+      lineStart ??= now - progress() * LINE_MS;
+      // Frames pause off screen: cap the step so the clock doesn't jump when it comes back.
+      const step = Math.min(now - (clock ?? now), 100);
+      clock = now;
+      setElapsed((value) => (value + step) % SONG_MS);
 
-    let index = line();
-    let value = (now - lineStart) / LINE_MS;
-    let before = sung();
-    let wasRated = rated() === index;
-    if (value >= 1) {
-      index = (index + 1) % LINES.length;
-      setLine(index);
-      setRated(null);
-      finished = new Set();
-      lineStart = now;
-      value = 0;
-      before = 0;
-      wasRated = false;
-    }
-    setProgress(value);
+      let index = line();
+      let value = (now - lineStart) / LINE_MS;
+      let before = sung();
+      let wasRated = rated() === index;
+      if (value >= 1) {
+        index = (index + 1) % LINES.length;
+        setLine(index);
+        setRated(null);
+        finished = new Set();
+        lineStart = now;
+        value = 0;
+        before = 0;
+        wasRated = false;
+      }
+      setProgress(value);
 
-    const after = clamp(value / SUNG);
-    const gained = after > before && after < 1 ? after - before : 0;
-    const combos = lanes.map((lane) => lane.combo());
-    LINES[index]!.forEach((note, noteIndex) => {
-      if (finished.has(noteIndex) || after < note.start + note.length) return;
-      finished.add(noteIndex);
-      lanes.forEach((lane, laneIndex) => {
-        const previous = combos[laneIndex]!;
-        const count = previous.hit ? previous.combo : 0;
-        const event: ComboEvent =
-          (lane.singer.lines[index]!.slips?.[noteIndex] ?? 1) > 0.5
-            ? { id: ++eventId, combo: count + 1, hit: true }
-            : { id: ++eventId, combo: 0, hit: false, broken: count };
-        combos[laneIndex] = event;
-        lane.setCombo(event);
+      const after = clamp(value / SUNG);
+      const gained = after > before && after < 1 ? after - before : 0;
+      const combos = lanes.map((lane) => lane.combo());
+      LINES[index]!.forEach((note, noteIndex) => {
+        if (finished.has(noteIndex) || after < note.start + note.length) return;
+        finished.add(noteIndex);
+        lanes.forEach((lane, laneIndex) => {
+          const previous = combos[laneIndex]!;
+          const count = previous.hit ? previous.combo : 0;
+          const event: ComboEvent =
+            (lane.singer.lines[index]!.slips?.[noteIndex] ?? 1) > 0.5
+              ? { id: ++eventId, combo: count + 1, hit: true }
+              : { id: ++eventId, combo: 0, hit: false, broken: count };
+          combos[laneIndex] = event;
+          lane.setCombo(event);
+        });
       });
-    });
-    for (const lane of lanes) {
-      let points = gained ? Math.round(gained * (lane.singer.name === "Nina" ? 9_000 : 8_200)) : 0;
-      if (after >= 1 && !wasRated && lane.singer.lines[index]!.bonus) points += 2_500;
-      if (points) lane.setScore((total) => total + points);
-    }
-    if (after >= 1 && !wasRated) setRated(index);
-  }, inView);
+      for (const lane of lanes) {
+        let points = gained ? Math.round(gained * (lane.singer.name === "Nina" ? 9_000 : 8_200)) : 0;
+        if (after >= 1 && !wasRated && lane.singer.lines[index]!.bonus) points += 2_500;
+        if (points) lane.setScore((total) => total + points);
+      }
+      if (after >= 1 && !wasRated) setRated(index);
+    },
+    () => !reduced() && inView(),
+  );
 
   /** How much of a note is filled: up to where the singer is, or where they slipped. */
   const fill = (singer: Singer, note: Note, index: number) => {

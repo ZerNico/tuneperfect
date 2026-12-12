@@ -31,7 +31,7 @@ Local dev uses Caddy as reverse proxy with mkcert TLS:
 - **Routing**: TanStack Router (SolidJS) with file-based routes in all frontends
 - **Styling**: Tailwind CSS v4 with `cva` for component variants
 - **UI primitives**: ui-sdk (`@ui-sdk/solid`, Solid 2) in app; Kobalte in game (still Solid 1). Web and app are on Solid 2
-- **Class names**: `cn` (replaces clsx + tailwind-merge) in app and web
+- **Class names**: `cn` (replaces clsx + tailwind-merge) in app and web, through each app's `~/lib/cn`
 - **Icons**: `unplugin-icons` with Lucide + custom SVG collections
 - **i18n**: `@solid-primitives/i18n` with flat dictionary pattern (app & game)
 - **Tests**: `bun:test` unit tests in `apps/api` (colocated `src/**/*.test.ts`, preload mocks in `apps/api/test/setup.ts`) — run via `bun run test` (turbo) or `bun test` inside `apps/api`. `apps/game` has Vitest tests (`src/**/*.test.ts`, `electron/**/*.test.ts`), run with `bun run test` there

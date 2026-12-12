@@ -408,7 +408,7 @@ function ClubDetail(props: { clubId: string }) {
                     <Show when={member.role === "member"}>{t("clubs.detail.roleMember")}</Show>
                   </span>
                 </div>
-                <Show when={!isYou()} fallback={<Tag class="text-[11px]">{t("lobby.you")}</Tag>}>
+                <Show when={!isYou()} fallback={<Tag class="text-[length:11px]">{t("lobby.you")}</Tag>}>
                   <MemberActions
                     member={member}
                     currentUserRole={currentUserRole()}

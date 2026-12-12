@@ -1,10 +1,11 @@
 import type { JSX } from "@solidjs/web";
 import { Link, type LinkProps as TanstackLinkProps } from "@tanstack/solid-router";
 import { Button as UiButton } from "@ui-sdk/solid/button";
-import { cn } from "cn";
 import { cva, type VariantProps } from "cva";
 import { Show } from "solid-js";
 import LoaderCircle from "~icons/ph/circle-notch-bold";
+
+import { cn } from "~/lib/cn";
 
 interface ButtonProps extends BaseProps {
   type?: "button" | "submit" | "reset";

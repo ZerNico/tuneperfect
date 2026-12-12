@@ -1,7 +1,7 @@
-import { cn } from "cn";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { prefersReducedMotion, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { useInView, useReducedMotion } from "~/lib/motion";
 
 import { Cover, SONGS } from "./versus-screen";
 
@@ -46,23 +46,14 @@ export default function TttScreen() {
   const inView = useInView(element, "-15% 0px");
   const [board, setBoard] = createSignal<(Mark | null)[]>(Array(9).fill(null));
   const [step, setStep] = createSignal(0);
-  const [won, setWon] = createSignal(false);
+  const won = () => step() === MOVES.length;
+  const reduced = useReducedMotion();
   let timer: ReturnType<typeof setTimeout> | undefined;
-
-  onSettled(() => {
-    if (prefersReducedMotion()) {
-      setBoard(FINAL);
-      setStep(MOVES.length);
-      setWon(true);
-    }
-    return () => clearTimeout(timer);
-  });
 
   // Signal writes only become readable after a flush, so the next state is worked out in locals.
   const tick = () => {
     if (won()) {
       setBoard(Array(9).fill(null));
-      setWon(false);
       setStep(0);
       return STEP_MS;
     }
@@ -70,16 +61,19 @@ export default function TttScreen() {
     const next = step() + 1;
     setBoard((board) => board.map((value, index) => (index === cell ? mark : value)));
     setStep(next);
-    const done = next === MOVES.length;
-    setWon(done);
-    return done ? HOLD_MS : STEP_MS;
+    return next === MOVES.length ? HOLD_MS : STEP_MS;
   };
 
-  // Play while on screen; leaving it stops the loop until it comes back.
+  // Play while on screen; leaving it stops the loop until it comes back. Keeping still shows the finished game.
   createEffect(
-    () => inView() && !prefersReducedMotion(),
-    (playing) => {
-      if (!playing) return;
+    () => ({ inView: inView(), reduced: reduced() }),
+    (state) => {
+      if (state.reduced) {
+        setBoard(FINAL);
+        setStep(MOVES.length);
+        return;
+      }
+      if (!state.inView) return;
       const loop = (delay: number) => {
         timer = setTimeout(() => loop(tick()), delay);
       };

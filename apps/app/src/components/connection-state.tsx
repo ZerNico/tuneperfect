@@ -1,12 +1,12 @@
 import { createEventListener } from "@solid-primitives/event-listener";
 import { dynamic, type JSX } from "@solidjs/web";
 import { useNavigate, useRouter } from "@tanstack/solid-router";
-import { cn } from "cn";
 import { type Component, Show } from "solid-js";
 import IconCircleNotch from "~icons/ph/circle-notch-bold";
 import IconWifiSlash from "~icons/ph/wifi-slash-bold";
 
 import Button from "~/components/ui/button";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { connectionStore } from "~/stores/connection";
 

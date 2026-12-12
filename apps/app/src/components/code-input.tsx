@@ -1,5 +1,6 @@
-import { cn } from "cn";
 import { createSignal, For } from "solid-js";
+
+import { cn } from "~/lib/cn";
 
 export const LOBBY_CODE_LENGTH = 8;
 

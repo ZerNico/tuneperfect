@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
+
+import { cn } from "~/lib/cn";
 
 /** White boxed uppercase chip, like the game's title chips. */
 export default function Tag(props: { children: JSX.Element; class?: string }) {

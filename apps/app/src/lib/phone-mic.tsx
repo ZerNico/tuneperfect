@@ -12,9 +12,19 @@ import {
   PHONE_MIC_FEATURE,
   PHONE_TIMING_FEATURE,
 } from "@tuneperfect/webrtc/contracts/game";
-import { type Accessor, createContext, createEffect, createSignal, onCleanup, untrack, useContext } from "solid-js";
+import {
+  type Accessor,
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  useContext,
+} from "solid-js";
 
 import { phoneTiming } from "~/lib/phone-timing";
+import { follow } from "~/lib/webrtc/follow";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { connectionStore } from "~/stores/connection";
 
@@ -138,7 +148,18 @@ async function resumeAudio(context: AudioContext): Promise<boolean> {
 export function createPhoneMic(connection: GameConnection): PhoneMic {
   const client = connection.client;
   const supported = () => connection.features()?.includes(PHONE_MIC_FEATURE);
-  const [state, setState] = createSignal<MicState | null>(null);
+  // The game's state while connected and in the foreground; nothing (no mic) when hidden, disconnected or while
+  // the stream is down.
+  const state = createMemo<MicState | null>(() => {
+    const game = client();
+    if (!game || connectionStore.status() !== "connected" || !supported() || !connectionStore.visible()) return null;
+    return follow((signal) => game.mic.watch(undefined, { signal }), {
+      initial: null,
+      onDrop: null,
+      retryMs: 1500,
+      label: "Mic",
+    });
+  });
   const [capture, setCapture] = createSignal<CaptureStatus>("idle");
   // Also reset while the lobby is left (disposal), which Solid only allows for signals that opt in.
   const [level, setLevel] = createSignal(0, { ownedWrite: true });
@@ -294,40 +315,6 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     }
     if (capture() === "denied" || capture() === "unavailable") void start();
   };
-
-  // Follow the game's state while connected and in the foreground, like the remote does.
-  createEffect(
-    () => {
-      const game = client();
-      return game && connectionStore.status() === "connected" && supported() && connectionStore.visible() ? game : null;
-    },
-    (game) => {
-      if (!game) return;
-
-      const controller = new AbortController();
-      const { signal } = controller;
-      let retry: ReturnType<typeof setTimeout> | undefined;
-      const watch = async () => {
-        try {
-          for await (const next of await game.mic.watch(undefined, { signal })) {
-            if (signal.aborted) return;
-            setState(next);
-          }
-        } catch (error) {
-          if (!signal.aborted) console.warn("[Mic] Stopped following the game:", error);
-        }
-        if (signal.aborted) return;
-        setState(null);
-        retry = setTimeout(watch, 1500);
-      };
-      void watch();
-      return () => {
-        controller.abort();
-        clearTimeout(retry);
-        setState(null);
-      };
-    },
-  );
 
   // Singing: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
   // the next song.

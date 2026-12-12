@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/solid/menu";
-import { cn } from "cn";
+
+import { cn } from "~/lib/cn";
 
 interface DropdownMenuProps {
   children: JSX.Element;

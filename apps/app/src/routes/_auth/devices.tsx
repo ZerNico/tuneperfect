@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
-import { For, Show, Loading } from "solid-js";
+import { createSignal, For, Loading, onSettled, Show } from "solid-js";
 import IconDesktop from "~icons/ph/desktop-bold";
 import IconDeviceMobile from "~icons/ph/device-mobile-bold";
 import IconSignOut from "~icons/ph/sign-out-bold";
@@ -26,8 +26,8 @@ function deviceName(userAgent: string) {
   return browser ?? os ?? t("devices.unknown");
 }
 
-function timeAgo(date: Date) {
-  const seconds = (date.getTime() - Date.now()) / 1000;
+function timeAgo(date: Date, now: number) {
+  const seconds = (date.getTime() - now) / 1000;
   const format = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ["day", 86_400],
@@ -43,6 +43,12 @@ function timeAgo(date: Date) {
 function DevicesComponent() {
   const queryClient = useQueryClient();
   const sessionsQuery = useQuery(() => client.auth.sessions.queryOptions());
+  // One clock for the page, so "5 minutes ago" and "active now" stay true while it's open.
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
   const others = () => sessionsQuery.data?.filter((session) => !session.current) ?? [];
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: client.auth.sessions.key() });
@@ -117,8 +123,7 @@ function DevicesComponent() {
                   {(session) => {
                     const name = () => deviceName(session.userAgent);
                     const mobile = () => describeUserAgent(session.userAgent).mobile;
-                    const activeNow = () =>
-                      session.current || Date.now() - session.lastActiveAt.getTime() < ACTIVE_NOW_MS;
+                    const activeNow = () => session.current || now() - session.lastActiveAt.getTime() < ACTIVE_NOW_MS;
                     return (
                       <li class="flex min-h-20 items-center gap-3 rounded-[12px] bg-white/7 py-3 pr-2 pl-4">
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/8 text-xl text-white/70">
@@ -135,10 +140,10 @@ function DevicesComponent() {
                             </Show>
                             {activeNow()
                               ? t("devices.activeNow")
-                              : t("devices.lastActive", { time: timeAgo(session.lastActiveAt) })}
+                              : t("devices.lastActive", { time: timeAgo(session.lastActiveAt, now()) })}
                           </span>
                           <span class="text-xs text-white/40">
-                            {t("devices.signedIn", { time: timeAgo(session.createdAt) })}
+                            {t("devices.signedIn", { time: timeAgo(session.createdAt, now()) })}
                           </span>
                         </div>
                         <Show when={!session.current}>

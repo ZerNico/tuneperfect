@@ -29,7 +29,11 @@ export function GameClientProvider(props: { client: GameClient; children: JSX.El
   return <GameClientContext value={value}>{props.children}</GameClientContext>;
 }
 
-/** The game client inside the connected layout, which only renders while connected. */
-export function useGameClient() {
-  return useContext(GameClientContext).client;
+/**
+ * The game client inside the connected layout, which only renders while connected. An accessor: a reconnect can
+ * bring a new client while the screen stays.
+ */
+export function useGameClient(): Accessor<GameClient> {
+  const context = useContext(GameClientContext);
+  return () => context.client;
 }

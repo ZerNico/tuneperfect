@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { cn } from "cn";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
 import Glow, { type Mode } from "~/components/glow";
 import Button from "~/components/ui/button";
+import { cn } from "~/lib/cn";
 
 import PartyScreen from "./party-screen";
 import Phone from "./phone";
