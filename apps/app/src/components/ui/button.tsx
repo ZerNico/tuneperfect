@@ -1,27 +1,31 @@
+import type { JSX } from "@solidjs/web";
 import { Link, type LinkProps as TanstackLinkProps } from "@tanstack/solid-router";
+import { Button as UiButton } from "@ui-sdk/solid/button";
+import { cn } from "cn";
 import { cva, type VariantProps } from "cva";
-import { type JSX, Show } from "solid-js";
+import { Show } from "solid-js";
 import LoaderCircle from "~icons/ph/circle-notch-bold";
 
 interface ButtonProps extends BaseProps {
   type?: "button" | "submit" | "reset";
-  onClick?: () => void;
+  /** A returned Promise keeps the button pending (spinner, presses ignored) until it settles. */
+  onClick?: () => unknown;
   disabled?: boolean;
-  ref?: HTMLButtonElement;
+  ref?: (element: HTMLButtonElement) => void;
 }
 
 interface LinkProps extends BaseProps {
   to: TanstackLinkProps["to"];
-  ref?: HTMLAnchorElement;
+  ref?: (element: HTMLAnchorElement) => void;
 }
 
-interface BaseProps extends VariantProps<typeof button> {
+interface BaseProps extends VariantProps<typeof buttonVariants> {
   children: JSX.Element;
   class?: string;
   loading?: boolean;
 }
 
-const button = cva({
+export const buttonVariants = cva({
   base: "inline-grid h-12 cursor-pointer items-center rounded-[12px] px-6 font-bold transition-[scale,background-color,opacity] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",
   variants: {
     intent: {
@@ -39,38 +43,30 @@ const button = cva({
 });
 
 export default function Button(props: ButtonProps | LinkProps) {
-  const classes = () => ({
-    [button({ intent: props.intent })]: true,
-    [props.class || ""]: true,
-  });
+  const classes = () => cn(buttonVariants({ intent: props.intent }), props.class);
 
   // oxlint-disable-next-line solid/components-return-once
   return "to" in props ? (
-    <Link to={props.to} classList={classes()} ref={props.ref}>
+    <Link to={props.to} class={classes()} ref={props.ref}>
       <ButtonContent loading={props.loading}>{props.children}</ButtonContent>
     </Link>
   ) : (
-    <button
+    <UiButton
       type={props.type || "button"}
       onClick={() => props.onClick?.()}
-      classList={classes()}
+      class={classes()}
       disabled={props.disabled}
       ref={props.ref}
     >
-      <ButtonContent loading={props.loading}>{props.children}</ButtonContent>
-    </button>
+      {(state) => <ButtonContent loading={props.loading || state.pending}>{props.children}</ButtonContent>}
+    </UiButton>
   );
 }
 
 function ButtonContent(props: { children: JSX.Element; loading?: boolean }) {
   return (
     <>
-      <span
-        class="col-start-1 row-start-1 flex items-center justify-center gap-2"
-        classList={{
-          "opacity-0": props.loading,
-        }}
-      >
+      <span class={cn("col-start-1 row-start-1 flex items-center justify-center gap-2", props.loading && "opacity-0")}>
         {props.children}
       </span>
       <Show when={props.loading}>

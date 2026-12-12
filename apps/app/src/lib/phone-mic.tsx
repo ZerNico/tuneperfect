@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { microphoneConstraints, type PitchCapture, startPitchCapture } from "@tuneperfect/pitch/capture";
 import wasmUrl from "@tuneperfect/pitch/pitch.wasm?url";
 import workletUrl from "@tuneperfect/pitch/worklet?worker&url";
@@ -11,17 +12,7 @@ import {
   PHONE_MIC_FEATURE,
   PHONE_TIMING_FEATURE,
 } from "@tuneperfect/webrtc/contracts/game";
-import {
-  type Accessor,
-  createContext,
-  createEffect,
-  createSignal,
-  type JSX,
-  on,
-  onCleanup,
-  untrack,
-  useContext,
-} from "solid-js";
+import { type Accessor, createContext, createEffect, createSignal, onCleanup, untrack, useContext } from "solid-js";
 
 import { phoneTiming } from "~/lib/phone-timing";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
@@ -105,29 +96,32 @@ class GameClock {
 
 /** Keeps the screen on while this phone is a microphone: a locked phone stops it. */
 function createWakeLock(active: Accessor<boolean>) {
-  createEffect(() => {
-    if (!active() || !("wakeLock" in navigator)) return;
-    let lock: WakeLockSentinel | undefined;
-    let released = false;
-    const acquire = async () => {
-      if (document.visibilityState !== "visible" || lock) return;
-      try {
-        lock = await navigator.wakeLock.request("screen");
-        if (released) void lock.release();
-        lock.addEventListener("release", () => (lock = undefined));
-      } catch {
-        // Not allowed right now (battery saver); the screen may lock, the hint on screen says to keep it open.
-      }
-    };
-    void acquire();
-    // The browser lets go whenever the page is hidden; coming back takes it again.
-    document.addEventListener("visibilitychange", acquire);
-    onCleanup(() => {
-      released = true;
-      document.removeEventListener("visibilitychange", acquire);
-      void lock?.release();
-    });
-  });
+  createEffect(
+    () => active() && "wakeLock" in navigator,
+    (on) => {
+      if (!on) return;
+      let lock: WakeLockSentinel | undefined;
+      let released = false;
+      const acquire = async () => {
+        if (document.visibilityState !== "visible" || lock) return;
+        try {
+          lock = await navigator.wakeLock.request("screen");
+          if (released) void lock.release();
+          lock.addEventListener("release", () => (lock = undefined));
+        } catch {
+          // Not allowed right now (battery saver); the screen may lock, the hint on screen says to keep it open.
+        }
+      };
+      void acquire();
+      // The browser lets go whenever the page is hidden; coming back takes it again.
+      document.addEventListener("visibilitychange", acquire);
+      return () => {
+        released = true;
+        document.removeEventListener("visibilitychange", acquire);
+        void lock?.release();
+      };
+    },
+  );
 }
 
 /** Whether the audio started within `RESUME_WAIT_MS`; without a tap, browsers may hold it back. */
@@ -146,25 +140,29 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   const supported = () => connection.features()?.includes(PHONE_MIC_FEATURE);
   const [state, setState] = createSignal<MicState | null>(null);
   const [capture, setCapture] = createSignal<CaptureStatus>("idle");
-  const [level, setLevel] = createSignal(0);
+  // Also reset while the lobby is left (disposal), which Solid only allows for signals that opt in.
+  const [level, setLevel] = createSignal(0, { ownedWrite: true });
   const [hint, setHint] = createSignal<MicHint>();
 
   const singing = () => state()?.status === "singing";
   // Singing, or was a moment ago.
   const [active, setActive] = createSignal(false);
-  createEffect(() => {
-    if (singing()) {
-      setActive(true);
-      return;
-    }
-    // Only an explicit off between songs gets a grace period. A hidden or disconnected phone stops now.
-    if (!state() || untrack(capture) !== "running") {
-      setActive(false);
-      return;
-    }
-    const timer = setTimeout(() => setActive(false), OFF_GRACE_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
+  createEffect(
+    () => ({ singing: singing(), state: state() }),
+    (current) => {
+      if (current.singing) {
+        setActive(true);
+        return;
+      }
+      // Only an explicit off between songs gets a grace period. A hidden or disconnected phone stops now.
+      if (!current.state || untrack(capture) !== "running") {
+        setActive(false);
+        return;
+      }
+      const timer = setTimeout(() => setActive(false), OFF_GRACE_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   const clock = new GameClock();
   let context: AudioContext | undefined;
@@ -219,7 +217,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   };
 
   const start = async () => {
-    if (context || !singing()) return;
+    if (context || !untrack(singing)) return;
     setCapture("starting");
     let audio: AudioContext;
     try {
@@ -298,99 +296,113 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   };
 
   // Follow the game's state while connected and in the foreground, like the remote does.
-  createEffect(() => {
-    // oxlint-disable-next-line solid/reactivity
-    const game = client();
-    if (!game || connectionStore.status() !== "connected" || !supported() || !connectionStore.visible()) return;
+  createEffect(
+    () => {
+      const game = client();
+      return game && connectionStore.status() === "connected" && supported() && connectionStore.visible() ? game : null;
+    },
+    (game) => {
+      if (!game) return;
 
-    const controller = new AbortController();
-    const { signal } = controller;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const watch = async () => {
-      try {
-        for await (const next of await game.mic.watch(undefined, { signal })) {
-          if (signal.aborted) return;
-          setState(next);
+      const controller = new AbortController();
+      const { signal } = controller;
+      let retry: ReturnType<typeof setTimeout> | undefined;
+      const watch = async () => {
+        try {
+          for await (const next of await game.mic.watch(undefined, { signal })) {
+            if (signal.aborted) return;
+            setState(next);
+          }
+        } catch (error) {
+          if (!signal.aborted) console.warn("[Mic] Stopped following the game:", error);
         }
-      } catch (error) {
-        if (!signal.aborted) console.warn("[Mic] Stopped following the game:", error);
-      }
-      if (signal.aborted) return;
-      setState(null);
-      retry = setTimeout(watch, 1500);
-    };
-    void watch();
-    onCleanup(() => {
-      controller.abort();
-      clearTimeout(retry);
-      setState(null);
-    });
-  });
+        if (signal.aborted) return;
+        setState(null);
+        retry = setTimeout(watch, 1500);
+      };
+      void watch();
+      return () => {
+        controller.abort();
+        clearTimeout(retry);
+        setState(null);
+      };
+    },
+  );
 
   // Singing: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
   // the next song.
-  createEffect(
-    on(active, (on) => {
-      clock.reset();
-      threshold = 0;
-      if (on) void start();
-      else stop();
-    }),
-  );
+  createEffect(active, (on) => {
+    clock.reset();
+    threshold = 0;
+    if (on) void start();
+    else stop();
+  });
 
   // Sync the clock while a microphone; every new connection starts over (the game may have restarted).
-  createEffect(() => {
-    // oxlint-disable-next-line solid/reactivity
-    const game = client();
-    setHint(undefined);
-    if (!game || !state() || connectionStore.status() !== "connected" || !connectionStore.visible()) return;
-    // Send once when the watch opens (also after reconnecting), then on edits and with every active sync.
-    const timing = connection.features()?.includes(PHONE_TIMING_FEATURE);
-    if (!singing() && !timing) return;
-    const initialStatus = singing() ? capture() : "idle";
-    const initialInput = timing ? { status: initialStatus, delayMs: phoneTiming.delay() } : initialStatus;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const sync = async () => {
-      const sentAt = performance.now();
-      try {
-        const response = await game.mic.clock(initialInput);
-        if (stopped || initialStatus === "idle") return;
-        threshold = response.threshold ?? 0;
-        clock.add(sentAt, response.time, performance.now());
-        if (initialStatus === "running") setHint(response.hint);
-      } catch {
-        if (!stopped) setHint(undefined);
-      }
-      if (!stopped) timer = setTimeout(sync, CLOCK_INTERVAL_MS);
-    };
-    void sync();
-    onCleanup(() => {
-      stopped = true;
-      clearTimeout(timer);
-    });
-  });
+  createEffect(
+    () => {
+      const game = client();
+      if (!game || !state() || connectionStore.status() !== "connected" || !connectionStore.visible()) return null;
+      // Send once when the watch opens (also after reconnecting), then on edits and with every active sync.
+      const timing = connection.features()?.includes(PHONE_TIMING_FEATURE);
+      if (!singing() && !timing) return null;
+      const initialStatus = singing() ? capture() : "idle";
+      const initialInput = timing ? { status: initialStatus, delayMs: phoneTiming.delay() } : initialStatus;
+      return { game, initialStatus, initialInput };
+    },
+    (run) => {
+      setHint(undefined);
+      if (!run) return;
+      const { game, initialStatus, initialInput } = run;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let stopped = false;
+      const sync = async () => {
+        const sentAt = performance.now();
+        try {
+          const response = await game.mic.clock(initialInput);
+          if (stopped || initialStatus === "idle") return;
+          threshold = response.threshold ?? 0;
+          clock.add(sentAt, response.time, performance.now());
+          if (initialStatus === "running") setHint(response.hint);
+        } catch {
+          if (!stopped) setHint(undefined);
+        }
+        if (!stopped) timer = setTimeout(sync, CLOCK_INTERVAL_MS);
+      };
+      void sync();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
+    },
+  );
 
   // The screen's level, a few dozen times a second instead of on every frame.
-  createEffect(() => {
-    if (capture() !== "running") return;
-    const timer = setInterval(() => {
-      setLevel(peak);
-      // Ease out across brief dips without altering any of the frames sent for scoring.
-      peak = peak > 0.005 ? peak * 0.6 : 0;
-    }, UI_INTERVAL_MS);
-    onCleanup(() => clearInterval(timer));
-  });
+  createEffect(
+    () => capture() === "running",
+    (running) => {
+      if (!running) return;
+      const timer = setInterval(() => {
+        setLevel(peak);
+        // Ease out across brief dips without altering any of the frames sent for scoring.
+        peak = peak > 0.005 ? peak * 0.6 : 0;
+      }, UI_INTERVAL_MS);
+      return () => clearInterval(timer);
+    },
+  );
 
-  createEffect(() => {
-    const audio = context;
-    if (capture() !== "running" || !audio) return;
-    const recover = () => {
-      if (context === audio && audio.state !== "running") void resume(audio);
-    };
-    audio.addEventListener("statechange", recover);
-    onCleanup(() => audio.removeEventListener("statechange", recover));
-  });
+  createEffect(
+    () => capture() === "running",
+    (running) => {
+      const audio = context;
+      if (!running || !audio) return;
+      const recover = () => {
+        if (context === audio && audio.state !== "running") void resume(audio);
+      };
+      audio.addEventListener("statechange", recover);
+      return () => audio.removeEventListener("statechange", recover);
+    },
+  );
 
   createWakeLock(active);
 
@@ -403,7 +415,7 @@ const PhoneMicContext = createContext<PhoneMic>();
 
 export function PhoneMicProvider(props: { mic: PhoneMic; children: JSX.Element }) {
   // oxlint-disable-next-line solid/reactivity
-  return <PhoneMicContext.Provider value={props.mic}>{props.children}</PhoneMicContext.Provider>;
+  return <PhoneMicContext value={props.mic}>{props.children}</PhoneMicContext>;
 }
 
 export function usePhoneMic() {

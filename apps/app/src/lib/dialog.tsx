@@ -1,71 +1,51 @@
-import { createContext, createSignal, type JSX, Show, useContext } from "solid-js";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  createConfirm,
+} from "@ui-sdk/solid/alert-dialog";
 
-import Button from "~/components/ui/button";
-import Dialog from "~/components/ui/dialog";
+import { buttonVariants } from "~/components/ui/button";
 import { t } from "~/lib/i18n";
 
-interface DialogOptions {
+interface ConfirmOptions {
   title: string;
-  description: JSX.Element;
+  description: string;
   intent?: "delete" | "confirm";
   /** Label of the confirm button; "Confirm" by default. */
   confirmLabel?: string;
 }
 
-interface DialogContextType {
-  showDialog: (options: DialogOptions) => Promise<boolean>;
-}
+/**
+ * Asks a question and resolves `true` once it's confirmed; Cancel, Escape and a newer question resolve `false`.
+ * `<ConfirmDialog />` (in the root route) shows it.
+ */
+export const confirm = createConfirm<ConfirmOptions>();
 
-const DialogContext = createContext<DialogContextType>();
-
-export function DialogProvider(props: { children: JSX.Element }) {
-  const [dialogOptions, setDialogOptions] = createSignal<DialogOptions | null>(null);
-  let resolvePromise: ((value: boolean) => void) | null = null;
-
-  const showDialog = (options: DialogOptions): Promise<boolean> => {
-    // A dialog opened over another one answers the first with "cancel", so nobody waits forever
-    resolvePromise?.(false);
-    return new Promise((resolve) => {
-      setDialogOptions(options);
-      resolvePromise = resolve;
-    });
-  };
-
-  const handleClose = (confirmed: boolean) => {
-    setDialogOptions(null);
-    if (resolvePromise) {
-      resolvePromise(confirmed);
-      resolvePromise = null;
-    }
-  };
-
+export function ConfirmDialog() {
   return (
-    <DialogContext.Provider value={{ showDialog }}>
-      {props.children}
-      <Show when={dialogOptions()}>
-        {(dialogOptions) => (
-          <Dialog onClose={() => handleClose(false)} title={dialogOptions()?.title ?? ""}>
-            <Dialog.Description>{dialogOptions()?.description}</Dialog.Description>
-            <div class="mt-4 grid grid-cols-2 gap-2">
-              <Button onClick={() => handleClose(false)}>{t("common.cancel")}</Button>
-              <Button
-                onClick={() => handleClose(true)}
-                intent={dialogOptions()?.intent === "delete" ? "danger" : "gradient"}
+    <AlertDialog controller={confirm.controller}>
+      <AlertDialogBackdrop class="fixed inset-0 bg-black/35 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      <AlertDialogContent<ConfirmOptions> class="inset-0 m-auto flex h-fit w-[calc(100%-2rem)] max-w-md flex-col gap-4 rounded-[20px] surface-raised p-6 text-white transition-[opacity,scale] duration-200 outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+        {(state) => (
+          <>
+            <AlertDialogTitle class="text-xl font-bold">{state.payload?.title}</AlertDialogTitle>
+            <AlertDialogDescription class="text-sm text-white/60">{state.payload?.description}</AlertDialogDescription>
+            <div class="mt-2 grid grid-cols-2 gap-2">
+              <AlertDialogClose class={buttonVariants()}>{t("common.cancel")}</AlertDialogClose>
+              <AlertDialogClose
+                value="confirm"
+                class={buttonVariants({ intent: state.payload?.intent === "delete" ? "danger" : "gradient" })}
               >
-                {dialogOptions()?.confirmLabel ?? t("common.confirm")}
-              </Button>
+                {state.payload?.confirmLabel ?? t("common.confirm")}
+              </AlertDialogClose>
             </div>
-          </Dialog>
+          </>
         )}
-      </Show>
-    </DialogContext.Provider>
+      </AlertDialogContent>
+    </AlertDialog>
   );
-}
-
-export function useDialog() {
-  const context = useContext(DialogContext);
-  if (!context) {
-    throw new Error("useDialog must be used within a DialogProvider");
-  }
-  return context;
 }

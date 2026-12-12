@@ -1,3 +1,5 @@
+/* Declares the ui-sdk layer first, so every style here wins over it. The components are styled with Tailwind. */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "@fontsource/lato/300.css";
 @import "@fontsource/lato/400.css";
@@ -145,19 +147,8 @@
   --color-slate-900: oklch(0.208 0.042 265.755);
   --color-slate-950: oklch(0.129 0.042 264.695);
 
-  --animate-hide: hide 0.1s ease-in;
   --animate-aurora: aurora 18s ease-in-out infinite alternate;
-  --animate-slide-in: slideIn 0.15s ease-out;
-  --animate-swipe-out: swipeOut 0.1s ease-in;
 
-  @keyframes hide {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
 
   /* Background: slow drift of the aurora glows */
   @keyframes aurora {
@@ -169,23 +160,7 @@
     }
   }
 
-  @keyframes slideIn {
-    from {
-      transform: translateX(100%);
-    }
-    to {
-      transform: translateX(0);
-    }
-  }
 
-  @keyframes swipeOut {
-    from {
-      transform: translateX(var(--kb-toast-swipe-end-x));
-    }
-    to {
-      transform: translateX(100%);
-    }
-  }
 }
 
 .gradient-sing {

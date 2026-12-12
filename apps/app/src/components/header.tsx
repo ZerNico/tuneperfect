@@ -1,4 +1,4 @@
-import { createQuery } from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import IconDe from "~icons/circle-flags/de";
@@ -14,7 +14,7 @@ import NavItems from "./nav-items";
 import Avatar from "./ui/avatar";
 import DropdownMenu from "./ui/dropdown-menu";
 export default function Header() {
-  const sessionQuery = createQuery(() => sessionQueryOptions());
+  const sessionQuery = useQuery(() => sessionQueryOptions());
   // Transparent at the top (the aurora shows through), a solid bar once content scrolls under it.
   const scrolled = useScrolled();
 
@@ -62,7 +62,10 @@ export default function Header() {
 
             <DropdownMenu
               trigger={
-                <DropdownMenu.Trigger class="flex size-10 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+                <DropdownMenu.Trigger
+                  aria-label={t("header.language")}
+                  class="flex size-10 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                >
                   <IconEarth class="text-xl" />
                 </DropdownMenu.Trigger>
               }

@@ -3,7 +3,8 @@
 ## Package Identity
 
 - **`@tuneperfect/app`** — Companion web app for the karaoke game (mobile-friendly SPA)
-- **Stack**: SolidJS, TanStack Router, TanStack Query + oRPC, Tailwind CSS v4, Valibot
+- **Stack**: Solid 2, TanStack Router, TanStack Query + oRPC, ui-sdk (`@ui-sdk/solid`), Tailwind CSS v4 + `cn`, Valibot
+- See "Solid 2" below before writing reactive code
 - Connects to API via oRPC (HTTP) and to game client via WebRTC (guest side)
 - Features: auth, lobby management, clubs, song browsing, profile editing
 
@@ -23,7 +24,7 @@ Requires `.env` (copy from `.env.example`): `VITE_API_URL`, `VITE_WEB_URL`
 ```
 src/
 ├── components/           # Reusable UI components
-│   ├── ui/               # Generic primitives (button, input, dialog, avatar, card)
+│   ├── ui/               # Generic primitives on ui-sdk (button, input, dialog, menu, toast, avatar, card)
 │   └── *.tsx             # Feature components (header, footer, oauth logins)
 ├── contexts/             # SolidJS contexts (game-client WebRTC)
 ├── hooks/                # Custom hooks (use-song-search)
@@ -48,10 +49,41 @@ Routes use TanStack Router layout prefixes:
 ### Component patterns
 
 - ✅ **DO**: Use functional components with `cva` variants — see `src/components/ui/button.tsx`
-- ✅ **DO**: Use Kobalte for accessible primitives — see `src/components/ui/dialog.tsx`
+- ✅ **DO**: Build accessible primitives on ui-sdk (`@ui-sdk/solid/<component>`, docs in
+  `node_modules/@ui-sdk/solid/docs/components/*.md`), styled with Tailwind through its `data-*` state attributes —
+  see `src/components/ui/dialog.tsx`
+- ✅ **DO**: Merge classes with `cn(...)` from `cn` (clsx + tailwind-merge in one), with `props.class` last
 - ✅ **DO**: Use `~/` path alias for imports
-- ✅ **DO**: Use TanStack Form for forms with Valibot validation
+- ✅ **DO**: Use TanStack Form for forms with Valibot validation, through the local adapter `~/lib/form` (same API as
+  `@tanstack/solid-form`, which has no Solid 2 version yet)
 - ✅ **DO**: Handle errors with `tryCatch` utility — see `src/lib/utils/try-catch.ts`
+
+### Solid 2
+
+Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it before writing reactive code.
+
+- **Batching**: a setter's new value is only readable after the flush. Code that writes and then reads back in the same
+  handler needs a plain variable (see `createState` in `src/stores/connection.ts`). Tests call `flush()` before asserting
+- **Effects** are split: `createEffect(() => tracked, (value, previous) => sideEffect)`. Return cleanups from the
+  second function. Writing signals in the first one throws, and so does writing one while the owner is disposed
+  (unless it's created with `ownedWrite: true`)
+- **Async**: reading query data that's still loading suspends to the nearest `<Loading>`. Give lists their own
+  `<Loading>` and read async data only in JSX, memos or an effect's first function, never untracked
+- `onMount` → `onSettled` (return the cleanup), `<Context.Provider>` → `<Context>`, `Index` → `<For keyed={false}>`,
+  `Key` → `<For keyed={(item) => item.id}>`, HTML attributes are lowercase (`maxlength`, `tabindex`) and `aria-*`
+  take strings
+- **Dev diagnostics**: Solid 2 logs `[CODE]` warnings with repair guides in the console
+- `@tanstack/solid-virtual` has no Solid 2 version either: use `~/lib/virtual`
+
+### ui-sdk
+
+- Popups (dialog, alert dialog, menu, toast) open in the browser's top layer, above everything else. Centre a dialog
+  with `inset-0 m-auto h-fit` (ui-sdk resets `inset` on its popovers)
+- Dialogs and menus use `presentation="auto"`: a sheet from the bottom on small touch screens, swiped away to
+  close. Pass `presentation="dialog"` for content that's dragged itself (image crop). Alert dialogs have no sheet
+- Confirmations: `await confirm({ title, description, intent })` from `~/lib/dialog`; toasts: `notify()` from
+  `~/lib/toast`
+- Menu items keep the menu open while a returned Promise runs; `DropdownMenu.Item` doesn't return it
 
 ### oRPC client
 
@@ -90,8 +122,9 @@ Routes use TanStack Router layout prefixes:
 | `src/lib/auth.ts`              | Session query options                           |
 | `src/lib/i18n.ts`              | i18n setup                                      |
 | `src/lib/config.ts`            | Runtime config from env vars                    |
-| `src/lib/toast.tsx`            | Toast notification system                       |
-| `src/lib/dialog.tsx`           | Confirmation dialog system                      |
+| `src/lib/toast.ts`             | Toasts (`notify`, on ui-sdk's toaster)          |
+| `src/lib/dialog.tsx`           | Confirmations (`confirm`, ui-sdk alert dialog)  |
+| `src/lib/form.tsx`             | TanStack Form adapter for Solid 2               |
 | `src/stores/connection.ts`     | WebRTC connection store (guest)                 |
 | `src/contexts/game-client.tsx` | Game client context (WebRTC)                    |
 | `src/routes/_auth.tsx`         | Auth layout (session guard)                     |
@@ -114,7 +147,6 @@ rg -n "export const use" src/hooks/                                # find hooks
 - Env vars must use `VITE_` prefix for client-side access
 - The `fetch` wrapper in oRPC includes `credentials: "include"` for cookies — don't remove
 - WebRTC reconnection has exponential backoff — config from `@tuneperfect/webrtc/utils`
-- Toast/dialog systems are SolidJS-native (not DOM libraries) — see `src/lib/toast.tsx`
 
 ## Pre-PR Checks
 

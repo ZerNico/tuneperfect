@@ -1,8 +1,9 @@
 import { isDefinedError } from "@orpc/client";
-import { Key } from "@solid-primitives/keyed";
+import type { JSX } from "@solidjs/web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
-import { createMemo, createSignal, For, type JSX, Match, Show, Suspense, Switch } from "solid-js";
+import { cn } from "cn";
+import { createMemo, createSignal, For, Match, Show, Loading, Switch } from "solid-js";
 import IconArrowClockwise from "~icons/ph/arrow-clockwise-bold";
 import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconCheckCircle from "~icons/ph/check-circle-fill";
@@ -20,7 +21,7 @@ import Dialog from "~/components/ui/dialog";
 import Tag from "~/components/ui/tag";
 import { useGameConnection } from "~/contexts/game-client";
 import { sessionQueryOptions } from "~/lib/auth";
-import { useDialog } from "~/lib/dialog";
+import { confirm } from "~/lib/dialog";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
@@ -35,12 +36,11 @@ export const Route = createFileRoute("/_auth/_lobby/")({
 function LobbyComponent() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { showDialog } = useDialog();
   const session = useQuery(() => sessionQueryOptions());
   const lobbyQuery = useQuery(() => client.lobby.currentLobby.queryOptions());
 
   const leave = async () => {
-    const confirmed = await showDialog({
+    const confirmed = await confirm({
       title: t("lobby.leaveTitle"),
       description: t("lobby.leaveDescription"),
       intent: "delete",
@@ -70,9 +70,9 @@ function LobbyComponent() {
 
       <div class="flex flex-col gap-6">
         {/* Its own boundary, so loading the song list doesn't blank the whole lobby screen. */}
-        <Suspense fallback={<BrowseSongsPlaceholder />}>
+        <Loading fallback={<BrowseSongsPlaceholder />}>
           <BrowseSongs />
-        </Suspense>
+        </Loading>
         <Controller />
         <Players />
       </div>
@@ -309,7 +309,7 @@ function Players() {
         fallback={<p class="py-4 text-white/50">{lobbyQuery.isPending ? t("common.loading") : t("lobby.noUsers")}</p>}
       >
         <div class="flex flex-col gap-2">
-          <Key each={users()} by={(user) => user.id}>
+          <For each={users()} keyed={(user) => user.id}>
             {(user) => {
               const isYou = () => user().id === session.data?.id;
               const canInvite = () => !isYou() && !!user().username && clubsFor(user().username ?? "").length > 0;
@@ -333,7 +333,7 @@ function Players() {
                 </div>
               );
             }}
-          </Key>
+          </For>
         </div>
       </Show>
 
@@ -349,13 +349,15 @@ function Players() {
                     return (
                       <button
                         type="button"
-                        aria-pressed={selected()}
+                        aria-pressed={selected() ? "true" : "false"}
                         aria-label={club.name}
-                        class="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] p-3 text-start transition-colors"
-                        classList={{
-                          "bg-white/14 ring-2 ring-white/60 ring-inset": selected(),
-                          "bg-white/6 hover:bg-white/10": !selected(),
-                        }}
+                        class={cn(
+                          "flex w-full cursor-pointer items-center justify-between gap-3 rounded-[12px] p-3 text-start transition-colors",
+                          {
+                            "bg-white/14 ring-2 ring-white/60 ring-inset": selected(),
+                            "bg-white/6 hover:bg-white/10": !selected(),
+                          },
+                        )}
                         onClick={() => setSelectedClubId(club.id)}
                       >
                         <span class="flex flex-col">
@@ -367,8 +369,10 @@ function Players() {
                           </span>
                         </span>
                         <span
-                          class="flex size-5 shrink-0 items-center justify-center rounded-full border-2"
-                          classList={{ "border-white bg-white": selected(), "border-white/30": !selected() }}
+                          class={cn("flex size-5 shrink-0 items-center justify-center rounded-full border-2", {
+                            "border-white bg-white": selected(),
+                            "border-white/30": !selected(),
+                          })}
                         >
                           <Show when={selected()}>
                             <span class="size-2 rounded-full bg-slate-900" />

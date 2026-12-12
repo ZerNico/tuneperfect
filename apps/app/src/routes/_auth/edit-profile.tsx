@@ -1,5 +1,4 @@
 import { safe } from "@orpc/client";
-import { createForm, revalidateLogic } from "@tanstack/solid-form";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
@@ -20,6 +19,7 @@ import ImageCrop from "~/components/ui/image-crop";
 import Input from "~/components/ui/input";
 import { useSignOut } from "~/hooks/use-sign-out";
 import { sessionQueryOptions } from "~/lib/auth";
+import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
 import { phoneTiming } from "~/lib/phone-timing";
@@ -163,7 +163,7 @@ function EditProfileComponent() {
             accept="image/png,image/jpeg,image/jpg,image/webp"
             onChange={handleFileChange}
             aria-hidden="true"
-            tabIndex={-1}
+            tabindex={-1}
             class="hidden"
           />
           <Show
@@ -255,7 +255,7 @@ function EditProfileComponent() {
 
       <Show when={cropDialogOpen() && tempImageUrl()}>
         {(imageUrl) => (
-          <Dialog onClose={handleCropCancel} title={t("editProfile.cropImage")}>
+          <Dialog presentation="dialog" onClose={handleCropCancel} title={t("editProfile.cropImage")}>
             <ImageCrop
               imageUrl={imageUrl()}
               onCrop={handleCropComplete}

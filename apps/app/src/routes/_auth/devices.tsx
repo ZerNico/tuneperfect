@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
-import { For, Show, Suspense } from "solid-js";
+import { For, Show, Loading } from "solid-js";
 import IconDesktop from "~icons/ph/desktop-bold";
 import IconDeviceMobile from "~icons/ph/device-mobile-bold";
 import IconSignOut from "~icons/ph/sign-out-bold";
 
 import PageHeader from "~/components/page-header";
 import Button from "~/components/ui/button";
-import { useDialog } from "~/lib/dialog";
+import { confirm } from "~/lib/dialog";
 import { locale, t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
 import { notify } from "~/lib/toast";
@@ -42,7 +42,6 @@ function timeAgo(date: Date) {
 
 function DevicesComponent() {
   const queryClient = useQueryClient();
-  const { showDialog } = useDialog();
   const sessionsQuery = useQuery(() => client.auth.sessions.queryOptions());
   const others = () => sessionsQuery.data?.filter((session) => !session.current) ?? [];
 
@@ -65,7 +64,7 @@ function DevicesComponent() {
   );
 
   const signOutDevice = async (id: string, name: string) => {
-    const confirmed = await showDialog({
+    const confirmed = await confirm({
       title: t("devices.signOutTitle", { device: name }),
       description: t("devices.signOutDescription", { device: name }),
       confirmLabel: t("devices.signOut"),
@@ -75,7 +74,7 @@ function DevicesComponent() {
   };
 
   const signOutOthers = async () => {
-    const confirmed = await showDialog({
+    const confirmed = await confirm({
       title: t("devices.signOutOthersTitle"),
       description: t("devices.signOutOthersDescription"),
       confirmLabel: t("devices.signOutOthers"),
@@ -93,7 +92,7 @@ function DevicesComponent() {
       />
 
       {/* Its own boundary: reading the list suspends, which would otherwise blank the whole page. */}
-      <Suspense
+      <Loading
         fallback={
           <div class="flex flex-col gap-2">
             <div class="h-20 animate-pulse rounded-[12px] bg-white/7" />
@@ -172,7 +171,7 @@ function DevicesComponent() {
             </button>
           </Show>
         </Show>
-      </Suspense>
+      </Loading>
 
       <p class="mt-4 text-center text-sm text-white/45">{t("devices.delayNote")}</p>
     </main>
