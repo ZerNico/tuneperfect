@@ -42,7 +42,7 @@ describe("refreshToken", () => {
     await expectORPCError(call(authRouter.refreshToken, undefined, { context }), "UNAUTHORIZED");
 
     expect(deleteCookie).toHaveBeenCalledTimes(2);
-    const cleared = deleteCookie.mock.calls.map((c) => c[0]).sort();
+    const cleared = deleteCookie.mock.calls.map((c) => c[0]).toSorted();
     expect(cleared).toEqual(["access_token", "refresh_token"]);
   });
 
@@ -68,7 +68,7 @@ describe("refreshToken", () => {
     await call(authRouter.refreshToken, undefined, { context });
 
     expect(deleteCookie).not.toHaveBeenCalled();
-    const setNames = setCookie.mock.calls.map((c) => c[0]).sort();
+    const setNames = setCookie.mock.calls.map((c) => c[0]).toSorted();
     expect(setNames).toEqual(["access_token", "refresh_token"]);
 
     const refreshCall = setCookie.mock.calls.find((c) => c[0] === "refresh_token");
@@ -102,12 +102,12 @@ describe("refreshToken", () => {
     await call(authRouter.refreshToken, undefined, { context });
 
     const refreshCall = setCookie.mock.calls.find((c) => c[0] === "refresh_token");
-    const maxAge = (refreshCall?.[2] as Bun.CookieInit).maxAge ?? 0;
+    const maxAge = (refreshCall?.[2] as Bun.CookieInit | undefined)?.maxAge ?? 0;
     expect(maxAge).toBeGreaterThan(3500);
     expect(maxAge).toBeLessThanOrEqual(3600);
 
     const accessCall = setCookie.mock.calls.find((c) => c[0] === "access_token");
-    const accessMaxAge = (accessCall?.[2] as Bun.CookieInit).maxAge ?? 0;
+    const accessMaxAge = (accessCall?.[2] as Bun.CookieInit | undefined)?.maxAge ?? 0;
     // access tokens live 5 minutes
     expect(accessMaxAge).toBeGreaterThan(290);
     expect(accessMaxAge).toBeLessThanOrEqual(300);
@@ -123,7 +123,7 @@ describe("signOut", () => {
 
     expect(deleteSpy).toHaveBeenCalledWith("to-be-revoked");
     expect(deleteCookie).toHaveBeenCalledTimes(2);
-    const cleared = deleteCookie.mock.calls.map((c) => c[0]).sort();
+    const cleared = deleteCookie.mock.calls.map((c) => c[0]).toSorted();
     expect(cleared).toEqual(["access_token", "refresh_token"]);
   });
 
