@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import IconDe from "~icons/circle-flags/de";
@@ -6,7 +5,7 @@ import IconEnUs from "~icons/circle-flags/en-us";
 import IconEarth from "~icons/ph/globe-bold";
 
 import { useScrolled } from "~/hooks/use-scrolled";
-import { sessionQueryOptions } from "~/lib/auth";
+import { useSessionIfKnown } from "~/lib/auth";
 import { setLocale, t } from "~/lib/i18n";
 import { HEADER_HEIGHT, stuckBarHeight } from "~/lib/top-bar";
 
@@ -14,7 +13,7 @@ import NavItems from "./nav-items";
 import Avatar from "./ui/avatar";
 import DropdownMenu from "./ui/dropdown-menu";
 export default function Header() {
-  const sessionQuery = useQuery(() => sessionQueryOptions());
+  const session = useSessionIfKnown();
   // Transparent at the top (the aurora shows through), a solid bar once content scrolls under it.
   const scrolled = useScrolled();
 
@@ -42,13 +41,13 @@ export default function Header() {
             <span class="text-xl font-black tracking-tight">{t("header.appName")}</span>
           </div>
           <div class="flex grow justify-center">
-            <Show when={sessionQuery.data?.username}>
+            <Show when={session()?.username}>
               <NavItems class="hidden md:flex" />
             </Show>
           </div>
           <div class="flex justify-end gap-2">
             {/* Only once the profile is set up: before that there's no profile to go to. */}
-            <Show when={sessionQuery.data?.username ? sessionQuery.data : undefined}>
+            <Show when={session()?.username ? session() : undefined}>
               {(session) => (
                 <Link
                   to="/edit-profile"

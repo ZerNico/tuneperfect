@@ -17,7 +17,6 @@
     "@orpc/tanstack-query": "^1.17.3",
     "@solid-primitives/event-listener": "^3.0.0",
     "@solid-primitives/i18n": "^3.0.1",
-    "@solid-primitives/scheduled": "^2.1.0",
     "@solid-primitives/storage": "^5.0.2",
     "@solidjs/web": "^2.0.5",
     "@tailwindcss/vite": "^4.3.5",

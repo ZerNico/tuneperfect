@@ -27,12 +27,37 @@ type Gesture =
   | { type: "drag"; lastPointer: { x: number; y: number } }
   | { type: "pinch"; lastPinch: { distance: number; center: { x: number; y: number } } };
 
+/**
+ * Crops a picture to a square. Until the picture is decoded the editor isn't there (wrap it in `<Loading>`), and a
+ * picture the browser can't decode throws to the nearest `<Errored>`.
+ */
 export default function ImageCrop(props: ImageCropProps) {
   const canvasSize = () => props.resolution ?? 1024;
   let canvasRef: HTMLCanvasElement | undefined;
-  let imageRef: HTMLImageElement | undefined;
 
-  const [cropState, setCropState] = createSignal<CropState>({ scale: 1, offsetX: 0, offsetY: 0 });
+  /** The decoded picture: everything below waits for it. */
+  const image = createMemo(async () => {
+    const img = new Image();
+    img.src = props.imageUrl;
+    await img.decode();
+    return img;
+  });
+
+  const getMinimumScale = () => {
+    const img = image();
+    return Math.max(canvasSize() / img.naturalWidth, canvasSize() / img.naturalHeight);
+  };
+
+  /** Starts centred and filling the square, and again for every new picture; then follows zoom and drag. */
+  const [cropState, setCropState] = createSignal<CropState>(() => {
+    const img = image();
+    const scale = getMinimumScale();
+    return {
+      scale,
+      offsetX: (canvasSize() - img.naturalWidth * scale) / 2,
+      offsetY: (canvasSize() - img.naturalHeight * scale) / 2,
+    };
+  });
   let gesture: Gesture = { type: "none" };
 
   const getDisplayRatio = () => {
@@ -40,18 +65,9 @@ export default function ImageCrop(props: ImageCropProps) {
     return canvasSize() / canvasRef.getBoundingClientRect().width;
   };
 
-  const getMinimumScale = () => {
-    if (!imageRef) return 0.1;
-    const minScaleX = canvasSize() / imageRef.naturalWidth;
-    const minScaleY = canvasSize() / imageRef.naturalHeight;
-    return Math.max(minScaleX, minScaleY);
-  };
-
   const constrainMovement = (offsetX: number, offsetY: number, scale: number) => {
-    if (!imageRef) return { offsetX, offsetY };
-
-    const imageWidth = imageRef.naturalWidth * scale;
-    const imageHeight = imageRef.naturalHeight * scale;
+    const imageWidth = image().naturalWidth * scale;
+    const imageHeight = image().naturalHeight * scale;
     const minX = canvasSize() - imageWidth;
     const maxX = 0;
     const minY = canvasSize() - imageHeight;
@@ -66,7 +82,6 @@ export default function ImageCrop(props: ImageCropProps) {
   const applyZoom = (newScale: number, centerX?: number, centerY?: number) => {
     setCropState((prev) => {
       const constrainedScale = Math.max(getMinimumScale(), Math.min(5, newScale));
-      if (!imageRef) return { ...prev, scale: constrainedScale };
 
       let newOffsetX = prev.offsetX;
       let newOffsetY = prev.offsetY;
@@ -183,39 +198,12 @@ export default function ImageCrop(props: ImageCropProps) {
     applyZoom(newScale, rect.width / 2, rect.height / 2);
   };
 
-  const drawImage = (state: CropState) => {
-    if (!canvasRef || !imageRef?.complete) return;
-    const ctx = canvasRef.getContext("2d");
+  const drawImage = (img: HTMLImageElement, state: CropState) => {
+    const ctx = canvasRef?.getContext("2d");
     if (!ctx) return;
-
     const size = canvasSize();
     ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(
-      imageRef,
-      state.offsetX,
-      state.offsetY,
-      imageRef.naturalWidth * state.scale,
-      imageRef.naturalHeight * state.scale,
-    );
-  };
-
-  const loadImage = (url: string) => {
-    if (!imageRef) return;
-    imageRef.onload = () => {
-      if (!imageRef) return;
-      const imageAspect = imageRef.naturalWidth / imageRef.naturalHeight;
-      const initialScale = Math.max(
-        imageAspect > 1 ? canvasSize() / imageRef.naturalHeight : canvasSize() / imageRef.naturalWidth,
-        getMinimumScale(),
-      );
-
-      setCropState({
-        scale: initialScale,
-        offsetX: (canvasSize() - imageRef.naturalWidth * initialScale) / 2,
-        offsetY: (canvasSize() - imageRef.naturalHeight * initialScale) / 2,
-      });
-    };
-    imageRef.src = url;
+    ctx.drawImage(img, state.offsetX, state.offsetY, img.naturalWidth * state.scale, img.naturalHeight * state.scale);
   };
 
   const handleZoom = (direction: "in" | "out" | number, centerX?: number, centerY?: number) => {
@@ -233,8 +221,6 @@ export default function ImageCrop(props: ImageCropProps) {
   };
 
   const exportCroppedImage = async () => {
-    if (!canvasRef || !imageRef) return;
-
     const cropCanvas = document.createElement("canvas");
     cropCanvas.width = cropCanvas.height = 512;
     const cropCtx = cropCanvas.getContext("2d");
@@ -246,23 +232,17 @@ export default function ImageCrop(props: ImageCropProps) {
     const sourceY = -state.offsetY * scaleRatio;
     const sourceSize = canvasSize() * scaleRatio;
 
-    cropCtx.drawImage(imageRef, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
+    cropCtx.drawImage(image(), sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
 
     const onCrop = props.onCrop;
     cropCanvas.toBlob((blob) => blob && onCrop(blob), "image/webp", 1.0);
   };
 
+  // Every change to the crop shows right away: zoom, drag and the initial fit of a new picture.
   createEffect(
-    () => props.imageUrl,
-    (url) => {
-      if (!url) return;
-      imageRef = new Image();
-      loadImage(url);
-    },
+    () => ({ img: image(), state: cropState() }),
+    ({ img, state }) => drawImage(img, state),
   );
-
-  // Every change to the crop shows right away: zoom, drag and the initial fit once the image loaded.
-  createEffect(cropState, drawImage);
 
   const currentScale = createMemo(() => cropState().scale);
   const minScale = createMemo(() => getMinimumScale());

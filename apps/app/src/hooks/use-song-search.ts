@@ -1,78 +1,59 @@
-import { debounce } from "@solid-primitives/scheduled";
 import type { SongSummary } from "@tuneperfect/webrtc/contracts/game";
 import MiniSearch from "minisearch";
 import { type Accessor, createEffect, createMemo, createSignal } from "solid-js";
 
 const SEARCH_FIELDS = ["title", "artist"] as const;
 
+/** Big libraries search after a short pause in typing, small ones on every key. */
+const DEBOUNCE_FROM = 500;
+const DEBOUNCE_MS = 300;
+
 // Remove diacritics for accent-insensitive search (é -> e, ö -> o)
 const normalizeText = (text: string) =>
   text
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
 interface UseSongSearchOptions {
+  /** The library in any order: the index only depends on what's in it, so sorting doesn't rebuild it. */
   songs: Accessor<SongSummary[]>;
   searchQuery: Accessor<string>;
 }
 
-interface UseSongSearchResult {
-  filteredSongs: Accessor<SongSummary[]>;
-  debouncedSearchQuery: Accessor<string>;
-}
+/** The songs matching the search, best match first; `null` while there's nothing to search for. */
+export function useSongSearch(options: UseSongSearchOptions): Accessor<SongSummary[] | null> {
+  const [query, setQuery] = createSignal("");
 
-export function useSongSearch(options: UseSongSearchOptions): UseSongSearchResult {
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = createSignal("");
-
-  // Only debounce for large song lists
-  const shouldDebounce = () => options.songs().length > 500;
-
-  const debouncedSetQuery = debounce((query: string) => {
-    setDebouncedSearchQuery(query);
-  }, 300);
-
+  // A newer query (or a library small enough not to wait) cancels the pending one.
   createEffect(
-    () => ({ query: options.searchQuery(), debounced: shouldDebounce() }),
-    ({ query, debounced }) => {
-      if (debounced) debouncedSetQuery(query);
-      else setDebouncedSearchQuery(query);
+    () => ({ query: options.searchQuery().trim(), debounce: options.songs().length > DEBOUNCE_FROM }),
+    (next) => {
+      if (!next.debounce || !next.query) {
+        setQuery(next.query);
+        return;
+      }
+      const timer = setTimeout(() => setQuery(next.query), DEBOUNCE_MS);
+      return () => clearTimeout(timer);
     },
   );
 
-  // Create MiniSearch index when songs change
-  const miniSearchInstance = createMemo(() => {
-    const miniSearch = new MiniSearch<SongSummary>({
+  const index = createMemo(() => {
+    const search = new MiniSearch<SongSummary>({
       fields: [...SEARCH_FIELDS],
       idField: "hash",
       storeFields: [],
       processTerm: (term) => normalizeText(term),
     });
-
-    miniSearch.addAll(options.songs());
-    return miniSearch;
+    search.addAll(options.songs());
+    return search;
   });
+  const byHash = createMemo(() => new Map(options.songs().map((song) => [song.hash, song])));
 
-  const filteredSongs = createMemo(() => {
-    const songs = options.songs();
-    const query = debouncedSearchQuery().trim();
-
-    if (!query) {
-      return songs;
-    }
-
-    const searchResults = miniSearchInstance().search(query, {
-      fuzzy: 0.2,
-      prefix: true,
-      combineWith: "AND", // Require all search terms to match
-    });
-
-    const hashSet = new Set(searchResults.map((r) => r.id));
-    return songs.filter((song) => hashSet.has(song.hash));
+  return createMemo(() => {
+    const current = query();
+    if (!current) return null;
+    const ranked = index().search(current, { fuzzy: 0.2, prefix: true, combineWith: "AND" });
+    return ranked.flatMap((result) => byHash().get(result.id) ?? []);
   });
-
-  return {
-    filteredSongs,
-    debouncedSearchQuery,
-  };
 }

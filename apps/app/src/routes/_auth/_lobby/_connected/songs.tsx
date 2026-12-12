@@ -177,10 +177,10 @@ function SongsComponent() {
 
 /** The sorted or searched songs. Under the page's loading boundary, so it only sets up once the list is there. */
 function SongResults(props: { songs: SongSummary[]; sort: SortOption; searchQuery: string; client: GameClient }) {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy
-  const sortedSongs = createMemo(() => [...props.songs].sort(COMPARE[props.sort]));
+  const sortedSongs = createMemo(() => props.songs.toSorted(COMPARE[props.sort]));
   // Searching ranks by relevance; browsing uses the chosen order.
-  const { filteredSongs } = useSongSearch({ songs: sortedSongs, searchQuery: () => props.searchQuery });
+  const searchResults = useSongSearch({ songs: () => props.songs, searchQuery: () => props.searchQuery });
+  const filteredSongs = () => searchResults() ?? sortedSongs();
 
   return (
     <Show
@@ -237,40 +237,33 @@ function SongList(props: { songs: SongSummary[]; client: GameClient }) {
     return () => observer.disconnect();
   });
 
-  const positions = createMemo(() => new Map(props.songs.map((song, index) => [song.hash, index])));
+  // The rows near the screen, with their place in the list. Keyed by song: a row never switches songs while
+  // scrolling, so its cover loads for exactly that song.
   const visible = createMemo(() =>
-    virtualizer
-      .items()
-      .map((item) => props.songs[item.index]?.hash)
-      .filter((hash): hash is string => !!hash),
+    virtualizer.items().flatMap(({ index }) => {
+      const song = props.songs[index];
+      return song ? [{ song, index }] : [];
+    }),
   );
 
   return (
     <ul ref={list} class="relative mb-4" style={{ height: `${virtualizer.totalSize()}px` }}>
-      <For each={visible()}>
-        {(hash) => {
-          const index = () => positions().get(hash) ?? 0;
-          const song = () => props.songs[index()];
-          return (
-            <Show when={song()}>
-              {(song) => (
-                <li
-                  class="absolute inset-x-0 flex h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2"
-                  style={{ top: `${index() * ROW_HEIGHT}px` }}
-                >
-                  <SongCover hash={hash} client={props.client} class="size-12 rounded-[8px]" />
-                  <div class="flex min-w-0 grow flex-col">
-                    <span class="truncate text-[16px] font-bold">{song().title}</span>
-                    <span class="truncate text-sm text-white/55">{song().artist}</span>
-                  </div>
-                  <Show when={song().year}>
-                    <span class="shrink-0 pr-1 text-sm text-white/40 tabular-nums">{song().year}</span>
-                  </Show>
-                </li>
-              )}
+      <For each={visible()} keyed={(row) => row.song.hash}>
+        {(row) => (
+          <li
+            class="absolute inset-x-0 flex h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2"
+            style={{ top: `${row().index * ROW_HEIGHT}px` }}
+          >
+            <SongCover hash={row().song.hash} client={props.client} class="size-12 rounded-[8px]" />
+            <div class="flex min-w-0 grow flex-col">
+              <span class="truncate text-[16px] font-bold">{row().song.title}</span>
+              <span class="truncate text-sm text-white/55">{row().song.artist}</span>
+            </div>
+            <Show when={row().song.year}>
+              <span class="shrink-0 pr-1 text-sm text-white/40 tabular-nums">{row().song.year}</span>
             </Show>
-          );
-        }}
+          </li>
+        )}
       </For>
     </ul>
   );

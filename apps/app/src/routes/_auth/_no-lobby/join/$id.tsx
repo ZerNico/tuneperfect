@@ -1,50 +1,26 @@
-import { safe } from "@orpc/client";
 import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
 
-import { sessionQueryOptions } from "~/lib/auth";
-import { t } from "~/lib/i18n";
-import { client } from "~/lib/orpc";
+import { useJoinLobby } from "~/hooks/use-join-lobby";
 import { notify } from "~/lib/toast";
-import { queryClient } from "~/main";
 
 export const Route = createFileRoute("/_auth/_no-lobby/join/$id")({
   component: RouteComponent,
 });
 
+/** A join link (the game's QR code): joins right away, or goes to the code form with what went wrong. */
 function RouteComponent() {
   const params = Route.useParams();
   const navigate = useNavigate();
+  const joinLobby = useJoinLobby();
 
-  const join = async () => {
-    const [error, _data, isDefined] = await safe(client.lobby.joinLobby.call({ lobbyId: params().id }));
-
-    if (error) {
-      if (isDefined && error.code === "NOT_FOUND") {
-        notify({
-          message: t("join.lobbyNotFound"),
-          intent: "error",
-        });
-
-        navigate({ to: "/join" });
-        return;
-      }
-
-      notify({
-        message: t("error.unknown"),
-        intent: "error",
-      });
-
-      navigate({ to: "/join" });
-      return;
-    }
-
-    await queryClient.invalidateQueries(sessionQueryOptions());
-    await queryClient.invalidateQueries(client.lobby.currentLobby.queryOptions());
-    await navigate({ to: "/" });
-  };
-
-  onSettled(() => void join());
+  // Once, when the link opens: not a computation that could join again.
+  onSettled(() => {
+    joinLobby(params().id).catch((error: Error) => {
+      notify({ message: error.message, intent: "error" });
+      void navigate({ to: "/join" });
+    });
+  });
 
   return <div />;
 }

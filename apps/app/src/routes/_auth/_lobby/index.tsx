@@ -2,8 +2,9 @@ import { isDefinedError } from "@orpc/client";
 import type { JSX } from "@solidjs/web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router";
+import type { GameClient, SongSummary } from "@tuneperfect/webrtc/contracts/game";
 import { cn } from "cn";
-import { createMemo, createSignal, For, Match, Show, Loading, Switch } from "solid-js";
+import { createMemo, createSignal, For, Loading, Match, Repeat, Show, Switch } from "solid-js";
 import IconArrowClockwise from "~icons/ph/arrow-clockwise-bold";
 import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconCheckCircle from "~icons/ph/check-circle-fill";
@@ -14,6 +15,7 @@ import IconUserPlus from "~icons/ph/user-plus-bold";
 import IconWarningCircle from "~icons/ph/warning-circle-fill";
 
 import PageHeader from "~/components/page-header";
+import QueryBoundary from "~/components/query-boundary";
 import SongCover, { SongCoverPlaceholder } from "~/components/song-cover";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
@@ -37,7 +39,17 @@ function LobbyComponent() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const session = useQuery(() => sessionQueryOptions());
-  const lobbyQuery = useQuery(() => client.lobby.currentLobby.queryOptions());
+
+  const leaveLobby = useMutation(() =>
+    client.lobby.leaveLobby.mutationOptions({
+      onError: () => notify({ message: t("error.unknown"), intent: "error" }),
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries(sessionQueryOptions()),
+          queryClient.invalidateQueries(client.lobby.currentLobby.queryOptions()),
+        ]),
+    }),
+  );
 
   const leave = async () => {
     const confirmed = await confirm({
@@ -49,14 +61,11 @@ function LobbyComponent() {
     if (!confirmed) return;
 
     try {
-      await client.lobby.leaveLobby.call();
+      await leaveLobby.mutate(undefined);
     } catch {
-      notify({ message: t("error.unknown"), intent: "error" });
-      return;
+      return; // Shown by onError.
     }
-
-    await queryClient.invalidateQueries(sessionQueryOptions());
-    await queryClient.invalidateQueries(client.lobby.currentLobby.queryOptions());
+    // After the mutation, not in its onSuccess: navigating holds its own transition.
     await navigate({ to: "/join" });
   };
 
@@ -64,17 +73,17 @@ function LobbyComponent() {
     <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4">
       <PageHeader
         title={t("lobby.title")}
-        tag={lobbyQuery.data?.id ?? session.data?.lobbyId ?? undefined}
+        // The session (always there under _auth) knows the lobby: no waiting for the lobby itself.
+        tag={session.data?.lobbyId ?? undefined}
         subtitle={<ConnectionStatus />}
       />
 
       <div class="flex flex-col gap-6">
-        {/* Its own boundary, so loading the song list doesn't blank the whole lobby screen. */}
-        <Loading fallback={<BrowseSongsPlaceholder />}>
-          <BrowseSongs />
-        </Loading>
+        <BrowseSongs />
         <Controller />
-        <Players />
+        <QueryBoundary fallback={<PlayersPlaceholder />} error={t("lobby.playersLoadFailed")}>
+          <Players />
+        </QueryBoundary>
       </div>
 
       <button
@@ -82,6 +91,7 @@ function LobbyComponent() {
         // Right under the players, styled like "Sign out" on the profile: on tall screens a bottom-pinned
         // button ends up far from everything else.
         class="mt-6 mb-2 flex min-h-14 cursor-pointer items-center gap-3 rounded-[12px] bg-white/7 px-4 text-start font-bold text-red-300 transition-colors hover:bg-red-400/10"
+        disabled={leaveLobby.isPending}
         onClick={() => void leave()}
       >
         <IconSignOut />
@@ -127,36 +137,48 @@ function ConnectionStatus() {
   );
 }
 
-function BrowseSongsPlaceholder() {
-  return <div class="h-17 rounded-[14px] bg-white/7" aria-hidden="true" />;
-}
-
-/** The way into the song list: a preview of the first covers and the count, once connected to the game. */
+/**
+ * The way into the song list: a preview of the first covers and the count, once connected to the game. The list
+ * is only asked for (and waited on, in its own boundary) once there's a game to ask: until then the card is dimmed.
+ */
 function BrowseSongs() {
   const gameClient = useGameConnection();
-  const songs = useQuery(() => ({
-    // The game client is only used once it exists (enabled), so the non-null assertion is safe here.
-    ...songsQueryOptions(gameClient()!),
-    enabled: !!gameClient(),
-  }));
+  return (
+    <Show when={gameClient()} fallback={<BrowseSongsCard />}>
+      {(game) => (
+        <Loading fallback={<BrowseSongsCard />}>
+          <BrowseSongsLink client={game()} />
+        </Loading>
+      )}
+    </Show>
+  );
+}
 
-  const preview = () => songs.data?.slice(0, 3) ?? [];
+function BrowseSongsLink(props: { client: GameClient }) {
+  const songs = useQuery(() => songsQueryOptions(props.client));
+  return <BrowseSongsCard songs={songs.data} client={props.client} />;
+}
 
+/** With songs a link to the list, without (not connected, or still loading them) a dimmed stand-in of the same shape. */
+function BrowseSongsCard(props: { songs?: SongSummary[]; client?: GameClient }) {
   const content = (): JSX.Element => (
     <>
       <div class="flex -space-x-3">
-        {/* Three stand-ins until the covers are there, so the card doesn't change shape on connecting */}
         <Show
-          when={preview().length > 0}
+          when={props.songs?.length}
           fallback={
-            <For each={[0, 1, 2]}>
+            <Repeat count={3}>
               {() => <SongCoverPlaceholder class="size-11 rounded-[8px] ring-2 ring-black/20" />}
-            </For>
+            </Repeat>
           }
         >
-          <For each={preview()}>
+          <For each={props.songs?.slice(0, 3)}>
             {(song) => (
-              <SongCover hash={song.hash} client={gameClient()} class="size-11 rounded-[8px] ring-2 ring-black/20" />
+              <SongCover
+                hash={song.hash}
+                client={props.client ?? null}
+                class="size-11 rounded-[8px] ring-2 ring-black/20"
+              />
             )}
           </For>
         </Show>
@@ -164,7 +186,7 @@ function BrowseSongs() {
       <div class="flex min-w-0 grow flex-col">
         <span class="text-[17px] font-black">{t("lobby.browseSongs")}</span>
         <span class="truncate text-sm text-white/80">
-          {songs.data ? t("lobby.songCount", { count: songs.data.length }) : t("songs.connecting")}
+          {props.songs ? t("lobby.songCount", { count: props.songs.length }) : t("songs.connecting")}
         </span>
       </div>
       <IconCaretRight class="shrink-0 text-lg" />
@@ -173,7 +195,7 @@ function BrowseSongs() {
 
   return (
     <Show
-      when={gameClient()}
+      when={props.songs}
       fallback={
         <div
           class="gradient-sing flex items-center gap-3 rounded-[14px] bg-linear-to-r p-3 opacity-50"
@@ -241,6 +263,16 @@ function Controller() {
   );
 }
 
+function PlayersPlaceholder() {
+  return (
+    <div class="flex flex-col gap-2" aria-hidden="true">
+      <div class="h-4 w-28 rounded-[6px] bg-white/7" />
+      <div class="h-14 animate-pulse rounded-[12px] bg-white/7" />
+      <div class="h-14 animate-pulse rounded-[12px] bg-white/7" />
+    </div>
+  );
+}
+
 function Players() {
   const queryClient = useQueryClient();
   const session = useQuery(() => sessionQueryOptions());
@@ -252,11 +284,14 @@ function Players() {
 
   const users = () => lobbyQuery.data?.users ?? [];
 
-  /** Clubs you may invite to (owner or admin). */
+  /**
+   * Clubs you may invite to (owner or admin). Only an extra: until your clubs are there (or if they failed to load)
+   * there's no invite button, and the players don't wait for them.
+   */
   const invitableClubs = createMemo(() => {
     const userId = session.data?.id;
-    if (!userId) return [];
-    return (clubsQuery.data ?? []).filter((club) => {
+    if (!userId || clubsQuery.isPending || clubsQuery.isLoadingError) return [];
+    return clubsQuery.data.filter((club) => {
       const role = club.members.find((member) => member.userId === userId)?.role;
       return role === "owner" || role === "admin";
     });
@@ -304,10 +339,7 @@ function Players() {
         {t("lobby.playersTitle")} · {users().length}
       </h2>
 
-      <Show
-        when={users().length > 0}
-        fallback={<p class="py-4 text-white/50">{lobbyQuery.isPending ? t("common.loading") : t("lobby.noUsers")}</p>}
-      >
+      <Show when={users().length > 0} fallback={<p class="py-4 text-white/50">{t("lobby.noUsers")}</p>}>
         <div class="flex flex-col gap-2">
           <For each={users()} keyed={(user) => user.id}>
             {(user) => {

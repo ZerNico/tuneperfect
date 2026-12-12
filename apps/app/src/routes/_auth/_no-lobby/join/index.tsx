@@ -1,6 +1,4 @@
-import { safe } from "@orpc/client";
-import { useQueryClient } from "@tanstack/solid-query";
-import { createFileRoute, useNavigate } from "@tanstack/solid-router";
+import { createFileRoute } from "@tanstack/solid-router";
 import { createSignal, Show } from "solid-js";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
@@ -9,17 +7,15 @@ import PageHeader from "~/components/page-header";
 import QrScanDialog from "~/components/qr-scan-dialog";
 import Button from "~/components/ui/button";
 import Divider from "~/components/ui/divider";
-import { sessionQueryOptions } from "~/lib/auth";
+import { useJoinLobby } from "~/hooks/use-join-lobby";
 import { t } from "~/lib/i18n";
-import { client } from "~/lib/orpc";
 
 export const Route = createFileRoute("/_auth/_no-lobby/join/")({
   component: JoinComponent,
 });
 
 function JoinComponent() {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const joinLobby = useJoinLobby();
 
   const [code, setCode] = createSignal("");
   const [error, setError] = createSignal<string>();
@@ -38,18 +34,14 @@ function JoinComponent() {
     inFlight = true;
     setJoining(true);
     setError(undefined);
-    const [joinError, _data, isDefined] = await safe(client.lobby.joinLobby.call({ lobbyId: lobbyCode }));
-    inFlight = false;
-    setJoining(false);
-
-    if (joinError) {
-      setError(isDefined && joinError.code === "NOT_FOUND" ? t("join.lobbyNotFound") : t("error.unknown"));
-      return;
+    try {
+      // Stays busy until the lobby screen is open: on success this page goes away.
+      await joinLobby(lobbyCode);
+    } catch (joinError) {
+      inFlight = false;
+      setJoining(false);
+      setError((joinError as Error).message);
     }
-
-    await queryClient.invalidateQueries(sessionQueryOptions());
-    await queryClient.invalidateQueries(client.lobby.currentLobby.queryOptions());
-    await navigate({ to: "/" });
   };
 
   return (
