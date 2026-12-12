@@ -46,7 +46,7 @@ export function Cover(props: { index: number }) {
 function Player(props: { name: string; initial: string; avatar: string; gradient: string; joker: string }) {
   return (
     <div
-      class={`flex w-[19cqw] flex-col items-center gap-[1cqw] rounded-[1.6cqw] pt-[2cqw] pb-[1.6cqw] shadow-crisp ${props.gradient}`}
+      class={`flex w-[19cqw] flex-col items-center gap-[1cqw] rounded-[1.6cqw] pt-[2cqw] pb-[1.6cqw] ${props.gradient}`}
     >
       <span
         class="flex size-[7cqw] items-center justify-center rounded-full text-[3.4cqw] font-bold"
@@ -130,7 +130,7 @@ export default function VersusScreen() {
           gradient="bg-linear-to-b from-sky-400 to-blue-700"
           joker="F1"
         />
-        <span class="text-[6.5cqw] font-bold text-yellow-400 [text-shadow:0_0.5cqw_0_rgb(0_0_0/0.3)]">VS</span>
+        <span class="text-[6.5cqw] font-bold text-yellow-400">VS</span>
         <Player
           name="Max"
           initial="M"

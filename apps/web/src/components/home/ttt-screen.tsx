@@ -97,7 +97,7 @@ export default function TttScreen() {
       <div class="absolute top-[11cqw] left-[8cqw] grid w-[36cqw] grid-cols-3 gap-[1.2cqw]">
         <Index each={board()}>
           {(mark, index) => (
-            <div class="relative aspect-square overflow-hidden rounded-[1.2cqw] shadow-crisp">
+            <div class="relative aspect-square overflow-hidden rounded-[1.2cqw]">
               <Cover index={index * 3 + 1} />
               <Show when={mark()}>
                 {(placed) => (
@@ -134,7 +134,7 @@ export default function TttScreen() {
 
       <div class="absolute top-[14cqw] right-[6cqw] flex w-[40cqw] flex-col gap-[3cqw]">
         <div
-          class="flex items-center gap-[1.6cqw] rounded-[1.6cqw] px-[2cqw] py-[1.6cqw] shadow-crisp transition-colors duration-300"
+          class="flex items-center gap-[1.6cqw] rounded-[1.6cqw] px-[2cqw] py-[1.6cqw] transition-colors duration-300"
           classList={{
             "bg-linear-to-r from-sky-500 to-blue-700": turn() === "x",
             "bg-linear-to-r from-red-500 to-red-700": turn() === "o",

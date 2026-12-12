@@ -25,17 +25,15 @@ interface BaseProps extends VariantProps<typeof button> {
   class?: string;
 }
 
-/** The game's buttons: rounded rects (no pills), mode gradients with a short crisp drop. */
 const button = cva({
-  base: "inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-[12px] font-bold transition-[filter,background-color] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white",
+  base: "inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-[12px] font-bold text-white transition-[filter,background-color] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white",
   variants: {
     intent: {
-      primary: "bg-white/10 text-white hover:bg-white/15",
-      white: "bg-white text-[#101024] shadow-crisp hover:brightness-95",
-      "gradient-sing": "gradient-sing text-white shadow-crisp hover:brightness-110",
-      "gradient-party": "gradient-party text-white shadow-crisp hover:brightness-110",
-      "gradient-lobby": "gradient-lobby text-white shadow-crisp hover:brightness-110",
-      "gradient-settings": "gradient-settings text-white shadow-crisp hover:brightness-110",
+      primary: "bg-white/10 hover:bg-white/15",
+      "gradient-sing": "gradient-sing hover:brightness-110",
+      "gradient-party": "gradient-party hover:brightness-110",
+      "gradient-lobby": "gradient-lobby hover:brightness-110",
+      "gradient-settings": "gradient-settings hover:brightness-110",
     },
     size: {
       sm: "h-10 px-4 text-sm",

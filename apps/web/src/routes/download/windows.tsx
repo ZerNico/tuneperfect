@@ -60,7 +60,7 @@ function RouteComponent() {
           items={[
             "Windows 10 or later",
             "2 GB RAM minimum, 4 GB recommended",
-            "A microphone to sing with",
+            "A phone or microphone to sing with",
             "Your own UltraStar songs",
           ]}
         />

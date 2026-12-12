@@ -21,13 +21,13 @@ interface DownloadCardProps {
 export default function DownloadCard(props: DownloadCardProps) {
   return (
     <div
-      class={`relative flex flex-col gap-6 overflow-hidden rounded-[16px] p-6 shadow-crisp ${props.class ?? ""}`}
-      classList={{ "bg-white/10 ring-2 ring-white/70": props.recommended, "bg-white/5": !props.recommended }}
+      class={`relative flex flex-col gap-6 overflow-hidden rounded-[16px] p-6 ${props.class ?? ""}`}
+      classList={{ "bg-white/10 ring-1 ring-white/20": props.recommended, "bg-white/5": !props.recommended }}
     >
       <div class="flex items-start gap-4">
         <span
           class="flex size-12 shrink-0 items-center justify-center rounded-[12px] text-2xl"
-          classList={{ "gradient-settings shadow-crisp": props.recommended, "bg-white/10": !props.recommended }}
+          classList={{ "gradient-settings": props.recommended, "bg-white/10": !props.recommended }}
         >
           {props.icon}
         </span>

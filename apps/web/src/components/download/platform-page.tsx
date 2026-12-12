@@ -19,19 +19,19 @@ export default function PlatformPage(props: PlatformPageProps) {
       <Link
         to="/"
         hash="download"
-        class="mb-8 inline-flex items-center gap-2 text-sm font-bold text-white/60 hover:text-white"
+        class="mb-8 inline-flex items-center gap-2 text-sm font-bold text-white underline-offset-4 hover:underline"
       >
         <span class="flex size-7 items-center justify-center rounded-full bg-white/10">
           <IconCaretLeft />
         </span>
         All platforms
       </Link>
-      <div class="mb-10 flex items-center gap-5">
-        <span class="gradient-settings flex size-16 shrink-0 items-center justify-center rounded-[16px] text-4xl shadow-crisp">
+      <div class="mb-10 flex items-center gap-4 md:gap-5">
+        <span class="gradient-settings flex size-12 shrink-0 items-center justify-center rounded-2xl text-3xl md:size-16 md:text-4xl">
           {props.icon}
         </span>
         <div>
-          <h1 class="text-4xl font-bold md:text-5xl">{props.title}</h1>
+          <h1 class="text-3xl font-black tracking-tight md:text-5xl">{props.title}</h1>
           <p class="mt-1 text-white/60">{props.subtitle}</p>
         </div>
       </div>

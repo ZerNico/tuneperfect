@@ -1,7 +1,9 @@
-import { Link } from "@tanstack/solid-router";
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { Link, useLocation } from "@tanstack/solid-router";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import IconGithub from "~icons/ph/github-logo-fill";
 import IconQrCode from "~icons/ph/qr-code-bold";
+
+import { usePlatform } from "~/lib/platform";
 
 import Button from "./ui/button";
 
@@ -11,8 +13,10 @@ interface HeaderProps {
 }
 
 export default function Header(props: HeaderProps) {
-  // The backdrop fades in once content scrolls under the header.
+  const location = useLocation();
+  const platform = usePlatform();
   const [scrolled, setScrolled] = createSignal(false);
+  const showJoin = () => !platform.mobile() || location().pathname !== "/" || scrolled();
   onMount(() => {
     const update = () => setScrolled(window.scrollY > 8);
     update();
@@ -37,14 +41,17 @@ export default function Header(props: HeaderProps) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="GitHub"
-            class="hidden size-10 items-center justify-center rounded-[10px] text-xl text-white/70 hover:bg-white/8 hover:text-white sm:flex"
+            class="flex size-10 items-center justify-center rounded-[10px] text-xl text-white hover:bg-white/8"
+            classList={{ "max-sm:hidden": showJoin() }}
           >
             <IconGithub />
           </a>
-          <Button href={`${props.appUrl}/join`} intent="gradient-lobby" size="sm">
-            <IconQrCode class="text-base" />
-            Join a lobby
-          </Button>
+          <Show when={showJoin()}>
+            <Button href={`${props.appUrl}/join`} intent="gradient-lobby" size="sm">
+              <IconQrCode class="text-base" />
+              Join a lobby
+            </Button>
+          </Show>
         </div>
       </div>
     </header>
