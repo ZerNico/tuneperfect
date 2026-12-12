@@ -101,7 +101,8 @@ function DevicesComponent() {
         }
       >
         <Show
-          when={!sessionsQuery.isError}
+          // Only a first load that failed: a failed refresh keeps showing the list it has.
+          when={!sessionsQuery.isLoadingError}
           fallback={
             <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
               <p class="text-white/70">{t("devices.loadFailed")}</p>

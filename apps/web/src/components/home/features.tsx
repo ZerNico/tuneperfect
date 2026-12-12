@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { cn } from "cn";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
 import Glow, { type Mode } from "~/components/glow";
@@ -24,12 +25,15 @@ function Row(props: RowProps) {
     <section id={props.id} class="relative scroll-mt-16 px-5 py-12 md:py-20">
       <Glow mode={props.mode} strength={0.55} />
       <div
-        class={`mx-auto grid max-w-2xl items-center gap-8 lg:max-w-6xl lg:gap-16 ${props.flip ? "lg:grid-cols-[1fr_1.45fr]" : "lg:grid-cols-[1.45fr_1fr]"}`}
+        class={cn(
+          "mx-auto grid max-w-2xl items-center gap-8 lg:max-w-6xl lg:gap-16",
+          props.flip ? "lg:grid-cols-[1fr_1.45fr]" : "lg:grid-cols-[1.45fr_1fr]",
+        )}
       >
         <Reveal class={props.flip ? "lg:order-2" : undefined}>{props.media}</Reveal>
         <Reveal
           delay={100}
-          class={`flex flex-col items-start gap-5 text-lg text-white/75 ${props.flip ? "lg:order-1" : ""}`}
+          class={cn("flex flex-col items-start gap-5 text-lg text-white/75", props.flip && "lg:order-1")}
         >
           <h2 class="text-4xl leading-[1.05] font-black tracking-tight text-balance text-white md:text-5xl">
             {props.title}

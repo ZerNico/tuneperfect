@@ -226,7 +226,8 @@ function ClubDetailComponent() {
       username: "",
     },
     onSubmit: async ({ value }) => {
-      inviteMemberMutation.mutate({ clubId: params().id, ...value });
+      // Awaited so the form stays submitting until the request is done. A failure was already shown (onError).
+      await inviteMemberMutation.mutate({ clubId: params().id, ...value }).catch(() => {});
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -241,7 +242,8 @@ function ClubDetailComponent() {
       name: clubQuery.data?.name ?? "",
     },
     onSubmit: async ({ value }) => {
-      updateClubMutation.mutate({ clubId: params().id, ...value });
+      // Awaited so the form stays submitting until the request is done. A failure was already shown (onError).
+      await updateClubMutation.mutate({ clubId: params().id, ...value }).catch(() => {});
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -458,7 +460,7 @@ function ClubDetailComponent() {
                       <Button
                         type="submit"
                         intent="gradient"
-                        loading={state().isSubmitting || inviteMemberMutation.isPending}
+                        loading={state().isSubmitting}
                         disabled={!state().canSubmit}
                       >
                         {t("clubs.detail.invite")}
@@ -500,7 +502,7 @@ function ClubDetailComponent() {
                       <Button
                         type="submit"
                         intent="gradient"
-                        loading={state().isSubmitting || updateClubMutation.isPending}
+                        loading={state().isSubmitting}
                         disabled={!state().canSubmit}
                       >
                         {t("clubs.detail.rename")}

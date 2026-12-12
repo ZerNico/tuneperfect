@@ -1,5 +1,6 @@
 import { dynamic, type JSX } from "@solidjs/web";
 import type { NavAction } from "@tuneperfect/webrtc/contracts/game";
+import { cn } from "cn";
 import { type Component, createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import IconArrowFatLeft from "~icons/ph/arrow-fat-left-fill";
 import IconArrowLeft from "~icons/ph/arrow-left-bold";
@@ -122,7 +123,10 @@ export default function NavPad(props: {
   const extraButton = (extra: (typeof EXTRAS)[number], classes = "") => (
     <button
       type="button"
-      class={`flex h-12 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100 ${classes}`}
+      class={cn(
+        "flex h-12 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100",
+        classes,
+      )}
       disabled={!has(extra.action)}
       {...hold(extra.action)}
     >

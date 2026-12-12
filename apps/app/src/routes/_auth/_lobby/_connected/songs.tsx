@@ -88,7 +88,7 @@ function SongsComponent() {
         back={{ to: "/", label: t("lobby.title") }}
         title={t("songs.title")}
         // Only once loaded: reading the list before would hold the whole page back.
-        tag={songsQuery.isSuccess ? String(songsQuery.data.length) : undefined}
+        tag={!songsQuery.isPending && !songsQuery.isLoadingError ? String(songsQuery.data.length) : undefined}
         action={
           <button
             type="button"
@@ -148,8 +148,17 @@ function SongsComponent() {
         </Show>
       </div>
 
+      {/* A failed refresh keeps the list it has; only a first load that failed replaces it. */}
+      <Show when={songsQuery.isRefetchError}>
+        <div class="mb-3 flex items-center justify-between gap-3 rounded-[12px] bg-white/7 py-2 pr-2 pl-4 text-sm">
+          <p class="text-white/70">{t("songs.loadFailed")}</p>
+          <Button class="h-9 px-4" onClick={() => songsQuery.refetch()}>
+            {t("error.retry")}
+          </Button>
+        </div>
+      </Show>
       <Show
-        when={!songsQuery.isError}
+        when={!songsQuery.isLoadingError}
         fallback={
           <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
             <p class="text-white/70">{t("songs.loadFailed")}</p>

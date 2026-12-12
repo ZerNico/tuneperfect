@@ -44,9 +44,10 @@ export function fallbackGradient(name: string) {
 }
 
 export default function Avatar(props: AvatarProps) {
-  // Starts over for every user: a broken picture of one says nothing about the next.
+  // Starts over for every picture: a broken one says nothing about the next (the user object stays the same
+  // when only its picture changes).
   const [error, setError] = createSignal(() => {
-    void props.user;
+    void props.user?.image;
     return false;
   });
 
@@ -63,7 +64,10 @@ export default function Avatar(props: AvatarProps) {
   return (
     <div class={cn(avatar({ size: props.size }), props.class)}>
       <div
-        class={`col-start-1 row-start-1 flex h-full w-full items-center justify-center rounded-full bg-linear-to-b font-black text-white uppercase ${fallbackGradient(props.user?.username ?? "")}`}
+        class={cn(
+          "col-start-1 row-start-1 flex h-full w-full items-center justify-center rounded-full bg-linear-to-b font-black text-white uppercase",
+          fallbackGradient(props.user?.username ?? ""),
+        )}
       >
         {fallback()}
       </div>

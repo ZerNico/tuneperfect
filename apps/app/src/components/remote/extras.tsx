@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { type Extras, TEXT_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
 import { cn } from "cn";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconMagnifyingGlass from "~icons/ph/magnifying-glass-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
@@ -47,8 +47,11 @@ export function TextExtraField(props: {
   const value = () => (focused() ? draft() : props.text.value);
 
   // Another field on the TV: what was typed for the last one stays there (a password never shows here).
+  // Through a memo: effects don't compare, and every game update brings a new state object, which would
+  // otherwise throw away what's being typed.
+  const surface = createMemo(() => props.text.surface);
   createEffect(
-    () => props.text.surface,
+    surface,
     () => {
       clearTimeout(timer);
       timer = undefined;

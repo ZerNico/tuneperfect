@@ -30,7 +30,9 @@ function ClubsIndexComponent() {
 
   const clubsQuery = useQuery(() => client.club.getUserClubs.queryOptions());
   const invitesQuery = useQuery(() => client.club.getUserInvites.queryOptions({ refetchInterval: 5000 }));
-  const invitesCount = () => invitesQuery.data?.length ?? 0;
+  // Query 6 suspends on reading data that isn't there yet, so check first. A failed poll keeps the invites it has.
+  const invitesReady = () => !invitesQuery.isPending && !invitesQuery.isLoadingError;
+  const invitesCount = () => (invitesReady() ? invitesQuery.data.length : 0);
 
   const acceptInviteMutation = useMutation(() =>
     client.club.acceptInvite.mutationOptions({
@@ -67,7 +69,8 @@ function ClubsIndexComponent() {
       name: "",
     },
     onSubmit: async ({ value }) => {
-      createClubMutation.mutate(value);
+      // Awaited so the form stays submitting until the request is done. A failure was already shown (onError).
+      await createClubMutation.mutate(value).catch(() => {});
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -81,15 +84,11 @@ function ClubsIndexComponent() {
     },
   }));
 
-  const handleAcceptInvite = (clubId: string) => {
-    acceptInviteMutation.mutate({ clubId });
-  };
+  // Returned, so each button shows its own pending state until its request is done (see Button).
+  const handleAcceptInvite = (clubId: string) => acceptInviteMutation.mutate({ clubId });
+  const handleDeclineInvite = (clubId: string) => declineInviteMutation.mutate({ clubId });
 
-  const handleDeclineInvite = (clubId: string) => {
-    declineInviteMutation.mutate({ clubId });
-  };
-
-  const hasClubs = () => clubsQuery.isSuccess && (clubsQuery.data?.length ?? 0) > 0;
+  const hasClubs = () => !clubsQuery.isPending && !clubsQuery.isLoadingError && clubsQuery.data.length > 0;
 
   return (
     <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4 pb-8">
@@ -110,7 +109,7 @@ function ClubsIndexComponent() {
         }
       />
 
-      <Show when={invitesQuery.isSuccess && invitesCount() > 0}>
+      <Show when={invitesCount() > 0}>
         <section class="mb-8 flex flex-col gap-2">
           <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">
             {t("clubs.invites")} · {invitesCount()}
@@ -128,24 +127,11 @@ function ClubsIndexComponent() {
                   </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    loading={
-                      declineInviteMutation.isPending && declineInviteMutation.variables?.clubId === invite.club?.id
-                    }
-                    onClick={() => handleDeclineInvite(invite.club?.id || "")}
-                  >
+                  <Button type="button" onClick={() => handleDeclineInvite(invite.club?.id || "")}>
                     <IconX />
                     {t("clubs.decline")}
                   </Button>
-                  <Button
-                    type="button"
-                    intent="gradient"
-                    loading={
-                      acceptInviteMutation.isPending && acceptInviteMutation.variables?.clubId === invite.club?.id
-                    }
-                    onClick={() => handleAcceptInvite(invite.club?.id || "")}
-                  >
+                  <Button type="button" intent="gradient" onClick={() => handleAcceptInvite(invite.club?.id || "")}>
                     <IconCheck />
                     {t("clubs.accept")}
                   </Button>
@@ -204,7 +190,7 @@ function ClubsIndexComponent() {
         </section>
       </Show>
 
-      <Show when={clubsQuery.isSuccess && !clubsQuery.data?.length}>
+      <Show when={!clubsQuery.isPending && !clubsQuery.isLoadingError && clubsQuery.data.length === 0}>
         <div class="flex flex-col items-center gap-3 py-12 text-center">
           <span class="gradient-accent flex size-16 items-center justify-center rounded-[18px] text-3xl">
             <IconUsersThree />
@@ -248,12 +234,7 @@ function ClubsIndexComponent() {
               })}
             >
               {(state) => (
-                <Button
-                  type="submit"
-                  class="w-full"
-                  intent="gradient"
-                  loading={state().isSubmitting || createClubMutation.isPending}
-                >
+                <Button type="submit" class="w-full" intent="gradient" loading={state().isSubmitting}>
                   {t("clubs.create")}
                 </Button>
               )}

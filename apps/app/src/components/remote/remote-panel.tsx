@@ -209,14 +209,16 @@ const markLabel = (mark: "x" | "o") => mark.toUpperCase();
  */
 function createCursor(fromGame: () => number, act: (index: number) => Promise<boolean>) {
   const [tapped, setTapped] = createSignal<number | null>(null);
+  // Only when the game's cursor moved: every game update brings a new state object, and effects don't compare.
+  const gameCursor = createMemo(fromGame);
   createEffect(
-    fromGame,
+    gameCursor,
     () => {
       setTapped(null);
     },
     { defer: true },
   );
-  const cursor = () => tapped() ?? fromGame();
+  const cursor = () => tapped() ?? gameCursor();
   const tap = async (index: number) => {
     setTapped(index);
     if (!(await act(index)) && tapped() === index) setTapped(null);

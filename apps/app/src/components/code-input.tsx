@@ -42,10 +42,13 @@ export default function CodeInput(props: CodeInputProps) {
                 (index === LOBBY_CODE_LENGTH - 1 && props.value.length === LOBBY_CODE_LENGTH));
             return (
               <span
-                // One class string for the ring: in classList, two entries sharing `ring-2` would undo each other.
-                class={`flex h-14 items-center justify-center rounded-[8px] text-2xl font-black transition-colors ${
-                  char() ? "bg-white text-slate-900" : "bg-white/8"
-                } ${active() && !char() ? "ring-2 ring-white/60 ring-inset" : props.invalid ? "ring-2 ring-red-400/80 ring-inset" : ""}`}
+                class={cn(
+                  "flex h-14 items-center justify-center rounded-[8px] text-2xl font-black transition-colors",
+                  char() ? "bg-white text-slate-900" : "bg-white/8",
+                  active() && !char()
+                    ? "ring-2 ring-white/60 ring-inset"
+                    : props.invalid && "ring-2 ring-red-400/80 ring-inset",
+                )}
               >
                 {char()}
               </span>

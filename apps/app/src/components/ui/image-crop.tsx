@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
@@ -267,7 +268,7 @@ export default function ImageCrop(props: ImageCropProps) {
   const minScale = createMemo(() => getMinimumScale());
 
   return (
-    <div class={`flex flex-col gap-4 ${props.class || ""}`}>
+    <div class={cn("flex flex-col gap-4", props.class)}>
       <div class="flex flex-col items-center gap-4">
         <div class="relative">
           <canvas

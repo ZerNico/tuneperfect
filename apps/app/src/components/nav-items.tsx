@@ -49,7 +49,7 @@ export default function NavItems(props: NavItemsProps) {
   ];
 
   return (
-    <nav class={`grid auto-cols-fr grid-flow-col ${props.class ?? ""}`}>
+    <nav class={cn("grid auto-cols-fr grid-flow-col", props.class)}>
       <For each={tabs()}>
         {(tab) => (
           <NavItem to={tab.to} icon={tab.icon} active={tab.matches(location().pathname)}>

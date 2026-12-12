@@ -386,11 +386,11 @@ function Players() {
               <Button
                 class="w-full"
                 intent="gradient"
-                disabled={!selectedClubId() || inviteMutation.isPending}
-                loading={inviteMutation.isPending}
+                disabled={!selectedClubId()}
+                // Returned, so the button stays pending (and ignores presses) until the invite is sent.
                 onClick={() => {
                   const clubId = selectedClubId();
-                  if (clubId) inviteMutation.mutate({ clubId, username: username() });
+                  if (clubId) return inviteMutation.mutate({ clubId, username: username() });
                 }}
               >
                 {t("lobby.inviteUser", { username: username() })}
