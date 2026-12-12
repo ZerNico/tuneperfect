@@ -18,7 +18,12 @@ export default defineConfig({
       compiler: "solid",
     }),
   ],
-  resolve: { alias: { "~": "/src" } },
+  resolve: {
+    alias: { "~": "/src" },
+    // The root node_modules holds Solid 2 (app and web). Solid 1 libraries hoisted there (Kobalte, Solid Virtual)
+    // must still get the game's Solid 1, from this app's node_modules.
+    dedupe: ["solid-js"],
+  },
   server: {
     port: 1420,
     strictPort: true,
