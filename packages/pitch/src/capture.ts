@@ -87,6 +87,8 @@ export interface PitchCaptureOptions {
   gain?: number;
   /** Frames as they're analysed, about every 10 ms. */
   onFrames: (frames: CapturedFrame[]) => void;
+  /** A failed AudioWorklet processor stays silent until replaced. */
+  onError: () => void;
 }
 
 export interface PitchCapture {
@@ -143,7 +145,8 @@ export async function startPitchCapture(options: PitchCaptureOptions): Promise<P
     if (out.length > 0) options.onFrames(out);
   };
 
-  if (context.state === "suspended") await context.resume();
+  // Only the caller can prompt for a tap when resume() needs a user gesture.
+  node.addEventListener("processorerror", options.onError);
 
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- worklet messages have no target origin
   const post = (message: ProcessorMessage) => node.port.postMessage(message);
@@ -152,6 +155,7 @@ export async function startPitchCapture(options: PitchCaptureOptions): Promise<P
     setGain: (value) => post({ type: "gain", value }),
     stop: () => {
       context.removeEventListener("statechange", onStateChange);
+      node.removeEventListener("processorerror", options.onError);
       node.port.onmessage = null;
       source.disconnect();
       node.disconnect();

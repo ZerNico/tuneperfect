@@ -8,11 +8,11 @@ import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { playSound } from "~/lib/sound";
 import { getColorVar, MIC_COLORS } from "~/lib/utils/color";
-import { type Microphone, settingsStore } from "~/stores/settings";
+import { settingsStore } from "~/stores/settings";
 
 const route = getRouteApi("/settings/microphones/phone/$id");
 
-/** A phone slot: a player spot sung on a lobby player's phone, with its colour and delay. */
+/** A phone slot keeps its colour even when different singers use it. */
 export default function PhoneSlotScreen() {
   const navigate = useNavigate();
   const onBack = () => {
@@ -27,22 +27,12 @@ export default function PhoneSlotScreen() {
   };
 
   const existing = settingsStore.microphones()[id()];
-  const [slot, setSlot] = createSignal<Microphone>(
-    existing?.kind === "phone"
-      ? existing
-      : {
-          kind: "phone",
-          name: "",
-          channel: 0,
-          color: settingsStore.freeMicColor(id()),
-          delay: 200,
-          gain: 1,
-          threshold: 1,
-        },
+  const [color, setColor] = createSignal(
+    existing?.kind === "phone" ? existing.color : settingsStore.freeMicColor(id()),
   );
 
   const save = () => {
-    settingsStore.saveMicrophone(id(), slot());
+    settingsStore.saveMicrophone(id(), { kind: "phone", color: color() });
     onBack();
   };
   const remove = () => {
@@ -51,10 +41,19 @@ export default function PhoneSlotScreen() {
   };
 
   const items: MenuItem[] = [
+    {
+      type: "custom",
+      interactive: false,
+      render: () => (
+        <p class="mx-auto max-w-196 pb-5 text-center text-xl leading-relaxed font-bold text-white/85">
+          {t("settings.sections.microphones.phoneHint")}
+        </p>
+      ),
+    },
     select({
       label: t("settings.sections.microphones.color"),
-      value: () => slot().color,
-      onChange: (color: string) => setSlot((prev) => ({ ...prev, color })),
+      value: color,
+      onChange: (color: string) => setColor(color),
       options: [...MIC_COLORS],
       renderValue: (color: string | null) => (
         <div
@@ -63,15 +62,6 @@ export default function PhoneSlotScreen() {
         />
       ),
     }),
-    {
-      type: "slider",
-      label: t("settings.sections.microphones.delay"),
-      value: () => slot().delay,
-      min: 0,
-      max: 500,
-      step: 10,
-      onInput: (delay: number) => setSlot((prev) => ({ ...prev, delay })),
-    },
     // A new slot isn't saved yet, so there's nothing to delete.
     ...(existing?.kind === "phone"
       ? [{ type: "button", label: t("settings.delete"), action: remove } satisfies MenuItem]
@@ -83,7 +73,11 @@ export default function PhoneSlotScreen() {
     <Layout
       intent="secondary"
       header={
-        <TitleBar title={t("settings.title")} description={t("settings.sections.microphones.phone")} onBack={onBack} />
+        <TitleBar
+          title={t("settings.title")}
+          description={t("select.phoneLabel", { number: id() + 1 })}
+          onBack={onBack}
+        />
       }
       footer={<SettingsFooter />}
     >

@@ -33,9 +33,17 @@ describe("settingsStoreSchema", () => {
 
   it("reads a microphone without a kind as wired, and keeps phone slots", () => {
     const result = v.parse(settingsStoreSchema, {
-      microphones: [{ name: "Old mic" }, { kind: "phone", name: "", color: "pink" }],
+      microphones: [
+        { name: "Old mic" },
+        { kind: "phone", name: "", color: "pink", delay: 480 },
+        { kind: "phone", color: "blue" },
+      ],
     });
-    expect(result.microphones.map((microphone) => microphone.kind)).toEqual(["wired", "phone"]);
+    expect(result.microphones[0]?.kind).toBe("wired");
+    expect(result.microphones.slice(1)).toEqual([
+      { kind: "phone", color: "pink" },
+      { kind: "phone", color: "blue" },
+    ]);
   });
 
   it("fills missing microphone fields", () => {

@@ -9,15 +9,12 @@ import { type Microphone, settingsStore } from "~/stores/settings";
  * microphone, or a phone slot. Whoever is picked for a phone slot sings on their own phone, so
  * those only count while there's a lobby to pick from.
  */
-export type Spot = { kind: "wired" | "phone"; color: string; microphone: Microphone };
+export type Spot = Microphone;
 
 /** The song setup's (and party modes') player spots, in order. Reactive. */
 export function singerSpots(): Spot[] {
   const online = !!lobbyStore.lobby();
-  return settingsStore
-    .microphones()
-    .filter((microphone) => microphone.kind === "wired" || online)
-    .map((microphone) => ({ kind: microphone.kind, color: microphone.color, microphone }));
+  return settingsStore.microphones().filter((microphone) => microphone.kind === "wired" || online);
 }
 
 /** Whether any phone slots are set up (they may still need a lobby to count). Reactive. */
@@ -32,13 +29,23 @@ export function canSingOnPhone(user: User): boolean {
 
 /**
  * `player` singing `voice` in `spot`, or null when they can't (a local player in a phone spot).
- * `color` replaces the spot's own, e.g. a party mode's side colour. A phone slot's delay works
- * like a wired microphone's: the phone stamps each frame with when it was sung, but singers still
- * come in late on the game's clock by the time the music takes to reach them.
+ * `color` replaces the spot's own, e.g. a party mode's side colour.
  */
 export function spotSelection(spot: Spot, player: User, voice: number, color?: string): PlayerSelection | null {
-  const microphone = color ? { ...spot.microphone, color } : spot.microphone;
-  if (spot.kind === "wired") return { player, voice, microphone };
+  const microphone = color ? { ...spot, color } : spot;
+  if (microphone.kind === "wired") return { player, voice, microphone };
   if (!canSingOnPhone(player)) return null;
-  return { player, voice, microphone: { ...microphone, name: player.username ?? "" }, phone: { userId: player.id } };
+  return { player, voice, microphone, phone: { userId: player.id } };
+}
+
+/** Prefer the first configured pair that works. Side colours stay fixed even when singers swap devices. */
+export function duelSpots(spots: readonly Spot[], a: User, b: User): [Spot, Spot] | null {
+  const fits = (spot: Spot, user: User) => spot.kind === "wired" || canSingOnPhone(user);
+  for (const [index, first] of spots.entries()) {
+    for (const second of spots.slice(index + 1)) {
+      if (fits(first, a) && fits(second, b)) return [first, second];
+      if (fits(first, b) && fits(second, a)) return [second, first];
+    }
+  }
+  return null;
 }

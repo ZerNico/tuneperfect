@@ -3,11 +3,12 @@ import {
   CONTROL_CHANNEL_FEATURE,
   gameContract,
   PHONE_MIC_FEATURE,
+  PHONE_TIMING_FEATURE,
   REMOTE_FEATURE,
   type SongSummary,
 } from "@tuneperfect/webrtc/contracts/game";
 
-import { watchPhoneMic } from "~/lib/phone-mic";
+import { phoneMics, watchPhoneMic } from "~/lib/phone-mic";
 import { dispatchRemote, watchRemote } from "~/lib/remote";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
@@ -48,7 +49,7 @@ export const gameRouter = os.router({
   ping: os.ping.handler(async () => ({
     timestamp: Date.now(),
     libraryVersion: currentLibrary().version,
-    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE, PHONE_MIC_FEATURE],
+    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE, PHONE_MIC_FEATURE, PHONE_TIMING_FEATURE],
   })),
 
   songs: {
@@ -66,6 +67,6 @@ export const gameRouter = os.router({
 
   mic: {
     watch: os.mic.watch.handler(({ context, signal }) => watchPhoneMic(context.userId, signal)),
-    clock: os.mic.clock.handler(() => ({ time: performance.now() })),
+    clock: os.mic.clock.handler(({ context, input }) => phoneMics.sync(context.userId, input)),
   },
 });

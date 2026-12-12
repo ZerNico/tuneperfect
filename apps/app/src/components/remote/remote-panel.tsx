@@ -132,7 +132,9 @@ function VersusPanel(props: { panel: PanelOf<"versus"> }) {
           class="shrink-0 rounded-[7px] px-2 py-1 text-xs font-black tracking-[0.08em] uppercase"
           style={{ "background-color": colorVar(props.panel.color, 500) }}
         >
-          {t("remote.versus.mic", { number: props.panel.slot + 1 })}
+          {props.panel.device?.kind === "phone"
+            ? t("remote.versus.phone")
+            : t("remote.versus.mic", { number: props.panel.device?.number ?? props.panel.slot + 1 })}
         </span>
         <span class="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
           <span class="truncate">{t("remote.versus.against", { name: props.panel.opponent.name })}</span>

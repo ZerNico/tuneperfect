@@ -56,12 +56,13 @@ export function createPlayer(options: Accessor<CreatePlayerOptions>) {
   const microphone = createMemo(() => roundSong()?.players[options().index]?.microphone ?? FALLBACK_MICROPHONE);
   const micColor = (shade: ColorShade) => getColorVar(microphone().color, shade);
 
+  const micDelay = () => game.micDelay?.(options().index) ?? 0;
   const delayedBeat = createMemo(() => {
     const song = game.song();
     if (!song) {
       return 0;
     }
-    const delayInBeats = msToBeatWithoutGap(song, microphone().delay);
+    const delayInBeats = msToBeatWithoutGap(song, micDelay());
 
     return game.beat() - delayInBeats;
   });
@@ -130,7 +131,7 @@ export function createPlayer(options: Accessor<CreatePlayerOptions>) {
     untrack(() => {
       const timeline = game.pitchTimeline?.(options().index);
       const latest = timeline?.latest()?.time;
-      const delay = microphone().delay;
+      const delay = micDelay();
       const beatMs = beatToMsWithoutGap(song, 1);
       for (let beat = from + 1; beat <= target; beat++) {
         const endMs = beatToMs(song, beat + 1) + delay;

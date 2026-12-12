@@ -83,10 +83,12 @@ const en = {
     start: "Start",
     selectPlayer: "Select Player",
     micLabel: "Mic {{number}}",
-    phoneLabel: "Phone",
+    phoneLabel: "Phone {{number}}",
     phoneOffline: "Not connected",
-    noPhonePlayers: "Nobody is in the lobby yet. Players join by scanning the code on the home screen.",
-    phonesOffline: "The phone of {{names}} isn't connected. Open the app on it, or press Start again to sing anyway.",
+    noPhonePlayers: "Scan to join the lobby, then choose your name here.",
+    phonesOffline: "Open the app on the missing phones. They can still join after the song starts.",
+    startAnyway: "Start anyway",
+    choosePlayers: "Back to players",
     playerRequired: "Please select at least one player",
   },
   sing: {
@@ -177,7 +179,13 @@ const en = {
     bonus: "Bonus",
   },
   game: {
-    phonePaused: "Phone paused",
+    phone: {
+      starting: "Starting mic",
+      "needs-tap": "Tap your phone",
+      denied: "Mic blocked",
+      unavailable: "Check your phone",
+      offline: "Open the app",
+    },
     pause: {
       resume: "Resume",
       restart: "Restart",
@@ -254,9 +262,10 @@ const en = {
         level: "Level",
         noDevice: "Choose a microphone first.",
         addMicrophone: "Add microphone",
-        addPhone: "Add phone",
-        phone: "Phone",
-        phoneSubtitle: "Sung on a player's phone",
+        addPhone: "Add phone slot",
+        phoneTiming: "Adjust timing on phone",
+        phoneHint:
+          "Scan the QR code on the home screen to join the lobby. Pick a singer for this slot after choosing a song. Their phone becomes the mic when the song starts.",
       },
       localPlayers: {
         title: "Local Players",

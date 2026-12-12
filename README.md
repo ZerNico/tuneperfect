@@ -27,35 +27,48 @@ Download the game from [tuneperfect.org](https://tuneperfect.org).
 
 ### Prerequisites
 
-- [mkcert](https://github.com/FiloSottile/mkcert#installation) - For local certificates
-- [Caddy](https://caddyserver.com/docs/install) - Reverse proxy for local development
-- [docker](https://docs.docker.com/get-docker/) - For running development services
-- [bun](https://bun.sh/docs/installation) - JavaScript runtime and package manager
+- [Bun](https://bun.sh/docs/installation), [Docker Compose](https://docs.docker.com/compose/install/) and [Caddy](https://caddyserver.com/docs/install)
+- [Rust](https://rustup.rs/) for the desktop game and the companion's WebAssembly pitch analyzer
+- [mkcert](https://github.com/FiloSottile/mkcert#installation) for local HTTPS, or [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) for [phone testing](#test-with-a-phone)
 
 ### Setup
 
-1. Add the following entries to your `/etc/hosts` file (required for local development):
-
-```
-127.0.0.1 tuneperfect.localhost api.tuneperfect.localhost app.tuneperfect.localhost
-```
-
-2. Install dependencies:
+From the repository root, install dependencies and copy each app's example to `.env`. This leaves existing files untouched. If you already have a checkout, compare your files with the examples for newly added settings.
 
 ```bash
 bun install
+rustup target add wasm32-unknown-unknown
+for app in api app game web; do
+  if [ ! -f "apps/$app/.env" ]; then
+    cp "apps/$app/.env.example" "apps/$app/.env"
+  fi
+done
 ```
 
-3. Start development services:
+### Environment variables
+
+**Generate your own `JWT_SECRET`** with `openssl rand -hex 32` and paste the result into `apps/api/.env`. The example signing key is public. Do not reuse it for a public tunnel, commit `.env` files or put secrets in `VITE_` variables.
+
+The other local service defaults in [apps/api/.env.example](apps/api/.env.example) match [docker-compose.dev.yml](docker-compose.dev.yml):
+
+- **Database and email:** Keep `POSTGRES_URL`, `REDIS_URL`, `EMAIL_SMTP_URL`, `EMAIL_FROM` and `SUPPORT_EMAIL` as provided. Find verification and password reset emails in [Mailpit](http://localhost:8025).
+- **WebRTC:** Copy `STUN_URL`, `TURN_URLS` and `TURN_SECRET` together. The example `TURN_SECRET` matches coturn's `--static-auth-secret` and is for local development only. Unlike `JWT_SECRET`, don't change it on just one side. Without both `TURN_URLS` and `TURN_SECRET`, direct connections can still work but there is no TURN relay fallback. `TURN_CREDENTIAL_TTL` defaults to 86400 seconds.
+- **Sign-in:** Keep the Google and Discord client ID and secret entries in the file. The API expects them to be present, but only OAuth sign-in needs real provider credentials. Email and password work without them.
+- **URLs and optional features:** Keep the local URLs and cookie domain from the examples. The [companion](apps/app/.env.example), [game](apps/game/.env.example) and [website](apps/web/.env.example) need no extra credentials for local testing. Leave `POSTHOG_TOKEN` and `VITE_POSTHOG_TOKEN` empty to disable analytics. API release and migration settings can stay at their example values.
+
+### Start development
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d
 ```
 
-4. Start the development environment (this will automatically):
-   - Generate certificates if they don't exist
-   - Start the Caddy reverse proxy
-   - Start all apps in development mode
+For a real phone, continue to [Test with a phone](#test-with-a-phone). For local HTTPS, run `mkcert -install` once and add the following entry to `/etc/hosts`:
+
+```text
+127.0.0.1 tuneperfect.localhost api.tuneperfect.localhost app.tuneperfect.localhost
+```
+
+Start Caddy and all apps with automatically generated local certificates:
 
 ```bash
 bun run tuneperfect dev
@@ -64,8 +77,28 @@ bun run tuneperfect dev
 To run only specific apps:
 
 ```bash
-bun run tuneperfect dev --filter @tuneperfect/game
+bun run tuneperfect dev --filter game
 ```
+
+### Test with a phone
+
+After [setup](#setup), start the Docker services and make sure `cloudflared` is on your PATH (`brew install cloudflared` on macOS). For an older checkout, check the [WebRTC settings](#environment-variables) in `apps/api/.env` before starting.
+
+```bash
+bun run tuneperfect dev --tunnel
+```
+
+This starts the API, companion and game together. It doesn't need mkcert, a Cloudflare account, a custom domain or a certificate on the phone. Leave ports 3001–3003 and 1420 free and keep both devices on the same Wi-Fi for WebRTC.
+
+The CLI sets the public URLs and cookie domain for this run only. When it detects a private IPv4 address it also supplies LAN addresses for STUN and TURN, but **it does not supply `TURN_SECRET`**. Cloudflare carries the web app and signaling, not a WebRTC relay.
+
+1. Scan the lobby QR code, or open the `/join` URL shown in the game and enter the lobby code.
+2. Sign in with a local test account. Use email and password, as OAuth callbacks aren't registered for temporary hostnames. Password reset and email verification links open directly in any browser. Each run gets a new hostname, so request fresh links after restarting.
+3. For singing, add a phone slot under Settings → Microphones and pick your lobby player for that slot. Allow microphone access when the song starts.
+
+The HTTPS endpoint is **public**, not restricted to your Wi-Fi. Anyone with the URL can reach the development app (including Vite source and hot reload) and its API. Normal app authentication still applies. Use test data only and press Ctrl+C to close the tunnel when you're done.
+
+Startup waits up to two minutes for DNS and checks that POST events stream before starting the game. [Quick Tunnels don't guarantee SSE](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), so an unsuccessful check stops the command rather than leaving phones unable to connect. Run without `--filter` in tunnel mode.
 
 ## Contributing
 

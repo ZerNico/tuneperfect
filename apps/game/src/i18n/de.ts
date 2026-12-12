@@ -86,12 +86,12 @@ const de = {
     start: "Starten",
     selectPlayer: "Spieler auswählen",
     micLabel: "Mikro {{number}}",
-    phoneLabel: "Handy",
+    phoneLabel: "Handy {{number}}",
     phoneOffline: "Nicht verbunden",
-    noPhonePlayers:
-      "Noch niemand in der Lobby. Spieler treten bei, indem sie den Code auf dem Startbildschirm scannen.",
-    phonesOffline:
-      "Handy nicht verbunden: {{names}}. Öffne die App darauf oder drück nochmal Starten, um trotzdem zu singen.",
+    noPhonePlayers: "Scanne den Code, tritt der Lobby bei und wähle hier deinen Namen aus.",
+    phonesOffline: "Öffne die App auf den fehlenden Handys. Du kannst sie auch noch während des Lieds verbinden.",
+    startAnyway: "Trotzdem starten",
+    choosePlayers: "Zurück zur Spielerauswahl",
     playerRequired: "Bitte wähle mindestens einen Spieler aus",
   },
   sing: {
@@ -182,7 +182,13 @@ const de = {
     bonus: "Bonus",
   },
   game: {
-    phonePaused: "Handy pausiert",
+    phone: {
+      starting: "Mikro startet",
+      "needs-tap": "Aufs Handy tippen",
+      denied: "Mikro blockiert",
+      unavailable: "Handy prüfen",
+      offline: "App öffnen",
+    },
     pause: {
       resume: "Fortsetzen",
       restart: "Neustart",
@@ -259,9 +265,10 @@ const de = {
         level: "Pegel",
         noDevice: "Wähle zuerst ein Mikrofon aus.",
         addMicrophone: "Mikrofon hinzufügen",
-        addPhone: "Handy hinzufügen",
-        phone: "Handy",
-        phoneSubtitle: "Gesungen am Handy eines Spielers",
+        addPhone: "Handyplatz anlegen",
+        phoneTiming: "Timing am Handy einstellen",
+        phoneHint:
+          "Scanne den QR-Code auf dem Startbildschirm, um der Lobby beizutreten. Nach der Liedauswahl legst du fest, wer hier singt. Das Handy wird beim Liedstart zum Mikro.",
       },
       localPlayers: {
         title: "Lokale Spieler",

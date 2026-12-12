@@ -1,11 +1,7 @@
 import * as v from "valibot";
 
-const microphoneSchema = v.object({
-  /**
-   * A wired microphone on this device, or a phone slot: a player spot sung on a lobby player's
-   * phone (see `~/lib/phone-mic`), which only uses `color` and `delay`.
-   */
-  kind: v.fallback(v.picklist(["wired", "phone"]), "wired"),
+const wiredMicrophone = v.object({
+  kind: v.fallback(v.literal("wired"), "wired"),
   // Stable device ID (cpal `DeviceId`). Optional so configs saved before ID
   // support remain valid; the backend falls back to matching by `name`.
   deviceId: v.optional(v.string()),
@@ -16,6 +12,12 @@ const microphoneSchema = v.object({
   gain: v.fallback(v.number(), 1),
   threshold: v.fallback(v.number(), 1),
 });
+
+// Read phone slots first so the legacy wired fallback can't absorb them. Old slot delays are discarded.
+const microphoneSchema = v.union([
+  v.object({ kind: v.literal("phone"), color: v.fallback(v.string(), "sky") }),
+  wiredMicrophone,
+]);
 
 /** Keeps the valid entries of a list: one broken entry mustn't throw away the others. */
 const validItems = <T extends v.GenericSchema>(item: T) =>

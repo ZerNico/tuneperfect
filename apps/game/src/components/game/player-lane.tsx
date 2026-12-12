@@ -31,11 +31,9 @@ export default function PlayerLane(props: PlayerLaneProps) {
   // Chosen once per round; switching mid-song would rebuild the lane.
   // Read once: a lane never switches views mid-round.
   const view = untrack(() => settingsStore.general().singingView);
-  // A phone singer whose phone went quiet (locked, out of WiFi): says why nothing is scored, and
-  // goes away by itself once it's back.
-  const phonePaused = () => {
+  const phoneProblem = () => {
     const phone = roundStore.settings()?.songs[0]?.players[props.index]?.phone;
-    return !!phone && game.playing() && phoneMics.paused(phone.userId);
+    return phone && game.playing() ? phoneMics.problem(phone.userId) : undefined;
   };
 
   // Hide the lane during long breaks: more than 20s to the next phrase hides it, 10s before it
@@ -101,17 +99,19 @@ export default function PlayerLane(props: PlayerLaneProps) {
                 >
                   {player().username}
                 </span>
-                <Show when={phonePaused()}>
-                  <span
-                    class="flex items-center gap-[0.3cqw] rounded-[0.4cqw] bg-black/40 font-bold text-white/90 [text-box:trim-both_cap_alphabetic]"
-                    classList={{
-                      "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
-                      "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
-                    }}
-                  >
-                    <IconPhone />
-                    {t("game.phonePaused")}
-                  </span>
+                <Show when={phoneProblem()}>
+                  {(problem) => (
+                    <span
+                      class="flex items-center gap-[0.3cqw] rounded-[0.4cqw] bg-black/40 font-bold text-white/90 [text-box:trim-both_cap_alphabetic]"
+                      classList={{
+                        "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
+                        "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
+                      }}
+                    >
+                      <IconPhone />
+                      {t(`game.phone.${problem()}`)}
+                    </span>
+                  )}
                 </Show>
               </div>
             )}

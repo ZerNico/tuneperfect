@@ -22,6 +22,7 @@ import { useNavigation } from "~/hooks/navigation";
 import { effectsEnabled } from "~/lib/fx";
 import { formatNumber, t } from "~/lib/i18n";
 import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
+import { duelSpots, singerSpots } from "~/lib/phone-mic/spots";
 import { NOT_ALLOWED, STALE, UNAVAILABLE, useRemoteSurface } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
 import type { User } from "~/lib/types";
@@ -235,10 +236,13 @@ export default function VersusScreen() {
         return { panel: { kind: "versus.watch", players: [name(pair[0]), name(pair[1])], song: songInfo } };
       }
       const other = slot === 0 ? 1 : 0;
+      const spots = singerSpots();
+      const device = duelSpots(spots, pair[0], pair[1])?.[slot];
       return {
         panel: {
           kind: "versus",
           slot,
+          device: device ? { kind: device.kind, number: spots.indexOf(device) + 1 } : undefined,
           color: slotColor(slot),
           jokers: jokers()[slot],
           maxJokers,

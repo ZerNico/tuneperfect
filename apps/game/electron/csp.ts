@@ -21,7 +21,7 @@ export const CONTENT_SECURITY_POLICY = [
   // tags in development. Inline styles can't run code, so allowing them costs little.
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  `img-src 'self' data: ${MEDIA} ${TUNEPERFECT} https://*.googleusercontent.com https://cdn.discordapp.com https://usdb.animux.de`,
+  `img-src 'self' data: ${MEDIA} ${API_ORIGIN} ${TUNEPERFECT} https://*.googleusercontent.com https://cdn.discordapp.com https://usdb.animux.de`,
   `media-src 'self' data: ${MEDIA}`,
   // The API (requests and event streams), PostHog, song files (cover thumbnails), and Vite's HMR socket in development.
   `connect-src 'self' ${MEDIA} ws://localhost:* ${API_ORIGIN} ${TUNEPERFECT} ${POSTHOG}`,

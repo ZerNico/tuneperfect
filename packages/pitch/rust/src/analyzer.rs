@@ -14,7 +14,7 @@ pub struct Frame {
     pub end_sample: u64,
     /// Detected pitch in Hz, or -1 without one (silence or no clear pitch).
     pub hz: f32,
-    /// Peak amplitude of the window, after gain.
+    /// Peak amplitude after gain. On phones, short spikes are limited by the window's RMS.
     pub level: f32,
 }
 
@@ -84,7 +84,10 @@ impl Analyzer {
 
     fn analyze(&mut self, start: usize) -> Frame {
         let window = &self.buffer[start..start + WINDOW];
+        #[cfg(not(target_arch = "wasm32"))]
         let level = window.iter().fold(0.0f32, |peak, &s| peak.max(s.abs()));
+        #[cfg(target_arch = "wasm32")]
+        let level = phone_level(window);
 
         let hz = if level > self.threshold {
             let hz = self.tracker.compute_pitch(&self.buffer, start, WINDOW);
@@ -105,6 +108,23 @@ impl Analyzer {
             level,
         }
     }
+}
+
+/// A tap can straddle two adjacent blocks and inflate the RMS of the entire window.
+/// Require a peak in at least three blocks and limit sparse peaks to 3x RMS. This keeps
+/// the same amplitude scale for a sustained note without delaying it by another frame.
+#[cfg(target_arch = "wasm32")]
+fn phone_level(window: &[f32]) -> f32 {
+    let mut peaks = [0.0_f32; 8];
+    let mut energy = 0.0;
+    for (block, peak) in window.chunks_exact(WINDOW / 8).zip(&mut peaks) {
+        for &sample in block {
+            *peak = peak.max(sample.abs());
+            energy += sample * sample;
+        }
+    }
+    peaks.sort_unstable_by(|a, b| b.total_cmp(a));
+    peaks[2].min(3.0 * (energy / WINDOW as f32).sqrt())
 }
 
 #[cfg(test)]

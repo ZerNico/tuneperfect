@@ -9,6 +9,7 @@ import TitleBar from "~/components/title-bar";
 import CardGrid, { type GridCard } from "~/components/ui/card-grid";
 import { t } from "~/lib/i18n";
 import { playSound } from "~/lib/sound";
+import { getColorVar } from "~/lib/utils/color";
 import { MAX_MICROPHONES, settingsStore } from "~/stores/settings";
 
 export default function MicrophonesScreen() {
@@ -24,9 +25,9 @@ export default function MicrophonesScreen() {
       microphone.kind === "phone"
         ? {
             id: String(index),
-            label: t("settings.sections.microphones.phone"),
-            subtitle: t("settings.sections.microphones.phoneSubtitle"),
-            visual: <IconPhone />,
+            label: t("select.phoneLabel", { number: index + 1 }),
+            subtitle: t("settings.sections.microphones.phoneTiming"),
+            visual: <IconPhone class="drop-shadow-sm" style={{ color: getColorVar(microphone.color, 300) }} />,
             accent: microphone.color,
             action: () => navigate({ to: "/settings/microphones/phone/$id", params: { id: index.toString() } }),
           }

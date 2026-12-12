@@ -3,9 +3,11 @@ import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from 
 import { Portal } from "solid-js/web";
 import IconCaretDown from "~icons/ph/caret-down-bold";
 import IconCircleNotch from "~icons/ph/circle-notch-bold";
+import IconSettings from "~icons/ph/gear-six-bold";
 import IconMicrophoneSlash from "~icons/ph/microphone-slash-fill";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
 
+import PhoneTimingSheet from "~/components/phone-timing-sheet";
 import Button from "~/components/ui/button";
 import { t } from "~/lib/i18n";
 import { usePhoneMic } from "~/lib/phone-mic";
@@ -23,6 +25,7 @@ export default function PhoneMicOverlay() {
     return state && state.status !== "off" ? state : previous;
   }, null);
   const [hidden, setHidden] = createSignal(false);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
 
   // A song starts: come up and buzz once.
   createEffect(
@@ -30,6 +33,7 @@ export default function PhoneMicOverlay() {
       () => mic.state()?.status,
       (status, previous) => {
         if (status !== "singing" || status === previous) return;
+        setSettingsOpen(false);
         setHidden(false);
         navigator.vibrate?.([40, 60, 40]);
       },
@@ -39,6 +43,20 @@ export default function PhoneMicOverlay() {
   const color = (shade: number) => `var(--color-${shown()?.color ?? "sky"}-${shade})`;
   const capture = mic.capture;
   const failed = () => capture() === "denied" || capture() === "unavailable";
+  const compactLabel = () => {
+    switch (capture()) {
+      case "running":
+        return t("mic.pill");
+      case "needs-tap":
+        return t("mic.tapTitle");
+      case "denied":
+        return t("mic.deniedTitle");
+      case "unavailable":
+        return t("mic.unavailableTitle");
+      default:
+        return t("mic.starting");
+    }
+  };
   /** 0–1, eased so speaking voice already shows and loud singing doesn't jump. */
   const glow = () => Math.min(1, Math.sqrt(mic.level() * 3));
 
@@ -51,17 +69,23 @@ export default function PhoneMicOverlay() {
             fallback={
               <button
                 type="button"
-                onClick={() => setHidden(false)}
-                class="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit items-center gap-2 rounded-[12px] px-4 py-3 font-bold shadow-lg"
-                style={{ "background-image": `linear-gradient(180deg, ${color(500)}, ${color(700)})` }}
+                onClick={() => {
+                  setHidden(false);
+                  if (capture() === "needs-tap") mic.tap();
+                }}
+                aria-live="polite"
+                class="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[90vw] items-center gap-2 rounded-[12px] px-4 py-3 font-bold md:bottom-4"
+                style={{ "background-image": `linear-gradient(180deg, ${color(600)}, ${color(800)})` }}
               >
-                <IconMicrophone />
-                {t("mic.pill")}
+                <Show when={failed()} fallback={<IconMicrophone />}>
+                  <IconMicrophoneSlash />
+                </Show>
+                {compactLabel()}
               </button>
             }
           >
             <div
-              class="fixed inset-0 z-50 flex flex-col bg-[#0d0f1e] px-6 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] text-white"
+              class="fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-[#0d0f1e] pt-[calc(1rem+env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[calc(1rem+env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-white"
               style={{
                 "background-image": `radial-gradient(circle at 50% 42%, color-mix(in oklch, ${color(500)} 32%, transparent), transparent 65%)`,
               }}
@@ -76,6 +100,18 @@ export default function PhoneMicOverlay() {
                 </div>
                 <button
                   type="button"
+                  aria-label={t("mic.settings")}
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSettingsOpen(true);
+                  }}
+                  class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl"
+                >
+                  <IconSettings />
+                </button>
+                <button
+                  type="button"
                   aria-label={t("mic.hide")}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -87,8 +123,8 @@ export default function PhoneMicOverlay() {
                 </button>
               </header>
 
-              <div class="flex grow flex-col items-center justify-center gap-10 text-center">
-                <div class="relative flex size-56 items-center justify-center">
+              <div class="flex grow flex-col items-center justify-center gap-[min(5dvh,2.5rem)] py-4 text-center [@media(orientation:landscape)_and_(max-height:540px)]:flex-row">
+                <div class="relative flex size-[min(14rem,31dvh,60vw)] shrink-0 items-center justify-center">
                   {/* A soft halo that swells as the mic hears you. */}
                   <span
                     class="absolute inset-0 rounded-full blur-2xl transition-[transform,opacity] duration-150 ease-out"
@@ -100,7 +136,7 @@ export default function PhoneMicOverlay() {
                     aria-hidden="true"
                   />
                   <span
-                    class="relative flex size-full items-center justify-center rounded-full text-8xl"
+                    class="relative flex size-full items-center justify-center rounded-full text-[min(6rem,14dvh,26vw)]"
                     style={{ "background-image": `linear-gradient(180deg, ${color(400)}, ${color(700)})` }}
                   >
                     <Switch fallback={<IconMicrophone />}>
@@ -114,10 +150,12 @@ export default function PhoneMicOverlay() {
                   </span>
                 </div>
 
-                <div class="flex min-h-24 flex-col items-center gap-2">
+                <div aria-live="polite" class="flex min-h-24 max-w-sm flex-col items-center justify-center gap-2">
                   <Switch>
                     <Match when={capture() === "needs-tap"}>
-                      <span class="text-3xl font-black">{t("mic.tapTitle")}</span>
+                      <button type="button" class="rounded-xl bg-white px-5 py-3 text-xl font-black text-slate-900">
+                        {t("mic.tapTitle")}
+                      </button>
                       <span class="text-[15px] text-white/70">{t("mic.tapHint")}</span>
                     </Match>
                     <Match when={capture() === "denied"}>
@@ -133,19 +171,25 @@ export default function PhoneMicOverlay() {
                     </Match>
                     <Match when={true}>
                       <span class="text-3xl font-black">{t("mic.singingTitle")}</span>
-                      <span class="text-[15px] text-white/70">{t("mic.singingHint")}</span>
+                      <Show
+                        when={mic.hint?.()}
+                        fallback={<span class="text-[15px] text-white/70">{t("mic.singingHint")}</span>}
+                      >
+                        {(hint) => <span class="text-lg font-bold text-balance">{t(`mic.hints.${hint()}`)}</span>}
+                      </Show>
                     </Match>
                   </Switch>
                 </div>
               </div>
 
               <Show when={failed()}>
-                <Button class="w-full" onClick={() => mic.tap()}>
+                <Button class="mx-auto w-full max-w-sm shrink-0" onClick={() => mic.tap()}>
                   {t("mic.retry")}
                 </Button>
               </Show>
             </div>
           </Show>
+          <PhoneTimingSheet open={settingsOpen()} onOpenChange={setSettingsOpen} color={color(400)} />
         </Portal>
       )}
     </Show>

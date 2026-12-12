@@ -2,11 +2,14 @@ import { microphoneConstraints, type PitchCapture, startPitchCapture } from "@tu
 import wasmUrl from "@tuneperfect/pitch/pitch.wasm?url";
 import workletUrl from "@tuneperfect/pitch/worklet?worker&url";
 import {
+  type CaptureStatus,
   encodeMicFrames,
   MIC_MAX_FRAMES,
   type MicFrame,
+  type MicHint,
   type MicState,
   PHONE_MIC_FEATURE,
+  PHONE_TIMING_FEATURE,
 } from "@tuneperfect/webrtc/contracts/game";
 import {
   type Accessor,
@@ -20,6 +23,7 @@ import {
   useContext,
 } from "solid-js";
 
+import { phoneTiming } from "~/lib/phone-timing";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { connectionStore } from "~/stores/connection";
 
@@ -38,7 +42,7 @@ import { connectionStore } from "~/stores/connection";
  * - `denied`: the microphone isn't allowed for the app.
  * - `unavailable`: there's no microphone, or something else took it.
  */
-export type CaptureStatus = "idle" | "starting" | "running" | "needs-tap" | "denied" | "unavailable";
+export type { CaptureStatus };
 
 export interface PhoneMic {
   /** The game's side: whether this phone is a microphone, in which colour, for which song. Null until known. */
@@ -46,8 +50,9 @@ export interface PhoneMic {
   /** This phone's player sings, or did a moment ago: the microphone runs (see `OFF_GRACE_MS`). */
   active: Accessor<boolean>;
   capture: Accessor<CaptureStatus>;
-  /** The latest peak level (0–1), about 30 times a second. */
+  /** The latest voiced level (0–1), about 30 times a second. */
   level: Accessor<number>;
+  hint?: Accessor<MicHint | undefined>;
   /** From a tap: starts the audio the browser held back (`needs-tap`), or tries the microphone again. */
   tap: () => void;
 }
@@ -60,10 +65,8 @@ export interface PhoneMic {
 const OFF_GRACE_MS = 3000;
 /** How long `resume()` gets to start the audio before the phone asks for a tap. */
 const RESUME_WAIT_MS = 500;
-/** Until the clock was synced this often, it's synced every second; after that, now and then. */
-const CLOCK_WARMUP_SYNCS = 8;
-const CLOCK_WARMUP_INTERVAL_MS = 1000;
-const CLOCK_INTERVAL_MS = 5000;
+/** The same round trip refreshes the room threshold and any short-lived singing hint. */
+const CLOCK_INTERVAL_MS = 1000;
 /** Syncs kept; the one with the quickest reply is the most exact. */
 const CLOCK_SAMPLES = 12;
 /** Frames waiting to go out beyond this (about half a second) are dropped: they'd come too late to score. */
@@ -73,16 +76,11 @@ const FRAMES_PER_MESSAGE = 3;
 /** How often the screen's level updates. */
 const UI_INTERVAL_MS = 33;
 
-let wasmBytes: Promise<ArrayBuffer> | undefined;
-const loadWasm = () => {
-  wasmBytes ??= fetch(wasmUrl).then((response) => {
-    if (!response.ok) throw new Error(`Couldn't load the pitch analysis (${response.status})`);
-    return response.arrayBuffer();
-  });
-  // A failed load may work next time (a flaky network).
-  wasmBytes.catch(() => (wasmBytes = undefined));
-  return wasmBytes;
-};
+async function loadWasm() {
+  const response = await fetch(wasmUrl);
+  if (!response.ok) throw new Error(`Couldn't load the pitch analysis (${response.status})`);
+  return response.arrayBuffer();
+}
 
 /**
  * The offset from this phone's `performance.now()` to the game's: `mic.clock` round trips, each
@@ -149,6 +147,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   const [state, setState] = createSignal<MicState | null>(null);
   const [capture, setCapture] = createSignal<CaptureStatus>("idle");
   const [level, setLevel] = createSignal(0);
+  const [hint, setHint] = createSignal<MicHint>();
 
   const singing = () => state()?.status === "singing";
   // Singing, or was a moment ago.
@@ -156,6 +155,11 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   createEffect(() => {
     if (singing()) {
       setActive(true);
+      return;
+    }
+    // Only an explicit off between songs gets a grace period. A hidden or disconnected phone stops now.
+    if (!state() || untrack(capture) !== "running") {
+      setActive(false);
       return;
     }
     const timer = setTimeout(() => setActive(false), OFF_GRACE_MS);
@@ -166,15 +170,15 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   let context: AudioContext | undefined;
   let stream: MediaStream | undefined;
   let pitch: PitchCapture | undefined;
+  let wasmBytes: ArrayBuffer | undefined;
   /** The capture's input latency (s) as the browser reports it; frames are moved back by it. */
   let inputLatencyMs = 0;
   let peak = 0;
+  let threshold = 0;
   /** Frames not sent yet: they go out a few at a time. */
   let pending: MicFrame[] = [];
 
   const sendFrames = (frames: { time: number; hz: number; level: number }[]) => {
-    for (const frame of frames) peak = Math.max(peak, frame.level);
-
     const channel = connectionStore.connection()?.gameMicChannel;
     const offset = clock.offset;
     if (!channel || channel.readyState !== "open" || offset === undefined || !untrack(singing)) {
@@ -191,6 +195,10 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     pending = [];
     if (channel.bufferedAmount > MAX_BUFFERED_BYTES) return;
     channel.send(encodeMicFrames(out));
+    // Quiet frames still go to the game so it can measure the room.
+    for (const frame of out) {
+      if (frame.hz > 0 && frame.level >= threshold) peak = Math.max(peak, frame.level);
+    }
   };
 
   const release = () => {
@@ -200,46 +208,71 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     stream = undefined;
     void context?.close().catch(() => {});
     context = undefined;
+    pending = [];
+    peak = 0;
     setLevel(0);
   };
 
-  const start = async () => {
-    if (context) return;
-    setCapture("starting");
-    // Made right away: from a tap, iOS lets it start; otherwise it may wait for one (`needs-tap`).
-    const audio = new AudioContext({ latencyHint: "interactive" });
-    context = audio;
+  const resume = async (audio: AudioContext) => {
+    const running = await resumeAudio(audio);
+    if (context === audio) setCapture(running ? "running" : "needs-tap");
+  };
 
+  const start = async () => {
+    if (context || !singing()) return;
+    setCapture("starting");
+    let audio: AudioContext;
+    try {
+      audio = new AudioContext({ latencyHint: "interactive" });
+      context = audio;
+    } catch {
+      setCapture("unavailable");
+      return;
+    }
+
+    const interrupted = () => {
+      if (context !== audio) return;
+      release();
+      setCapture("unavailable");
+    };
     try {
       const [media, wasm] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints() }),
-        loadWasm(),
+        navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints() }).then((media) => {
+          // Permission may arrive after the download failed or this song ended.
+          if (context !== audio) {
+            for (const track of media.getTracks()) track.stop();
+            return;
+          }
+          stream = media;
+          for (const track of media.getAudioTracks()) track.addEventListener("ended", interrupted, { once: true });
+          return media;
+        }),
+        wasmBytes ?? loadWasm(),
       ]);
-      if (context !== audio) {
-        for (const track of media.getTracks()) track.stop();
-        return;
-      }
-      stream = media;
+      if (!media || context !== audio) return;
       // Chrome reports it; TypeScript's types don't have it yet.
       const settings = media.getAudioTracks()[0]?.getSettings() as { latency?: unknown } | undefined;
       const latency = settings?.latency;
       inputLatencyMs = typeof latency === "number" && Number.isFinite(latency) ? latency * 1000 : 0;
 
-      // A phone call or another app can take the microphone: that ends the track.
-      for (const track of media.getAudioTracks()) {
-        track.addEventListener("ended", () => {
-          if (stream !== media) return;
-          release();
-          setCapture("unavailable");
-        });
-      }
-
-      pitch = await startPitchCapture({ context: audio, stream: media, workletUrl, wasm, onFrames: sendFrames });
+      const processor = await startPitchCapture({
+        context: audio,
+        stream: media,
+        workletUrl,
+        wasm,
+        onFrames: sendFrames,
+        onError: () => {
+          wasmBytes = undefined;
+          interrupted();
+        },
+      });
       if (context !== audio) {
-        pitch.stop();
+        processor.stop();
         return;
       }
-      setCapture((await resumeAudio(audio)) ? "running" : "needs-tap");
+      wasmBytes = wasm;
+      pitch = processor;
+      await resume(audio);
     } catch (error) {
       if (context !== audio) return;
       release();
@@ -258,9 +291,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     const audio = context;
     if (capture() === "needs-tap" && audio) {
       // Straight from the tap, before anything is awaited.
-      void audio.resume().then(() => {
-        if (context === audio && audio.state === "running") setCapture("running");
-      });
+      void resume(audio);
       return;
     }
     if (capture() === "denied" || capture() === "unavailable") void start();
@@ -270,28 +301,38 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   createEffect(() => {
     // oxlint-disable-next-line solid/reactivity
     const game = client();
-    if (!game || connectionStore.status() !== "connected" || !supported()) {
-      setState(null);
-      return;
-    }
-    if (!connectionStore.visible()) return;
+    if (!game || connectionStore.status() !== "connected" || !supported() || !connectionStore.visible()) return;
 
     const controller = new AbortController();
     const { signal } = controller;
-    void (async () => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const watch = async () => {
       try {
-        for await (const next of await game.mic.watch(undefined, { signal })) setState(next);
+        for await (const next of await game.mic.watch(undefined, { signal })) {
+          if (signal.aborted) return;
+          setState(next);
+        }
       } catch (error) {
         if (!signal.aborted) console.warn("[Mic] Stopped following the game:", error);
       }
-    })();
-    onCleanup(() => controller.abort());
+      if (signal.aborted) return;
+      setState(null);
+      retry = setTimeout(watch, 1500);
+    };
+    void watch();
+    onCleanup(() => {
+      controller.abort();
+      clearTimeout(retry);
+      setState(null);
+    });
   });
 
   // Singing: the microphone goes on by itself. A blocked one waits for a tap on "Try again", or
   // the next song.
   createEffect(
     on(active, (on) => {
+      clock.reset();
+      threshold = 0;
       if (on) void start();
       else stop();
     }),
@@ -301,21 +342,27 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
   createEffect(() => {
     // oxlint-disable-next-line solid/reactivity
     const game = client();
-    if (!game || !active() || connectionStore.status() !== "connected" || !connectionStore.visible()) return;
-    clock.reset();
-    let syncs = 0;
+    setHint(undefined);
+    if (!game || !state() || connectionStore.status() !== "connected" || !connectionStore.visible()) return;
+    // Send once when the watch opens (also after reconnecting), then on edits and with every active sync.
+    const timing = connection.features()?.includes(PHONE_TIMING_FEATURE);
+    if (!singing() && !timing) return;
+    const initialStatus = singing() ? capture() : "idle";
+    const initialInput = timing ? { status: initialStatus, delayMs: phoneTiming.delay() } : initialStatus;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     const sync = async () => {
       const sentAt = performance.now();
       try {
-        const { time } = await game.mic.clock();
-        clock.add(sentAt, time, performance.now());
-        syncs++;
+        const response = await game.mic.clock(initialInput);
+        if (stopped || initialStatus === "idle") return;
+        threshold = response.threshold ?? 0;
+        clock.add(sentAt, response.time, performance.now());
+        if (initialStatus === "running") setHint(response.hint);
       } catch {
-        // The next one will do.
+        if (!stopped) setHint(undefined);
       }
-      if (!stopped) timer = setTimeout(sync, syncs < CLOCK_WARMUP_SYNCS ? CLOCK_WARMUP_INTERVAL_MS : CLOCK_INTERVAL_MS);
+      if (!stopped) timer = setTimeout(sync, CLOCK_INTERVAL_MS);
     };
     void sync();
     onCleanup(() => {
@@ -329,26 +376,27 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
     if (capture() !== "running") return;
     const timer = setInterval(() => {
       setLevel(peak);
-      peak = 0;
+      // Ease out across brief dips without altering any of the frames sent for scoring.
+      peak = peak > 0.005 ? peak * 0.6 : 0;
     }, UI_INTERVAL_MS);
     onCleanup(() => clearInterval(timer));
   });
 
-  // Back from the background (or a call), the audio may have been suspended; without a tap it
-  // may not come back.
   createEffect(() => {
-    if (!connectionStore.visible() || capture() !== "running" || !context) return;
     const audio = context;
-    void resumeAudio(audio).then((running) => {
-      if (!running && context === audio) setCapture("needs-tap");
-    });
+    if (capture() !== "running" || !audio) return;
+    const recover = () => {
+      if (context === audio && audio.state !== "running") void resume(audio);
+    };
+    audio.addEventListener("statechange", recover);
+    onCleanup(() => audio.removeEventListener("statechange", recover));
   });
 
   createWakeLock(active);
 
   onCleanup(release);
 
-  return { state, active, capture, level, tap };
+  return { state, active, capture, level, hint, tap };
 }
 
 const PhoneMicContext = createContext<PhoneMic>();

@@ -3,8 +3,10 @@ import { useNavigate } from "@tanstack/solid-router";
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
+import IconOffline from "~icons/ph/wifi-slash-bold";
 
 import TagChip from "~/components/fx/tag-chip";
+import JoinPanel from "~/components/join-panel";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { select, type MenuItem } from "~/components/menu";
@@ -153,10 +155,8 @@ export default function PlayerSelectionScreen() {
   };
 
   const hasAnyPlayer = createMemo(() => slotSelections().some((selection) => selection !== undefined));
-  /** Phones that weren't connected when Start was pressed: pressing it again starts anyway. */
-  let warnedOffline = "";
 
-  const startGame = () => {
+  const startGame = async () => {
     if (!hasAnyPlayer()) {
       notify({
         message: t("select.playerRequired"),
@@ -172,18 +172,12 @@ export default function PlayerSelectionScreen() {
       if (player) players.push(player);
     }
 
-    // A phone singer whose phone isn't connected (locked, app closed): say so once, then let them start.
-    const offline = players.filter((player) => player.phone && !phoneMics.isConnected(player.phone.userId));
-    const offlineKey = offline.map((player) => player.player.id).join();
-    // Warned about these phones already: start. Once all are back, a later drop warns again.
-    if (offline.length === 0) warnedOffline = "";
-    if (offline.length > 0 && offlineKey !== warnedOffline) {
-      warnedOffline = offlineKey;
-      notify({
-        message: t("select.phonesOffline", { names: offline.map((player) => player.player.username).join(", ") }),
-        intent: "warning",
+    const offline = () => players.filter((player) => player.phone && !phoneMics.isConnected(player.phone.userId));
+    if (offline().length) {
+      const confirmed = await popup.show<boolean>({
+        render: (resolve) => <OfflinePhones offline={offline()} onClose={resolve} />,
       });
-      return;
+      if (!confirmed) return;
     }
 
     const length = selectedLength();
@@ -296,6 +290,46 @@ export default function PlayerSelectionScreen() {
   );
 }
 
+function OfflinePhones(props: { offline: PlayerSelection[]; onClose: (start: boolean) => void }) {
+  const back = () => props.onClose(false);
+  return (
+    <Layout
+      intent="popup"
+      header={<TitleBar title={t("select.title")} onBack={back} />}
+      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
+    >
+      <Menu
+        layer={1}
+        onBack={back}
+        gradient="gradient-sing"
+        items={[
+          {
+            type: "custom",
+            interactive: false,
+            render: () => (
+              <Show when={props.offline.length}>
+                <div class="flex flex-col items-center gap-3 pb-6 text-center">
+                  <IconOffline class="text-4xl text-yellow-300" />
+                  <span class="max-w-full truncate text-3xl font-black">
+                    {t("select.phoneOffline")}: {props.offline.map((p) => p.player.username).join(", ")}
+                  </span>
+                  <p class="text-xl text-white/80">{t("select.phonesOffline")}</p>
+                </div>
+              </Show>
+            ),
+          },
+          { type: "button", label: t("select.choosePlayers"), action: back },
+          {
+            type: "button",
+            label: props.offline.length ? t("select.startAnyway") : t("select.start"),
+            action: () => props.onClose(true),
+          },
+        ]}
+      />
+    </Layout>
+  );
+}
+
 interface SongHeroProps {
   title: string;
   subtitle: string;
@@ -380,6 +414,7 @@ interface SlotCardProps {
   player: User | null;
   /** Sings this song: a filled card. Without, it's dashed (no player, or sitting out). */
   filled: boolean;
+  offline?: boolean;
   /** Under the name, e.g. the voice. */
   details?: JSX.Element;
   /** Shown instead of "Add Player" while there's no player. */
@@ -418,19 +453,21 @@ function SlotCard(props: SlotCardProps) {
         "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
         "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
         "focus-glow": props.selected && props.filled,
-        "opacity-70 saturate-75": !props.selected,
+        "opacity-70 saturate-75": !props.selected && !props.offline,
         "border-[0.2cqw] border-dashed": !props.filled,
       }}
       style={{
-        background: props.filled
-          ? `linear-gradient(180deg, ${color(400)}, ${color(700)})`
-          : `linear-gradient(180deg, color-mix(in oklch, ${color(500)} 25%, transparent), color-mix(in oklch, ${color(800)} 35%, transparent))`,
+        background: props.offline
+          ? `linear-gradient(180deg, color-mix(in oklch, ${color(700)} 45%, #131525), #171929)`
+          : props.filled
+            ? `linear-gradient(180deg, ${color(400)}, ${color(700)})`
+            : `linear-gradient(180deg, color-mix(in oklch, ${color(500)} 25%, transparent), color-mix(in oklch, ${color(800)} 35%, transparent))`,
         "border-color": props.filled ? undefined : color(400),
         "--mode-glow": color(500),
       }}
     >
       <TagChip
-        class="relative self-start text-xs"
+        class="relative self-start text-sm"
         label={props.label}
         accent={props.icon ?? <span class="block h-2 w-2 rounded-full bg-white" />}
         accentColor={color(500)}
@@ -451,7 +488,7 @@ function SlotCard(props: SlotCardProps) {
             <Avatar
               user={player()}
               class="h-20 w-20 text-3xl"
-              classList={{ "opacity-60": !props.filled }}
+              classList={{ "opacity-40": props.offline }}
               fallbackClass="bg-white/20"
             />
           )}
@@ -487,7 +524,7 @@ interface SpotCardProps {
 /** A player spot's card: confirming picks who sings in it, on the wired microphone or their phone. */
 function SpotCard(props: SpotCardProps) {
   const phone = () => props.spot.kind === "phone";
-  const phoneUser = () => (phone() && props.selection ? props.selection.player.id : null);
+  const offline = () => phone() && !!props.selection && !phoneMics.isConnected(props.selection.player.id);
 
   const openSelectPlayerPopup = async () => {
     const result = await popup.show<Selection | null>({
@@ -508,8 +545,11 @@ function SpotCard(props: SpotCardProps) {
 
   return (
     <SlotCard
-      label={phone() ? t("select.phoneLabel") : t("select.micLabel", { number: props.number })}
-      icon={phone() ? <IconPhone class="text-[1.1em]" /> : undefined}
+      label={
+        phone() ? t("select.phoneLabel", { number: props.number }) : t("select.micLabel", { number: props.number })
+      }
+      icon={phone() ? <IconPhone class="text-[1.2em]" /> : undefined}
+      offline={offline()}
       color={props.spot.color}
       player={props.selection?.player ?? null}
       filled={!!props.selection}
@@ -518,8 +558,11 @@ function SpotCard(props: SpotCardProps) {
           <Show when={isDuet(props.song) && props.selection}>
             {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
           </Show>
-          <Show when={phoneUser() && !phoneMics.isConnected(phoneUser()!)}>
-            <TagChip class="text-xs" label={t("select.phoneOffline")} />
+          <Show when={offline()}>
+            <span class="flex w-full items-center justify-center gap-1 text-base font-black text-yellow-300">
+              <IconOffline class="shrink-0 text-lg" />
+              {t("select.phoneOffline")}
+            </span>
           </Show>
         </div>
       }
@@ -606,7 +649,19 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
     if (props.phone && users().length === 0) {
       items.push({
         type: "custom",
-        render: () => <p class="px-4 py-2 text-center opacity-70">{t("select.noPhonePlayers")}</p>,
+        interactive: false,
+        render: () => (
+          <div class="flex flex-col items-center gap-4 py-3">
+            <Show when={lobbyStore.lobby()} fallback={<p>{t("home.phonesNeedLobby")}</p>}>
+              {(lobby) => (
+                <>
+                  <JoinPanel code={lobby().lobby.id} vertical class="w-[14cqw]" />
+                  <p class="text-xl font-bold">{t("select.noPhonePlayers")}</p>
+                </>
+              )}
+            </Show>
+          </div>
+        ),
       });
     }
 

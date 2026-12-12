@@ -48,7 +48,7 @@ const abortableSleep = (ms: number, signal: AbortSignal) =>
 
 function createWebRTCStore() {
   const connections = new ReactiveMap<string, HostConnection>();
-  phoneMics.setConnectedSource((userId) => connections.has(userId));
+  phoneMics.setConnectedSource((userId) => connections.get(userId)?.micConnected() ?? false);
   // A phone sends its offer and candidates as separate requests, so a candidate can arrive first.
   const pendingIceCandidates = new Map<string, PendingCandidate[]>();
   // Each phone's signals are handled in order, but a slow one (or a slow API call) doesn't hold up the others.

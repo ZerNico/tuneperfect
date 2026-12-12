@@ -54,6 +54,18 @@ describe("PitchAnalyzer (WebAssembly)", () => {
     expect(frames(sine(220, 0.5, 0.005), 128, 0.1).every((frame) => frame.hz > 0)).toBe(true);
   });
 
+  test("limits handling spikes by window energy without attenuating a sustained note", () => {
+    const samples = sine(330, 1, 0.019);
+    samples.fill(0.9, 3000, 3200);
+    const spike = frames(samples, 128);
+    expect(Math.max(...spike.map((frame) => frame.level))).toBeLessThan(0.02);
+    const clicks = new Float32Array(RATE);
+    for (let i = 0; i < clicks.length; i += 256) clicks[i] = 0.1;
+    expect(frames(clicks, 128)[0]!.level).toBeCloseTo((3 * 0.1) / Math.sqrt(256), 5);
+    const held = frames(sine(220, 0.5, 0.03), 128);
+    expect(held.every((frame) => frame.level > 0.029 && frame.hz > 0)).toBe(true);
+  });
+
   test("a disposed analyzer refuses work", () => {
     const analyzer = PitchAnalyzer.create(module, RATE, 1);
     analyzer.dispose();

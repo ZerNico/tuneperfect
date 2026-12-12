@@ -11,6 +11,16 @@ import * as v from "valibot";
  * microphone. The phone follows `mic.watch` and opens its microphone while its player sings.
  */
 export const PHONE_MIC_FEATURE = "phone-mic";
+export const PHONE_TIMING_FEATURE = "phone-mic-timing";
+export const DEFAULT_PHONE_DELAY_MS = 200;
+export const MAX_PHONE_DELAY_MS = 500;
+export const PHONE_DELAY_STEP_MS = 10;
+export const phoneDelaySchema = v.pipe(
+  v.number(),
+  v.minValue(0),
+  v.maxValue(MAX_PHONE_DELAY_MS),
+  v.multipleOf(PHONE_DELAY_STEP_MS),
+);
 
 export const MicStateSchema = v.object({
   /**
@@ -27,11 +37,21 @@ export const MicStateSchema = v.object({
 export type MicState = v.InferOutput<typeof MicStateSchema>;
 export type MicStatus = MicState["status"];
 
+const captureSchema = v.picklist(["idle", "starting", "running", "needs-tap", "denied", "unavailable"]);
+export type CaptureStatus = v.InferOutput<typeof captureSchema>;
+/** Only games advertising PHONE_TIMING_FEATURE accept the phone's timing alongside its status. */
+const clockInput = v.optional(v.union([captureSchema, v.object({ status: captureSchema, delayMs: phoneDelaySchema })]));
+export type MicClockInput = v.InferOutput<typeof clockInput>;
+const hintSchema = v.picklist(["closer", "room"]);
+export type MicHint = v.InferOutput<typeof hintSchema>;
+
 export const micContract = {
   /** This phone's microphone state, now and after every change, until the phone stops listening. */
   watch: oc.output(eventIterator(MicStateSchema)),
-  /** The game's clock (`performance.now()`), for the phone to put its frames on it. */
-  clock: oc.output(v.object({ time: v.number() })),
+  /** Sync capture status and the room threshold alongside the clock, not on the pitch stream. */
+  clock: oc
+    .input(clockInput)
+    .output(v.object({ time: v.number(), threshold: v.optional(v.number()), hint: v.optional(hintSchema) })),
 };
 
 /** Numbers per frame on the `game-mic` channel: time (game clock, ms), Hz (-1 without a pitch), level (0–1). */

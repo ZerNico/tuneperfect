@@ -1,6 +1,17 @@
 import { ReactiveMap } from "@solid-primitives/map";
-import { decodeMicFrames, type MicState } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createRoot, createSignal } from "solid-js";
+import {
+  type CaptureStatus,
+  decodeMicFrames,
+  DEFAULT_PHONE_DELAY_MS,
+  type MicClockInput,
+  type MicHint,
+  type MicState,
+} from "@tuneperfect/webrtc/contracts/game";
+import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
+
+// Timing belongs to this watch, not the account. Another phone can reconnect as the same user.
+const watching = new ReactiveMap<string, { delayMs: number }>();
+export type MicProblem = "offline" | "starting" | "needs-tap" | "denied" | "unavailable";
 
 /**
  * Phones as microphones (see `micContract` in `@tuneperfect/webrtc`). The game decides who sings
@@ -48,8 +59,11 @@ function createPhoneMics() {
   const listeners = new Map<string, Set<PhoneFrameListener>>();
   /** When the latest frame came from each singing phone. */
   const lastFrameAt = new Map<string, number>();
-  const paused = new ReactiveMap<string, boolean>();
-  let pausedTimer: ReturnType<typeof setInterval> | undefined;
+  const problems = new ReactiveMap<string, MicProblem>();
+  const reports = new Map<string, CaptureStatus>();
+  type Feedback = () => { threshold: number; hint?: MicHint };
+  const feedback = new Map<string, Feedback>();
+  const connected = (userId: string) => isConnected()(userId) && watching.has(userId);
 
   const assignment = (userId: string) => singing().get(userId);
   const isMicrophone = (userId: string) => assignment(userId) !== undefined;
@@ -60,47 +74,41 @@ function createPhoneMics() {
     return { status: "singing", color: current.color, song: current.song };
   };
 
-  const checkPaused = () => {
-    const now = performance.now();
-    for (const userId of singing().keys()) {
-      const last = lastFrameAt.get(userId);
-      paused.set(userId, last === undefined || now - last > PAUSED_AFTER_MS);
-    }
-  };
-
-  // Checked while some phone sings; a phone that stops singing starts over.
-  createEffect((previous: ReadonlySet<string>) => {
-    const current = new Set(singing().keys());
-    for (const userId of previous) {
-      if (current.has(userId)) continue;
-      lastFrameAt.delete(userId);
-      paused.delete(userId);
-    }
-    for (const userId of current) {
-      if (!previous.has(userId)) lastFrameAt.set(userId, performance.now() + STARTUP_MS - PAUSED_AFTER_MS);
-    }
-    if (current.size > 0) pausedTimer ??= setInterval(checkPaused, PAUSED_CHECK_MS);
-    else if (pausedTimer !== undefined) {
-      clearInterval(pausedTimer);
-      pausedTimer = undefined;
-    }
-    return current;
-  }, new Set<string>());
+  // Only actual frames establish readiness, not a running AudioContext on its own.
+  createEffect(() => {
+    const current = singing();
+    lastFrameAt.clear();
+    reports.clear();
+    problems.clear();
+    if (!current.size) return;
+    const since = performance.now();
+    for (const id of current.keys()) problems.set(id, "starting");
+    const timer = setInterval(() => {
+      const now = performance.now();
+      for (const id of current.keys()) {
+        const last = lastFrameAt.get(id);
+        const status = reports.get(id);
+        if (status === "denied" || status === "needs-tap" || status === "unavailable") problems.set(id, status);
+        else if (last !== undefined && now - last <= PAUSED_AFTER_MS) problems.delete(id);
+        else problems.set(id, last === undefined && now - since < STARTUP_MS ? "starting" : "unavailable");
+      }
+    }, PAUSED_CHECK_MS);
+    onCleanup(() => clearInterval(timer));
+  });
 
   /** A `game-mic` message from `userId`'s phone. */
   const receive = (userId: string, data: ArrayBuffer, receivedAt: number) => {
     if (!isMicrophone(userId)) return;
     const subscribers = listeners.get(userId);
-    if (subscribers) {
-      decodeMicFrames(data, (time, hz, level) => {
-        for (const listener of subscribers) listener(time, hz, level, receivedAt);
-      });
-    }
-    lastFrameAt.set(userId, receivedAt);
+    decodeMicFrames(data, (time, hz, level) => {
+      lastFrameAt.set(userId, receivedAt);
+      if (subscribers) for (const listener of subscribers) listener(time, hz, level, receivedAt);
+    });
   };
 
   /** Calls `listener` with every frame from `userId`'s phone until the returned function is called. */
-  const subscribe = (userId: string, listener: PhoneFrameListener) => {
+  const subscribe = (userId: string, listener: PhoneFrameListener, readFeedback?: Feedback) => {
+    if (readFeedback) feedback.set(userId, readFeedback);
     let set = listeners.get(userId);
     if (!set) {
       set = new Set();
@@ -108,6 +116,7 @@ function createPhoneMics() {
     }
     set.add(listener);
     return () => {
+      if (feedback.get(userId) === readFeedback) feedback.delete(userId);
       set.delete(listener);
       if (set.size === 0) listeners.delete(userId);
     };
@@ -128,10 +137,16 @@ function createPhoneMics() {
         if (singing() === assignments) setSingingMap(new Map());
       };
     },
-    /** `userId`'s phone is a microphone but nothing came from it for a moment. Reactive. */
-    paused: (userId: string): boolean => paused.get(userId) ?? false,
-    /** Whether `userId`'s phone is connected to the game. Reactive. */
-    isConnected: (userId: string) => isConnected()(userId),
+    problem: (userId: string): MicProblem | undefined => (connected(userId) ? problems.get(userId) : "offline"),
+    delay: (userId: string) => watching.get(userId)?.delayMs,
+    sync: (userId: string, input?: MicClockInput) => {
+      const watch = watching.get(userId);
+      if (watch && typeof input === "object") watch.delayMs = input.delayMs;
+      const status = typeof input === "object" ? input.status : input;
+      if (status && isMicrophone(userId)) reports.set(userId, status);
+      return { time: performance.now(), ...feedback.get(userId)?.() };
+    },
+    isConnected: connected,
     /** Tells which phones are connected (reactively); the WebRTC store sets it, it can't be imported from here. */
     setConnectedSource: (source: (userId: string) => boolean) => setIsConnected(() => source),
   };
@@ -156,6 +171,9 @@ export async function* watchPhoneMic(userId: string, signal?: AbortSignal): Asyn
     });
     return dispose;
   });
+  // A reconnect can start a new watch before the old one has finished closing.
+  const watch = { delayMs: DEFAULT_PHONE_DELAY_MS };
+  watching.set(userId, watch);
   const onAbort = () => wake?.();
   signal?.addEventListener("abort", onAbort);
 
@@ -172,6 +190,7 @@ export async function* watchPhoneMic(userId: string, signal?: AbortSignal): Asyn
       yield next;
     }
   } finally {
+    if (watching.get(userId) === watch) watching.delete(userId);
     signal?.removeEventListener("abort", onAbort);
     dispose();
   }

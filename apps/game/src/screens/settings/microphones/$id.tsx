@@ -52,7 +52,8 @@ export default function MicrophoneScreen() {
       >
         <Show when={microphones()}>
           {(microphones) => {
-            const existing = settingsStore.microphones()[id()];
+            const slot = settingsStore.microphones()[id()];
+            const existing = slot?.kind === "wired" ? slot : undefined;
             // Backfill the stable device id for configs saved before IDs existed
             // (or whenever it's missing), so saving without changing the mic still
             // persists the id. Match the stored name against the live devices.
@@ -225,6 +226,7 @@ export default function MicrophoneScreen() {
 }
 
 type NullablePartial<T> = { [P in keyof T]?: T[P] | null };
-function isValidMicrophone(microphone: NullablePartial<Microphone>): microphone is Microphone {
+type WiredMicrophone = Extract<Microphone, { kind: "wired" }>;
+function isValidMicrophone(microphone: NullablePartial<WiredMicrophone>): microphone is WiredMicrophone {
   return microphone.name !== null && microphone.name !== undefined;
 }
