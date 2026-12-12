@@ -77,92 +77,78 @@ const localStoreInstance = createPersistentStore({
   defaults: defaultLocalSettings,
 });
 
-export const localSettings = localStoreInstance.settings;
-export const setLocalSettings = localStoreInstance.setSettings;
-export const updateLocalSettings = localStoreInstance.updateSettings;
+/** The local players and scores (a reactive store). */
+export const localSettings = () => localStoreInstance.state;
+/** Replaces the whole local store. */
+export const setLocalSettings = localStoreInstance.replace;
+/** @deprecated Path setter, use the `localStore` methods instead. */
+export const updateLocalSettings = localStoreInstance.update;
 export const initializeLocalSettings = localStoreInstance.initialize;
 
 function createLocalStore() {
-  const generateId = () => {
-    return crypto.randomUUID();
-  };
+  const state = localStoreInstance.state;
+  const setState = localStoreInstance.setState;
 
   const addPlayer = (username: string) => {
     const newPlayer: LocalUser = {
-      id: generateId(),
+      id: crypto.randomUUID(),
       username: username.trim(),
       type: "local",
     };
 
-    updateLocalSettings("players", (prev) => [...prev, newPlayer]);
+    setState((draft) => {
+      draft.players.push(newPlayer);
+    });
     return newPlayer;
   };
 
   const updatePlayer = (id: string, updates: Partial<Pick<LocalUser, "username" | "image">>) => {
-    updateLocalSettings("players", (prev) =>
-      prev.map((player) => (player.id === id ? { ...player, ...updates } : player)),
-    );
+    setState((draft) => {
+      const player = draft.players.find((player) => player.id === id);
+      if (player) Object.assign(player, updates);
+    });
   };
 
   const deletePlayer = (id: string) => {
-    updateLocalSettings("players", (prev) => prev.filter((player) => player.id !== id));
-    updateLocalSettings("scores", (prev) => {
-      const newScores = { ...prev };
-      delete newScores[id];
-      return newScores;
+    setState((draft) => {
+      const index = draft.players.findIndex((player) => player.id === id);
+      if (index !== -1) draft.players.splice(index, 1);
+      delete draft.scores[id];
     });
   };
 
   const getPlayer = (id: string) => {
-    return localSettings().players.find((player) => player.id === id) || null;
+    return state.players.find((player) => player.id === id) || null;
   };
 
+  /** Keeps the best score per player, song and difficulty. */
   const addScore = (userId: string, songHash: string, difficulty: Difficulty, score: number) => {
-    updateLocalSettings("scores", (prev) => {
-      const userScores = prev[userId] || {};
-      const songScores = userScores[songHash] || {};
-
-      const existingScore = songScores[difficulty] || 0;
-
-      if (score > existingScore) {
-        return {
-          ...prev,
-          [userId]: {
-            ...userScores,
-            [songHash]: {
-              ...songScores,
-              [difficulty]: score,
-            },
-          },
-        };
-      }
-
-      return prev;
+    setState((draft) => {
+      const userScores = (draft.scores[userId] ??= {});
+      const songScores = (userScores[songHash] ??= {});
+      if (score > (songScores[difficulty] ?? 0)) songScores[difficulty] = score;
     });
   };
 
   const getScore = (userId: string, songHash: string, difficulty: Difficulty) => {
-    return localSettings().scores[userId]?.[songHash]?.[difficulty];
+    return state.scores[userId]?.[songHash]?.[difficulty];
   };
 
   const markSongPlayed = (songHash: string) => {
-    updateLocalSettings("playedSongs", (prev) => ({
-      ...prev,
-      [songHash]: Date.now(),
-    }));
+    setState((draft) => {
+      draft.playedSongs[songHash] = Date.now();
+    });
   };
 
   const isSongPlayed = (songHash: string) => {
-    return localSettings().playedSongs[songHash] !== undefined;
+    return state.playedSongs[songHash] !== undefined;
   };
 
   const getScoresForSong = (songHash: string, difficulty: Difficulty) => {
-    const currentScores = localSettings().scores;
     const result: { user: LocalUser; score: number }[] = [];
 
-    for (const [userId, userScores] of Object.entries(currentScores)) {
-      const scoreData = userScores[songHash];
-      const score = scoreData?.[difficulty];
+    for (const [userId, userScores] of Object.entries(state.scores)) {
+      const score = userScores[songHash]?.[difficulty];
       if (score !== undefined) {
         const user = getPlayer(userId);
         if (user) {
@@ -175,7 +161,7 @@ function createLocalStore() {
   };
 
   return {
-    players: () => localSettings().players,
+    players: () => state.players,
     addPlayer,
     updatePlayer,
     deletePlayer,

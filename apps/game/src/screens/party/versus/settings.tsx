@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal, untrack } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 
 import Layout from "~/components/layout";
 import type { MenuItem } from "~/components/menu";
@@ -8,7 +8,7 @@ import Menu from "~/components/menu";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { partyUsers, validatePartyStart } from "~/lib/party/common";
-import { lobbyQueryOptions } from "~/lib/queries";
+import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { type Settings, versusStore } from "~/stores/party/versus";
 
 export default function VersusSettingsScreen() {
@@ -21,14 +21,16 @@ export default function VersusSettingsScreen() {
   const [settings, setSettings] = createSignal<Settings>(untrack(() => versusStore.settings()) ?? { jokers: 5 });
 
   const startRound = () => {
-    const users = partyUsers(lobbyQuery.data?.users);
+    // Without the lobby (offline, or still loading) only the local players play.
+    const users = partyUsers(queryDataOr(lobbyQuery, null)?.users);
     if (!validatePartyStart(users, "versus")) return;
 
     versusStore.startRound(settings(), users);
     navigate({ to: "/party/versus" });
   };
 
-  const baseMenuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const baseMenuItems = createMemo((): MenuItem[] => [
     {
       type: "slider",
       label: t("party.versus.jokers"),
@@ -38,7 +40,7 @@ export default function VersusSettingsScreen() {
       max: 15,
       step: 1,
     },
-  ];
+  ]);
 
   // Decided once on entry: starting sets `playing`, which would otherwise swap the menu
   // to Restart/Continue while this page is still transitioning out.
@@ -47,7 +49,7 @@ export default function VersusSettingsScreen() {
   const menuItems = (): MenuItem[] => {
     if (resuming) {
       return [
-        ...baseMenuItems,
+        ...baseMenuItems(),
         {
           type: "button",
           label: t("party.versus.restart"),
@@ -66,7 +68,7 @@ export default function VersusSettingsScreen() {
     }
 
     return [
-      ...baseMenuItems,
+      ...baseMenuItems(),
       {
         type: "button",
         label: t("party.versus.start"),

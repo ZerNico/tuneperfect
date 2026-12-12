@@ -1,6 +1,6 @@
-import { Key } from "@solid-primitives/keyed";
 import { createMemo, For } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { useGame } from "~/lib/game/game-context";
 import { noteRow, sungNoteRow } from "~/lib/game/note-rows";
 import { type ProcessedBeat, usePlayer } from "~/lib/game/player-context";
@@ -15,7 +15,7 @@ export default function Pitch() {
   const game = useGame();
   const player = usePlayer();
   const isCompact = () => game.playerCount() > 2;
-  const ROW_COUNT = isCompact() ? 12 : 16;
+  const rowCount = () => (isCompact() ? 12 : 16);
 
   const averageNote = createMemo(() => {
     const phrase = player.phrase();
@@ -43,9 +43,9 @@ export default function Pitch() {
     return lastNote.startBeat + lastNote.length - firstNote.startBeat;
   });
 
-  const getNoteRow = (midiNote: number) => noteRow(midiNote, averageNote(), ROW_COUNT);
+  const getNoteRow = (midiNote: number) => noteRow(midiNote, averageNote(), rowCount());
   const getProcessedBeatRow = (beat: ProcessedBeat) =>
-    sungNoteRow(beat.midiNote, beat.note.midiNote, averageNote(), ROW_COUNT);
+    sungNoteRow(beat.midiNote, beat.note.midiNote, averageNote(), rowCount());
 
   const notes = createMemo(() => {
     const phrase = player.phrase();
@@ -70,12 +70,14 @@ export default function Pitch() {
       });
   });
 
-  // Beats are only ever added in order, so the groups are built incrementally: finished groups
-  // keep their objects (their ProcessedNote gets no new props) and only the last one changes.
+  // Beats are only ever scored in order, so the groups are built incrementally from the scoring's
+  // watermark: finished groups keep their objects (their ProcessedNote gets no new props) and only
+  // the last one changes.
   let grouped: { phrase: Phrase; groups: ProcessedNoteGroup[]; nextBeat: number } | undefined;
 
   const groupedProcessedBeats = createMemo(() => {
     const phrase = player.phrase();
+    const scoredBeat = player.scoredBeat();
     const firstNote = phrase?.notes[0];
     const lastNote = phrase?.notes.at(-1);
     if (!phrase || !firstNote || !lastNote) {
@@ -89,29 +91,31 @@ export default function Pitch() {
     if (grouped?.phrase !== phrase) {
       grouped = { phrase, groups: [], nextBeat: startBeat };
     }
+    if (scoredBeat === null) return grouped.groups;
 
-    // Reading only the beats not seen yet also subscribes only to those.
+    // Only the beats scored since the last run.
     let groups = grouped.groups;
-    for (let i = grouped.nextBeat; i < endBeat; i++) {
-      const beat = player.processedBeats.get(i);
+    const upTo = Math.min(scoredBeat, endBeat - 1);
+    for (let i = grouped.nextBeat; i <= upTo; i++) {
+      const beat = player.processedBeat(i);
       if (!beat) continue;
 
       if (groups === grouped.groups) {
         groups = groups.slice();
       }
       addProcessedBeat(groups, i, beat, startBeat, getProcessedBeatRow);
-      grouped.nextBeat = i + 1;
     }
+    grouped.nextBeat = Math.max(grouped.nextBeat, upTo + 1);
 
     grouped.groups = groups;
     return groups;
   });
 
   return (
-    <div class="grid grow" classList={{ "px-48 py-[1cqh]": isCompact(), "px-48 py-[2cqh]": !isCompact() }}>
+    <div class={cn("grid grow", { "px-48 py-[1cqh]": isCompact(), "px-48 py-[2cqh]": !isCompact() })}>
       <div
         style={{
-          "grid-template-rows": `repeat(${ROW_COUNT},1fr)`,
+          "grid-template-rows": `repeat(${rowCount()},1fr)`,
           "grid-template-columns": `repeat(${columnCount()},1fr)`,
         }}
         class="col-start-1 row-start-1 grid h-full w-full"
@@ -120,12 +124,12 @@ export default function Pitch() {
       </div>
       <div
         style={{
-          "grid-template-rows": `repeat(${ROW_COUNT},1fr)`,
+          "grid-template-rows": `repeat(${rowCount()},1fr)`,
           "grid-template-columns": `repeat(${columnCount()},1fr)`,
         }}
         class="col-start-1 row-start-1 grid h-full w-full"
       >
-        <Key each={groupedProcessedBeats()} by={(item) => item.column}>
+        <For each={groupedProcessedBeats()} keyed={(item) => item.column}>
           {(groupedBeat) => (
             <ProcessedNote
               beat={groupedBeat().beat}
@@ -139,7 +143,7 @@ export default function Pitch() {
               sungMidiNote={groupedBeat().midiNote}
             />
           )}
-        </Key>
+        </For>
       </div>
     </div>
   );

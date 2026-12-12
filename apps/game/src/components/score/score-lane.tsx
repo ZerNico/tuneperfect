@@ -1,7 +1,8 @@
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import IconCrown from "~icons/ph/crown-fill";
 import IconSparkle from "~icons/ph/sparkle-fill";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import type { PlayerResult } from "~/lib/game/round-results";
 import { formatNumber, t } from "~/lib/i18n";
@@ -101,33 +102,38 @@ export default function ScoreLane(props: ScoreLaneProps) {
   };
   // The crown and the new-record chip arrive later and can push the name's end to the right.
   createEffect(
-    on(
-      () => [props.tierRevealed, props.winner, props.newRecord],
-      () => props.tierRevealed && requestAnimationFrame(placeRank),
-    ),
+    () => [props.tierRevealed, props.winner, props.newRecord] as const,
+    ([tierRevealed]) => {
+      if (!tierRevealed) return;
+      const frame = requestAnimationFrame(placeRank);
+      return () => cancelAnimationFrame(frame);
+    },
   );
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(() => props.tierRevealed && placeRank());
     if (nameLine) observer.observe(nameLine);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
 
   return (
     // Room on the right for the rank sticker on nearly full bars.
     <div ref={lane} class="isolate w-full pr-[5cqw]">
       <div
-        class="flex min-w-0 flex-col"
-        classList={{ "gap-2": props.size !== "sm", "gap-1": props.size === "sm", "animate-lane-in": animate() }}
+        class={cn("flex min-w-0 flex-col", {
+          "gap-2": props.size !== "sm",
+          "gap-1": props.size === "sm",
+          "animate-lane-in": animate(),
+        })}
         style={{ "animation-delay": `${props.index * 90}ms` }}
       >
         <div ref={nameLine} class={`relative flex min-w-0 shrink-0 items-center gap-3 ${NAME_LINE[props.size]}`}>
           <Avatar user={props.result.player} class={AVATAR[props.size]} />
           <span class="max-w-[14cqw] truncate font-bold">{props.result.player.username}</span>
           <Show when={props.winner}>
-            <IconCrown class="shrink-0 text-yellow-300" classList={{ "animate-pop-in": animate() }} />
+            <IconCrown class={cn("shrink-0 text-yellow-300", { "animate-pop-in": animate() })} />
           </Show>
           <Show when={props.newRecord}>
-            <div classList={{ "animate-stamp": animate() }} style={{ "--stamp-rotate": "-4deg" }}>
+            <div class={cn({ "animate-stamp": animate() })} style={{ "--stamp-rotate": "-4deg" }}>
               <TagChip label={t("score.newRecord")} class="text-sm" accentColor="var(--color-yellow-500)" />
             </div>
           </Show>
@@ -139,7 +145,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
               class="absolute top-0 flex h-full items-center"
               style={{ left: `${rankLeft()}px`, visibility: rankLeft() < 0 ? "hidden" : undefined }}
             >
-              <div classList={{ "animate-title-in [animation-delay:250ms]": animate() }}>
+              <div class={cn({ "animate-title-in [animation-delay:250ms]": animate() })}>
                 <TierName tier={props.result.tier} />
               </div>
             </div>
@@ -150,15 +156,18 @@ export default function ScoreLane(props: ScoreLaneProps) {
           {/* Winner spotlight: a soft warm light behind the lane, strongest around the sticker and
               large enough to fade out long before its box ends. */}
           <div
-            class="pointer-events-none absolute top-1/2 -z-10 h-[24cqw] w-[36cqw] -translate-1/2 bg-[radial-gradient(closest-side,rgb(253_224_71/0.26),rgb(253_224_71/0.08)_55%,transparent)] transition-opacity duration-700"
-            classList={{ "opacity-0": !props.winner }}
+            class={cn(
+              "pointer-events-none absolute top-1/2 -z-10 h-[24cqw] w-[36cqw] -translate-1/2 bg-[radial-gradient(closest-side,rgb(253_224_71/0.26),rgb(253_224_71/0.08)_55%,transparent)] transition-opacity duration-700",
+              { "opacity-0": !props.winner },
+            )}
             style={{ left: `calc(${Math.max(fill(), 3)}% + 3cqw)` }}
           />
 
           {/* Track and fill */}
           <div
-            class="absolute inset-0 overflow-hidden rounded-[0.8cqw] bg-black/35 transition-shadow duration-700"
-            classList={{ "shadow-[0_0_2cqw_-0.6cqw_rgb(253_224_71/0.6)]": props.winner }}
+            class={cn("absolute inset-0 overflow-hidden rounded-[0.8cqw] bg-black/35 transition-shadow duration-700", {
+              "shadow-[0_0_2cqw_-0.6cqw_rgb(253_224_71/0.6)]": props.winner,
+            })}
           >
             {/* Full width and slid in, like the song progress bar: the race moves it every frame,
                 and a transform doesn't re-lay out and repaint the bar each time. */}
@@ -170,8 +179,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
               }}
             >
               <div
-                class="absolute inset-0 bg-stripes opacity-[0.12]"
-                classList={{ "animate-stripes-move": effectsEnabled() }}
+                class={cn("absolute inset-0 bg-stripes opacity-[0.12]", { "animate-stripes-move": effectsEnabled() })}
               />
               {/* Shine on top and a bright leading edge */}
               <div class="absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-white/20 to-transparent" />
@@ -198,15 +206,17 @@ export default function ScoreLane(props: ScoreLaneProps) {
                   class="pointer-events-none absolute top-1/2 left-0 z-10 -translate-x-[4%] -translate-y-1/2"
                   style={{ height: `calc(${BAR_HEIGHT[props.size]} * ${STICKER_SCALE[props.size]})` }}
                 >
-                  <div class="h-full rotate-[-8deg]" classList={{ "animate-slap": animate() }}>
+                  <div class={cn("h-full rotate-[-8deg]", { "animate-slap": animate() })}>
                     <RankArt tier={props.result.tier} animated={effectsEnabled()} class="aspect-square h-full" />
                   </div>
                   <Show when={props.winner}>
                     <For each={SPARKLES}>
                       {(sparkle) => (
                         <IconSparkle
-                          class="absolute -translate-1/2 text-yellow-200 drop-shadow-[0_0_0.6cqw_rgb(253_224_71/0.8)]"
-                          classList={{ "animate-sparkle": effectsEnabled() }}
+                          class={cn(
+                            "absolute -translate-1/2 text-yellow-200 drop-shadow-[0_0_0.6cqw_rgb(253_224_71/0.8)]",
+                            { "animate-sparkle": effectsEnabled() },
+                          )}
                           style={{
                             left: `${sparkle.x}%`,
                             top: `${sparkle.y}%`,
@@ -229,7 +239,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
             <For each={stats()}>
               {(stat, statIndex) => (
                 <div
-                  classList={{ "animate-title-in": animate() }}
+                  class={cn({ "animate-title-in": animate() })}
                   style={{ "animation-delay": `${props.index * 60 + statIndex() * 90}ms` }}
                 >
                   <StatChip label={stat.label} value={stat.value} color={stat.color} />
@@ -248,8 +258,10 @@ function TierName(props: { tier: TierId }) {
   const gold = () => props.tier === "s" || props.tier === "splus";
   return (
     <span
-      class="block rounded-[0.4cqw] px-[0.6cqw] py-[0.1cqw] text-[0.85em] leading-tight font-black tracking-[0.06em] whitespace-nowrap text-slate-900 uppercase"
-      classList={{ "bg-yellow-300": gold(), "bg-white": !gold() }}
+      class={cn(
+        "block rounded-[0.4cqw] px-[0.6cqw] py-[0.1cqw] text-[0.85em] leading-tight font-black tracking-[0.06em] whitespace-nowrap text-slate-900 uppercase",
+        { "bg-yellow-300": gold(), "bg-white": !gold() },
+      )}
     >
       {t(`score.tiers.${props.tier}`)}
     </span>

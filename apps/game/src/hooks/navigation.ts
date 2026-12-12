@@ -1,37 +1,40 @@
 import { createEventListener } from "@solid-primitives/event-listener";
-import { ReactiveMap } from "@solid-primitives/map";
-import { access, type MaybeAccessor } from "@solid-primitives/utils";
-import mitt from "mitt";
-import { createEffect, createMemo, createRoot, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, createContext, createEffect, createRoot, createSignal, onCleanup, useContext } from "solid-js";
 
+import { access, type MaybeAccessor } from "~/lib/utils/access";
 import { isPrintableKey } from "~/lib/utils/keyboard";
 
 import { createGamepad, type GamepadButton } from "./gamepad";
+import {
+  type Action,
+  cancel,
+  createListener,
+  heldWhere,
+  isHeld,
+  type NavigationActions,
+  press,
+  release,
+  removeListener,
+  updateListener,
+} from "./navigation-router";
+
+export {
+  type Action,
+  type ActionHandler,
+  activeActions,
+  type NavigationActions,
+  type NavigationEvent,
+  type NavigationHandler,
+  topLayer,
+} from "./navigation-router";
 
 export const [keyMode, setKeyMode] = createSignal<"gamepad" | "keyboard">("keyboard");
 
-export type NavigationHandler = (event: NavigationEvent) => void;
-
-/** A function runs on key down; the object form reacts to other phases of a press too. */
-export type ActionHandler =
-  | NavigationHandler
-  | {
-      down?: NavigationHandler;
-      /** This and the ones below only for presses whose key down this listener got too. */
-      up?: NavigationHandler;
-      /** Once, after the key has been held for a moment. */
-      hold?: NavigationHandler;
-      /** Repeatedly while the key stays held, after `hold`. */
-      repeat?: NavigationHandler;
-      /**
-       * Instead of `up` when a press ends without being released (the window lost focus, a phone
-       * went away): undo what `down` started, without doing what a release would.
-       */
-      cancel?: NavigationHandler;
-    };
-
-/** Null: the screen has this action, but it does nothing right now (e.g. removing from an empty medley). */
-export type NavigationActions = Partial<Record<Action, ActionHandler | null>>;
+/**
+ * Whether the subtree below may take input. Something on its way out (a closing popup) stays on screen for its
+ * exit animation, but its listeners stop at once.
+ */
+export const NavigationGate = createContext<Accessor<boolean>>(() => true);
 
 interface UseNavigationOptions {
   layer?: number | false;
@@ -44,43 +47,6 @@ interface UseNavigationOptions {
    */
   actions: NavigationActions;
 }
-
-export type NavigationEvent = {
-  origin: "gamepad" | "keyboard" | "remote";
-  originalKey: string;
-  modifiers?: string[];
-  action:
-    | "left"
-    | "right"
-    | "up"
-    | "down"
-    | "back"
-    | "confirm"
-    | "search"
-    | "filter"
-    | "random"
-    | "sort-left"
-    | "sort-right"
-    | "filter-left"
-    | "filter-right"
-    | "zoom-in"
-    | "zoom-out"
-    | "add-to-medley"
-    | "remove-from-medley"
-    | "medley-up"
-    | "medley-down"
-    | "joker-1"
-    | "joker-2"
-    | "skip"
-    | "clear"
-    | "fullscreen"
-    | "instrumental"
-    | "menu"
-    | "start-random-medley"
-    | "unknown";
-};
-
-export type Action = NavigationEvent["action"];
 
 const KEY_MAPPINGS = new Map<string, Action[]>([
   ["ArrowLeft", ["left"]],
@@ -166,91 +132,8 @@ const isInputPassthrough = (event: KeyboardEvent) =>
   (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) &&
   (isPrintableKey(event.key) || ["Backspace", "Delete", "ArrowLeft", "ArrowRight"].includes(event.key));
 
-/** An event plus the physical press it belongs to, so listeners can pair keyups with their keydowns. */
-type Emitted = { serial: number; event: NavigationEvent };
-
-type Events = {
-  keydown: Emitted;
-  keyup: Emitted;
-  hold: Emitted;
-  repeat: Emitted;
-  cancel: Emitted;
-};
-
-/** A key, button or stick direction that is held down, with the actions it had when it went down. */
-interface Press {
-  serial: number;
-  origin: NavigationEvent["origin"];
-  originalKey: string;
-  modifiers?: string[];
-  actions: Action[];
-  holdTimeout: number;
-  repeatInterval?: number;
-}
-
-const emitter = mitt<Events>();
-/** Held inputs by source: `key:<code>`, `pad:<gamepad>:<button>`, `axis:<gamepad>:<axis>` or `remote:<user>:<action>`. */
-const presses = new Map<string, Press>();
-const liveSerials = new Set<number>();
-let nextSerial = 0;
-const HOLD_DELAY = 400;
-const REPEAT_DELAY = 50;
-
-const emit = (type: keyof Events, press: Press) => {
-  for (const action of press.actions) {
-    emitter.emit(type, {
-      serial: press.serial,
-      event: { origin: press.origin, originalKey: press.originalKey, modifiers: press.modifiers, action },
-    });
-  }
-};
-
-/** Forgets a press without telling listeners. */
-const drop = (id: string) => {
-  const press = presses.get(id);
-  if (!press) return;
-  clearTimeout(press.holdTimeout);
-  clearInterval(press.repeatInterval);
-  presses.delete(id);
-  liveSerials.delete(press.serial);
-};
-
-const press = (id: string, input: Pick<Press, "origin" | "originalKey" | "modifiers" | "actions">) => {
-  drop(id);
-
-  const state: Press = {
-    ...input,
-    serial: nextSerial++,
-    holdTimeout: window.setTimeout(() => {
-      emit("hold", state);
-      state.repeatInterval = window.setInterval(() => emit("repeat", state), REPEAT_DELAY);
-    }, HOLD_DELAY),
-  };
-  presses.set(id, state);
-  liveSerials.add(state.serial);
-  emit("keydown", state);
-};
-
-/** Ends a press, emitting keyup for the actions it went down with. */
-const release = (id: string) => {
-  const state = presses.get(id);
-  if (!state) return;
-  drop(id);
-  emit("keyup", state);
-};
-
-/** Ends a press without a keyup, e.g. when the window loses focus mid-press: nothing activates. */
-const cancel = (id: string) => {
-  const state = presses.get(id);
-  if (!state) return;
-  drop(id);
-  emit("cancel", state);
-};
-
-const cancelWhere = (predicate: (id: string, press: Press) => boolean) => {
-  for (const [id, state] of presses) {
-    if (predicate(id, state)) cancel(id);
-  }
+const cancelWhere = (predicate: (id: string) => boolean) => {
+  for (const id of heldWhere(predicate)) cancel(id);
 };
 
 createRoot(() => {
@@ -275,15 +158,17 @@ createRoot(() => {
   createEventListener(document, "keyup", (event) => {
     const id = `key:${event.code || getKeyInfo(event).keyString}`;
     // A key that went down outside a text field is released even if a field has focus now.
-    if (!presses.has(id) && isInputPassthrough(event)) return;
+    if (!isHeld(id) && isInputPassthrough(event)) return;
 
     event.preventDefault();
     release(id);
 
     // macOS sends no keyup for keys released while Cmd is down, so end those with Cmd.
     if (event.key === "Meta") {
-      for (const [otherId, state] of presses) {
-        if (state.origin === "keyboard" && state.modifiers?.includes("Meta")) release(otherId);
+      for (const otherId of heldWhere(
+        (_, origin, modifiers) => origin === "keyboard" && !!modifiers?.includes("Meta"),
+      )) {
+        release(otherId);
       }
     }
   });
@@ -359,135 +244,31 @@ export function pressRemote(userId: string, action: Action, state: "down" | "up"
  */
 export function cancelRemote(userId: string) {
   const prefix = `remote:${userId}:`;
-  for (const id of presses.keys()) {
-    if (!id.startsWith(prefix)) continue;
+  for (const id of heldWhere((id) => id.startsWith(prefix))) {
     window.clearTimeout(remoteReleaseTimers.get(id));
     remoteReleaseTimers.delete(id);
     cancel(id);
   }
 }
 
-const layerInstances = new ReactiveMap<number, number>();
-
-/** The layer that gets input now (a popup's is above its screen's); 0 when nothing listens. */
-export const topLayer = createRoot(() =>
-  createMemo(() => (layerInstances.size > 0 ? Math.max(...layerInstances.keys()) : 0)),
-);
-/** The actions of every listener that currently gets input, by listener: whether each does something now. */
-const activeActionLists = new ReactiveMap<object, [Action, boolean][]>();
-
 /**
- * What the current screen offers: the actions of the top layer's listeners (and layer-less ones),
- * true for those that do something right now.
+ * Listens to navigation actions while the calling component is mounted. Only listeners of the top
+ * layer (and layer-less ones, `layer: false`) get input; one that stops getting it (a popup opened
+ * above it, it got disabled) has the presses it got cancelled.
  */
-export const activeActions = createRoot(() =>
-  createMemo(
-    () => {
-      const actions = new Map<Action, boolean>();
-      for (const list of activeActionLists.values()) {
-        for (const [action, enabled] of list) actions.set(action, enabled || (actions.get(action) ?? false));
-      }
-      return actions;
-    },
-    undefined,
-    {
-      equals: (a, b) => a.size === b.size && [...a].every(([action, enabled]) => b.get(action) === enabled),
-    },
-  ),
-);
-
 export function useNavigation(options: MaybeAccessor<UseNavigationOptions>) {
+  const listener = createListener();
+  const open = useContext(NavigationGate);
+
   createEffect(
-    on(
-      () => access(options),
-      (options) => {
-        if (options.enabled === false || options.layer === false) return;
-
-        const layer = options.layer ?? 0;
-        layerInstances.set(layer, (layerInstances.get(layer) ?? 0) + 1);
-
-        onCleanup(() => {
-          const current = layerInstances.get(layer) || 0;
-          if (current <= 1) {
-            layerInstances.delete(layer);
-          } else {
-            layerInstances.set(layer, current - 1);
-          }
-        });
-      },
-    ),
+    () => {
+      const current = access(options);
+      return { layer: current.layer ?? 0, enabled: current.enabled !== false && open(), actions: current.actions };
+    },
+    (current) => {
+      updateListener(listener, current);
+    },
   );
 
-  const isActive = createMemo(() => {
-    const opts = access(options);
-    if (opts?.enabled === false) return false;
-
-    const layer = opts.layer ?? 0;
-    if (layer === false) return true;
-
-    const highestLayer = Math.max(...layerInstances.keys());
-    return layer === highestLayer;
-  });
-
-  // Press/action pairs this instance got the keydown for. A keyup is only passed on if its keydown
-  // was, so e.g. releasing the key that closed a popup doesn't also trigger the screen below it.
-  const received = new Set<string>();
-
-  createEffect(() => {
-    if (!isActive()) return;
-
-    const opts = access(options);
-    if (opts?.enabled === false) return;
-    const actions = opts.actions;
-
-    const registration = {};
-    activeActionLists.set(
-      registration,
-      (Object.keys(actions) as Action[]).map((action) => [action, actions[action] != null]),
-    );
-    onCleanup(() => activeActionLists.delete(registration));
-
-    const phase = (action: Action, name: "down" | "up" | "hold" | "repeat" | "cancel") => {
-      const handler = actions[action];
-      if (typeof handler === "function") return name === "down" ? handler : undefined;
-      return handler?.[name];
-    };
-
-    const handleKeydown = ({ serial, event }: Emitted) => {
-      if (actions[event.action] == null) return;
-      // Forget keydowns whose keyup this instance missed while it was inactive.
-      for (const key of received) {
-        if (!liveSerials.has(Number.parseInt(key, 10))) received.delete(key);
-      }
-      received.add(`${serial}:${event.action}`);
-      phase(event.action, "down")?.(event);
-    };
-    const handleKeyup = ({ serial, event }: Emitted) => {
-      if (received.delete(`${serial}:${event.action}`)) phase(event.action, "up")?.(event);
-    };
-    const handleCancel = ({ serial, event }: Emitted) => {
-      if (received.delete(`${serial}:${event.action}`)) phase(event.action, "cancel")?.(event);
-    };
-    // Like keyups, only for presses that went down here: a popup opening mid-hold doesn't scroll.
-    const handleHold = ({ serial, event }: Emitted) => {
-      if (received.has(`${serial}:${event.action}`)) phase(event.action, "hold")?.(event);
-    };
-    const handleRepeat = ({ serial, event }: Emitted) => {
-      if (received.has(`${serial}:${event.action}`)) phase(event.action, "repeat")?.(event);
-    };
-
-    emitter.on("keydown", handleKeydown);
-    emitter.on("keyup", handleKeyup);
-    emitter.on("hold", handleHold);
-    emitter.on("repeat", handleRepeat);
-    emitter.on("cancel", handleCancel);
-
-    onCleanup(() => {
-      emitter.off("keydown", handleKeydown);
-      emitter.off("keyup", handleKeyup);
-      emitter.off("hold", handleHold);
-      emitter.off("repeat", handleRepeat);
-      emitter.off("cancel", handleCancel);
-    });
-  });
+  onCleanup(() => removeListener(listener));
 }

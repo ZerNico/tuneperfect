@@ -1,4 +1,5 @@
-import { For, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For } from "solid-js";
 import IconDownArrowKey from "~icons/sing/down-arrow-key";
 import IconEnterKey from "~icons/sing/enter-key";
 import IconEscKey from "~icons/sing/esc-key";
@@ -45,12 +46,7 @@ export default function KeyHints(props: KeyHintsProps) {
 
   return (
     <div class="flex items-center gap-8 text-base">
-      <For each={props.hints}>
-        {(hint) => {
-          const label = t(`common.keyHints.${hint}`);
-          return <KeyHint label={label} icon={getIcon(hint)} />;
-        }}
-      </For>
+      <For each={props.hints}>{(hint) => <KeyHint label={t(`common.keyHints.${hint}`)} icon={getIcon(hint)} />}</For>
     </div>
   );
 }

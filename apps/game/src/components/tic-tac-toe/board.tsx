@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { getColorVar } from "~/lib/utils/color";
@@ -61,7 +62,7 @@ export default function Board(props: BoardProps) {
   const ended = () => props.result !== null;
 
   return (
-    <div class={`relative w-(--board) shrink-0 ${props.class ?? ""}`}>
+    <div class={cn("relative w-(--board) shrink-0", props.class)}>
       <div
         class="grid gap-[calc(var(--board)*0.03)]"
         style={{ "grid-template-columns": `repeat(${n()}, minmax(0, 1fr))` }}
@@ -69,12 +70,11 @@ export default function Board(props: BoardProps) {
         <For each={props.cells}>
           {(cell, index) => (
             <div
-              class="transition-opacity duration-500"
-              classList={{
+              class={cn("transition-opacity duration-500", {
                 "opacity-35": ended() && winIndex(index()) === -1,
                 "grayscale-60": props.result === "draw",
                 "animate-pop-scale": winIndex(index()) >= 0 && effectsEnabled(),
-              }}
+              })}
               style={
                 winIndex(index()) >= 0
                   ? { "animation-delay": `${POP_START_MS + winIndex(index()) * POP_STEP_MS}ms` }
@@ -114,8 +114,9 @@ export default function Board(props: BoardProps) {
                     stroke-width={stroke.width}
                     stroke-linecap="round"
                     pathLength="1"
-                    class="[stroke-dasharray:1]"
-                    classList={{ "animate-line-draw [animation-delay:250ms]": effectsEnabled() }}
+                    class={cn("[stroke-dasharray:1]", {
+                      "animate-line-draw [animation-delay:250ms]": effectsEnabled(),
+                    })}
                   />
                 )}
               </For>
@@ -127,8 +128,9 @@ export default function Board(props: BoardProps) {
       <Show when={props.result === "draw"}>
         <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span
-            class="text-9xl text-display whitespace-nowrap text-yellow-300"
-            classList={{ "animate-stamp [animation-delay:200ms]": effectsEnabled() }}
+            class={cn("text-9xl text-display whitespace-nowrap text-yellow-300", {
+              "animate-stamp [animation-delay:200ms]": effectsEnabled(),
+            })}
           >
             {t("party.ticTacToe.drawStamp")}
           </span>
@@ -160,12 +162,11 @@ function BoardCell(props: BoardCellProps) {
       disabled={props.disabled}
       onClick={() => props.onClick()}
       onMouseEnter={() => props.onMouseEnter()}
-      class="relative block aspect-square w-full rounded-[1cqw] transition-[scale,translate] duration-200"
-      classList={{
+      class={cn("relative block aspect-square w-full rounded-[1cqw] transition-[scale,translate] duration-200", {
         "cursor-pointer active:scale-95": !props.disabled,
         "z-10 -translate-y-[0.3cqw] scale-106 outline-[0.22cqw] outline-white": props.selected,
         "outline-[0.22cqw] outline-yellow-300": props.winning && !props.selected,
-      }}
+      })}
     >
       <div class="absolute inset-0 overflow-hidden rounded-[1cqw] bg-black">
         <Show when={props.cell.song?.coverUrl}>
@@ -175,8 +176,7 @@ function BoardCell(props: BoardCellProps) {
               alt={props.cell.song?.title ?? ""}
               loading="lazy"
               draggable={false}
-              class="size-full object-cover"
-              classList={{ "opacity-30 grayscale": props.cell.owner !== null }}
+              class={cn("size-full object-cover", { "opacity-30 grayscale": props.cell.owner !== null })}
             />
           )}
         </Show>
@@ -189,9 +189,10 @@ function BoardCell(props: BoardCellProps) {
           <MarkGlyph
             mark={owner()}
             color={props.color ?? "white"}
-            class="absolute inset-[14%]"
+            class={cn("absolute inset-[14%]", {
+              "animate-stamp [animation-delay:450ms]": props.fresh && effectsEnabled(),
+            })}
             // After the page transition, so the stamp is actually seen.
-            classList={{ "animate-stamp [animation-delay:450ms]": props.fresh && effectsEnabled() }}
             style={{ rotate: `${tilt()}deg` }}
           />
         )}

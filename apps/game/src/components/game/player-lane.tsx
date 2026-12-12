@@ -1,6 +1,7 @@
 import { createMemo, Show, untrack } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 
+import { cn } from "~/lib/cn";
 import { useGame } from "~/lib/game/game-context";
 import { createPlayer } from "~/lib/game/player";
 import { t } from "~/lib/i18n";
@@ -38,7 +39,7 @@ export default function PlayerLane(props: PlayerLaneProps) {
 
   // Hide the lane during long breaks: more than 20s to the next phrase hides it, 10s before it
   // shows again. Recomputed every frame, but only notifies when the flag flips.
-  const shouldHide = createMemo((hidden: boolean) => {
+  const shouldHide = createMemo((hidden: boolean = false) => {
     const p = phrase();
     const song = game.song();
     if (!p || !song || !game.started()) {
@@ -59,17 +60,16 @@ export default function PlayerLane(props: PlayerLaneProps) {
       return false;
     }
     return hidden;
-  }, false);
+  });
 
   return (
     <PlayerProvider>
       <div class="relative flex-1">
         <div
-          class="relative flex h-full w-full"
-          classList={{
+          class={cn("relative flex h-full w-full", {
             "opacity-0 fx-paused": shouldHide(),
             "transition-opacity duration-2000": !shouldHide(),
-          }}
+          })}
         >
           {view === "scrolling" ? <ScrollingLane /> : <Pitch />}
         </div>
@@ -77,36 +77,36 @@ export default function PlayerLane(props: PlayerLaneProps) {
           <PhraseRating />
         </div>
         <div
-          class="absolute right-0 left-0 flex items-center justify-between px-[3cqw]"
-          classList={{
+          class={cn("absolute right-0 left-0 flex items-center justify-between px-[3cqw]", {
             "top-[1.5cqh]": props.position === "bottom",
             "bottom-[1.5cqh]": props.position === "top",
-          }}
+          })}
         >
           <Show when={player()}>
             {(player) => (
-              <div class="flex items-center" classList={{ "gap-[0.7cqw]": !isCompact(), "gap-[0.5cqw]": isCompact() }}>
-                <div class="shrink-0" classList={{ "size-[2.6cqw]": !isCompact(), "size-[1.9cqw]": isCompact() }}>
+              <div class={cn("flex items-center", { "gap-[0.7cqw]": !isCompact(), "gap-[0.5cqw]": isCompact() })}>
+                <div class={cn("shrink-0", { "size-[2.6cqw]": !isCompact(), "size-[1.9cqw]": isCompact() })}>
                   <Avatar user={player()} class="size-full" />
                 </div>
                 {/* White tag, like the title chips; `text-box` centres the letters in it. */}
                 <span
-                  class="rounded-[0.4cqw] bg-white font-black text-slate-900 [text-box:trim-both_cap_alphabetic]"
-                  classList={{
+                  class={cn("rounded-[0.4cqw] bg-white font-black text-slate-900 [text-box:trim-both_cap_alphabetic]", {
                     "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
                     "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
-                  }}
+                  })}
                 >
                   {player().username}
                 </span>
                 <Show when={phoneProblem()}>
                   {(problem) => (
                     <span
-                      class="flex items-center gap-[0.3cqw] rounded-[0.4cqw] bg-black/40 font-bold text-white/90 [text-box:trim-both_cap_alphabetic]"
-                      classList={{
-                        "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
-                        "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
-                      }}
+                      class={cn(
+                        "flex items-center gap-[0.3cqw] rounded-[0.4cqw] bg-black/40 font-bold text-white/90 [text-box:trim-both_cap_alphabetic]",
+                        {
+                          "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
+                          "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
+                        },
+                      )}
                     >
                       <IconPhone />
                       {t(`game.phone.${problem()}`)}
@@ -117,11 +117,10 @@ export default function PlayerLane(props: PlayerLaneProps) {
             )}
           </Show>
           <div
-            class="flex items-center"
-            classList={{
+            class={cn("flex items-center", {
               "gap-4": !isCompact(),
               "gap-3": isCompact(),
-            }}
+            })}
           >
             <ComboCounter />
             <Score />

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, on, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
 
@@ -14,10 +14,11 @@ import Avatar from "~/components/ui/avatar";
 import MenuRow from "~/components/ui/menu-row";
 import Panel from "~/components/ui/panel";
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { buildDuelPlayers, partySongs, partyUsers, slotColor, validatePartyStart } from "~/lib/party/common";
 import { canSingOnPhone } from "~/lib/phone-mic/spots";
-import { lobbyQueryOptions } from "~/lib/queries";
+import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { notify } from "~/lib/toast";
 import type { User } from "~/lib/types";
 import { getColorVar } from "~/lib/utils/color";
@@ -56,7 +57,8 @@ export default function TicTacToeSettingsScreen() {
 
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
 
-  const users = createMemo<User[]>(() => partyUsers(lobbyQuery.data?.users));
+  // Online players join the list once the lobby is there; local players are usable right away.
+  const users = createMemo<User[]>(() => partyUsers(queryDataOr(lobbyQuery, null)?.users));
 
   // Start from the last game's options and teams (defaults when there is none), so Restart keeps them.
   const last = untrack(() => ticTacToeStore.state());
@@ -64,19 +66,11 @@ export default function TicTacToeSettingsScreen() {
     Object.fromEntries(last.teams.flatMap((team) => team.players.map((player) => [player.id, team.mark]))),
   );
   const [gridSize, setGridSize] = createSignal(last.gridSize);
-  const [winLength, setWinLength] = createSignal(last.winLength);
-  const [singerMode, setSingerMode] = createSignal<SingerMode>(last.singerMode);
-
-  // When the grid size changes, move the win length to that grid's default (still changeable after).
-  createEffect(
-    on(
-      gridSize,
-      (size) => {
-        setWinLength(defaultWinLength(size));
-      },
-      { defer: true },
-    ),
+  // Follows the grid size: that grid's default (the last game's for its grid), still changeable after.
+  const [winLength, setWinLength] = createSignal(() =>
+    gridSize() === last.gridSize ? last.winLength : defaultWinLength(gridSize()),
   );
+  const [singerMode, setSingerMode] = createSignal<SingerMode>(last.singerMode);
 
   const getAssignment = (user: User): Assignment => assignments()[user.id] ?? "none";
 
@@ -251,13 +245,14 @@ function TeamAssignmentRow(props: TeamAssignmentRowProps) {
                 <Panel
                   as="button"
                   type="button"
-                  class="flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 px-2 text-sm font-bold transition-opacity"
-                  classList={{ "opacity-50 hover:opacity-80": !active() }}
-                  surface="rounded-[0.5cqw] transition-colors"
-                  surfaceClassList={{
-                    "bg-black/25": !active(),
-                    "bg-white/20": active() && !column.mark,
-                  }}
+                  class={cn(
+                    "flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 px-2 text-sm font-bold transition-opacity",
+                    { "opacity-50 hover:opacity-80": !active() },
+                  )}
+                  surface={[
+                    "rounded-[0.5cqw] transition-colors",
+                    { "bg-black/25": !active(), "bg-white/20": active() && !column.mark },
+                  ]}
                   surfaceStyle={
                     active() && column.mark
                       ? {
@@ -276,8 +271,9 @@ function TeamAssignmentRow(props: TeamAssignmentRowProps) {
                   {/* Always shown (faded at 0), so the label never shifts when a team gets its first player */}
                   <Show when={column.mark}>
                     <span
-                      class="rounded-[0.3cqw] bg-black/25 px-1.5 text-xs tabular-nums transition-opacity"
-                      classList={{ "opacity-40": props.teamSize(column.value) === 0 }}
+                      class={cn("rounded-[0.3cqw] bg-black/25 px-1.5 text-xs tabular-nums transition-opacity", {
+                        "opacity-40": props.teamSize(column.value) === 0,
+                      })}
                     >
                       {props.teamSize(column.value)}
                     </span>

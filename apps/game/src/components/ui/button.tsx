@@ -1,8 +1,9 @@
-import { createEffect, createSignal, type JSX, type Ref, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, type Ref, Show } from "solid-js";
 import IconSpinner from "~icons/ph/spinner-gap-bold";
 
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 
 import Plate from "./plate";
 
@@ -23,9 +24,12 @@ interface ButtonProps {
 export default function Button(props: ButtonProps) {
   const [pressed, setPressed] = createSignal(false);
   // Its confirm stops listening when deselected, so the release won't reach it.
-  createEffect(() => {
-    if (!props.selected) setPressed(false);
-  });
+  createEffect(
+    () => !!props.selected,
+    (selected) => {
+      if (!selected) setPressed(false);
+    },
+  );
 
   useNavigation(() => ({
     layer: props.layer,
@@ -48,7 +52,7 @@ export default function Button(props: ButtonProps) {
     <Plate
       as="button"
       ref={props.ref as Ref<HTMLElement>}
-      class={twMerge(props.size === "sm" && "h-12", props.class)}
+      class={cn(props.size === "sm" && "h-12", props.class)}
       selected={props.selected}
       pressed={pressed() && props.selected}
       gradient={props.gradient}

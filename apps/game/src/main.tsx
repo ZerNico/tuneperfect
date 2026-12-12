@@ -1,6 +1,6 @@
+import { render } from "@solidjs/web";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { createRouter, RouterProvider } from "@tanstack/solid-router";
-import { render } from "solid-js/web";
 
 import { RouteError } from "./components/route-error";
 import { native } from "./lib/native/client";
@@ -13,7 +13,14 @@ import "./styles.css";
 forwardConsole("warn", (message) => native.app.log({ level: "warn", message }));
 forwardConsole("error", (message) => native.app.log({ level: "error", message }));
 // A promise that fails with nobody waiting on it would otherwise never reach the log file.
-window.addEventListener("unhandledrejection", (event) => console.error("Unhandled rejection:", event.reason));
+window.addEventListener("unhandledrejection", (event) => {
+  // A route's view transition is skipped when the next navigation starts before it ran: nothing went wrong.
+  if (event.reason instanceof DOMException && event.reason.name === "AbortError") {
+    event.preventDefault();
+    return;
+  }
+  console.error("Unhandled rejection:", event.reason);
+});
 
 const posthogToken = import.meta.env.VITE_POSTHOG_TOKEN;
 if (posthogToken) void initPostHog(posthogToken);

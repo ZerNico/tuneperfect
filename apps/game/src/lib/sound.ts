@@ -1,4 +1,5 @@
 import { Howl } from "howler";
+import { untrack } from "solid-js";
 
 import SoundConfirm from "~/assets/sounds/confirm.mp3?url";
 import SoundCountTick from "~/assets/sounds/count-tick.ogg?url";
@@ -62,7 +63,8 @@ interface PlaySoundOptions {
 
 export function playSound(name: SoundName, options: PlaySoundOptions = {}) {
   const definition = sounds[name];
-  const volume = settingsStore.getVolume(definition.category) * definition.gain * (options.gain ?? 1);
+  // A peek: sounds are played from handlers and effects, and the volume at that moment is all that counts.
+  const volume = untrack(() => settingsStore.getVolume(definition.category)) * definition.gain * (options.gain ?? 1);
   if (volume <= 0) {
     return;
   }

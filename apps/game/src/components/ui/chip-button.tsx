@@ -1,6 +1,8 @@
-import { type Component, type JSX, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import type { JSX } from "@solidjs/web";
+import { Dynamic } from "@solidjs/web";
+import { type Component, Show } from "solid-js";
+
+import { cn } from "~/lib/cn";
 
 interface ChipButtonProps {
   icon?: Component<{ class?: string }>;
@@ -24,7 +26,7 @@ export default function ChipButton(props: ChipButtonProps) {
       type={props.static ? undefined : "button"}
       aria-label={props.label}
       onClick={() => props.onClick?.()}
-      class={twMerge(
+      class={cn(
         "group inline-flex h-[2.6cqw] shrink-0 items-center rounded-[0.9cqw] bg-black/25 ring-1 ring-white/10 backdrop-blur-md ring-inset",
         !props.static && "cursor-pointer transition-[scale,background-color] hover:bg-black/40 active:scale-95",
         props.class,

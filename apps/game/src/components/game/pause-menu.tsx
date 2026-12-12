@@ -1,4 +1,5 @@
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import Menu, { type MenuItem } from "../menu";
@@ -48,10 +49,9 @@ export default function PauseMenu(props: PauseMenuProps) {
 
   return (
     <div
-      class="h-full w-full p-16"
-      classList={{
+      class={cn("h-full w-full p-16", {
         [props.class || ""]: true,
-      }}
+      })}
     >
       <Menu items={menuItems()} layer={1} gradient={props.gradient} />
     </div>

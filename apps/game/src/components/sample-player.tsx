@@ -1,4 +1,4 @@
-import { createEffect, on, onCleanup } from "solid-js";
+import { createEffect, onSettled } from "solid-js";
 
 import { getAudioContext } from "~/lib/audio/context";
 import { normalizationGain } from "~/lib/audio/loudness";
@@ -104,47 +104,43 @@ export default function SamplePlayer(props: SamplePlayerProps) {
   };
 
   createEffect(
-    on(
-      () => props.url,
-      (url) => {
-        unload();
-        if (!url) return;
-        normalization.gain.cancelScheduledValues(context.currentTime);
-        normalization.gain.value = measuredGains.get(url) ?? DEFAULT_GAIN;
-        audio.src = url;
-      },
-    ),
+    () => props.url,
+    (url) => {
+      unload();
+      if (!url) return;
+      normalization.gain.cancelScheduledValues(context.currentTime);
+      normalization.gain.value = measuredGains.get(url) ?? DEFAULT_GAIN;
+      audio.src = url;
+    },
   );
 
   createEffect(
-    on(
-      () => (props.playing ? props.url : null),
-      (url) => {
-        if (url) {
-          // Resolves once audio is flowing, so the fade starts with the sound.
-          audio.play().then(
-            () => {
-              fadeTo(1);
-              measure(url);
-            },
-            // A newer source or a pause got in first.
-            () => {},
-          );
-        } else if (!audio.paused) {
-          fadeTo(0, () => audio.pause());
-        }
-      },
-    ),
+    () => (props.playing ? props.url : null),
+    (url) => {
+      if (url) {
+        // Resolves once audio is flowing, so the fade starts with the sound.
+        audio.play().then(
+          () => {
+            fadeTo(1);
+            measure(url);
+          },
+          // A newer source or a pause got in first.
+          () => {},
+        );
+      } else if (!audio.paused) {
+        fadeTo(0, () => audio.pause());
+      }
+    },
   );
 
   createEffect(
-    on(
-      () => props.volume,
-      (value) => volume.gain.setTargetAtTime(value, context.currentTime, 0.02),
-    ),
+    () => props.volume,
+    (value) => {
+      volume.gain.setTargetAtTime(value, context.currentTime, 0.02);
+    },
   );
 
-  onCleanup(() => {
+  onSettled(() => () => {
     unload();
     meter.dispose();
     for (const node of [source, normalization, fade, volume]) node.disconnect();

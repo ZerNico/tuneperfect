@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal, For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import IconStar from "~icons/ph/star-fill";
 import IconStarHalf from "~icons/ph/star-half-fill";
 
@@ -9,6 +8,7 @@ import { createSongBrowserState, SongBrowser } from "~/components/song-select/so
 import { CHIP, type SongInfo } from "~/components/song-select/song-title";
 import { createPreviewSlots } from "~/hooks/preview-slots";
 import type { SortOption } from "~/hooks/use-song-filter";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { native, safe } from "~/lib/native/client";
 import { usdbSampleUrl } from "~/lib/native/media";
@@ -56,12 +56,19 @@ export default function OnlineSearchScreen() {
     (entry) => `${entry.songId}:${entry.sampleUrl}`,
   );
 
+  // Back stays available while a song loads: once the screen is gone, its answer is dropped.
+  let left = false;
+  onSettled(() => () => {
+    left = true;
+  });
+
   const play = async (entry: UsdbSearchEntry) => {
     if (startingGame()) return;
     setStartingGame(true);
     playSound("confirm");
 
     const [error, usdbSong] = await safe(native.usdb.getSong({ songId: entry.songId }));
+    if (left) return;
     if (error) {
       console.error("Failed to load online song:", error);
       notify({ message: t("online.loadFailed"), intent: "error" });
@@ -125,7 +132,7 @@ function RatingStars(props: { rating: number }) {
   const empty = () => 5 - full() - (half() ? 1 : 0);
 
   return (
-    <span class={twMerge(CHIP, "gap-[0.15cqw] bg-black/30 text-yellow-300")}>
+    <span class={cn(CHIP, "gap-[0.15cqw] bg-black/30 text-yellow-300")}>
       <For each={Array.from({ length: full() })}>{() => <IconStar />}</For>
       <Show when={half()}>
         <IconStarHalf />

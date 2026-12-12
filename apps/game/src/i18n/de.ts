@@ -79,6 +79,7 @@ const de = {
     noClub: "Kein Club",
     recreateLobby: "Lobby neu erstellen",
     remoteControl: "Fernsteuerung",
+    clubsFailed: "Die Clubs konnten nicht geladen werden",
   },
   select: {
     title: "Auswahl",
@@ -269,6 +270,9 @@ const de = {
         phoneTiming: "Timing am Handy einstellen",
         phoneHint:
           "Scanne den QR-Code auf dem Startbildschirm, um der Lobby beizutreten. Nach der Liedauswahl legst du fest, wer hier singt. Das Handy wird beim Liedstart zum Mikro.",
+        reloadDevices: "Mikrofone neu laden",
+        devicesFailed: "Die Mikrofone konnten nicht aufgelistet werden",
+        retry: "Erneut versuchen",
       },
       localPlayers: {
         title: "Lokale Spieler",

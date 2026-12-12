@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
+import { createMemo } from "solid-js";
 
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
@@ -18,7 +19,7 @@ export default function QuitScreen() {
     navigate({ to: "/home" });
   };
 
-  const menuItems: MenuItem[] = [
+  const menuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("common.no"),
@@ -29,7 +30,7 @@ export default function QuitScreen() {
       label: t("common.yes"),
       action: closeGame,
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -41,7 +42,7 @@ export default function QuitScreen() {
         <div class="flex items-end justify-center">
           <div class="text-center text-5xl font-bold">{t("quit.message")}</div>
         </div>
-        <Menu items={menuItems} onBack={onBack} />
+        <Menu items={menuItems()} onBack={onBack} />
       </div>
     </Layout>
   );

@@ -1,8 +1,10 @@
-import { type Accessor, createContext, type Setter, useContext } from "solid-js";
+import { type Accessor, createContext, type Setter, type Store, useContext } from "solid-js";
 
 import type { PitchTimeline } from "~/lib/audio/pitch-timeline";
 import type { Song } from "~/lib/ultrastar/song";
-import type { PlayerStats, Score } from "~/stores/round";
+import type { Score } from "~/stores/round";
+
+import type { PlayerSession } from "./player-session";
 
 export interface GameContextValue {
   start: () => Promise<boolean>;
@@ -17,16 +19,13 @@ export interface GameContextValue {
   song: Accessor<Song | undefined>;
   currentTime: Accessor<number>;
   duration: Accessor<number>;
-  scores: Accessor<Score[]>;
-  addScore: (index: number, type: "normal" | "golden" | "bonus", value: number) => void;
-  stats: Accessor<PlayerStats[]>;
-  setPlayerStats: (index: number, stats: PlayerStats) => void;
+  /** Each player slot's score, reactive per player. */
+  scores: Store<readonly Score[]>;
+  /** The scoring of a player slot (none for an empty slot). */
+  session: (index: number) => PlayerSession | undefined;
   preferInstrumental: Accessor<boolean>;
   setPreferInstrumental: Setter<boolean>;
-  pitches: Accessor<(number | null)[]>;
   playerCount: Accessor<number>;
-  /** True once the song ended and the last pitch sample is in: players score what's left of it. */
-  finishing?: Accessor<boolean>;
   /** Current scoring offset in milliseconds for this player. */
   micDelay?: (index: number) => number;
   /** The live pitch of a mic (by player slot) in song time, in the scrolling view. */
@@ -38,10 +37,5 @@ export interface GameContextValue {
 export const GameContext = createContext<GameContextValue>();
 
 export function useGame() {
-  const context = useContext(GameContext);
-  if (!context) {
-    throw new Error("useGame must be used within a GameProvider");
-  }
-
-  return context;
+  return useContext(GameContext);
 }

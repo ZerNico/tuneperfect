@@ -1,6 +1,8 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
-import { createRAF } from "@solid-primitives/raf";
-import { access, type MaybeAccessor } from "@solid-primitives/utils";
+import { createSignal } from "solid-js";
+
+import { createFrameLoop } from "~/lib/frame-loop";
+import { access, type MaybeAccessor } from "~/lib/utils/access";
 
 export type GamepadButton =
   | "A"
@@ -161,10 +163,9 @@ export function createGamepad(options: MaybeAccessor<CreateGamepadOptions>) {
   makeEventListener(window, "gamepaddisconnected", handleGamepadDisconnected);
   // Only poll while a gamepad is known: Chromium reports one after its first button press
   // (`gamepadconnected`), and a frame loop without one would keep the renderer from ever idling.
-  const [running, start, stop] = createRAF(updateGamepadState);
+  const [polling, setPolling] = createSignal(buttonStates.size > 0);
   function syncPolling() {
-    if (buttonStates.size > 0 && !running()) start();
-    else if (buttonStates.size === 0 && running()) stop();
+    setPolling(buttonStates.size > 0);
   }
-  syncPolling();
+  createFrameLoop(updateGamepadState, polling);
 }

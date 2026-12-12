@@ -1,16 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import type MiniSearch from "minisearch";
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  createSignal,
-  type JSX,
-  Match,
-  on,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import IconCoverflow from "~icons/ph/cards-fill";
 import IconDices from "~icons/ph/dice-five-fill";
 import IconMenu from "~icons/ph/list-bold";
@@ -39,7 +29,6 @@ import {
 import { t } from "~/lib/i18n";
 import { OK, STALE, useRemoteExtras } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
-import { nearestSurvivorIndex } from "~/lib/utils/array";
 import { formatDecade, getFacets, typeLabel } from "~/lib/utils/song-facets";
 import { settingsStore } from "~/stores/settings";
 
@@ -49,9 +38,10 @@ import { FilterPopup } from "./filter-popup";
 import { MenuPopup, type MenuPopupItem } from "./menu-popup";
 import { SearchButton } from "./search-button";
 import { SCOPE_OPTIONS, SearchPopup } from "./search-popup";
+import { reconcileSelection, type Selection } from "./selection";
 import { SongCard, SongGridCard } from "./song-card";
-import { SongGrid, type SongGridRef } from "./song-grid";
-import { SongScroller, type SongScrollerRef } from "./song-scroller";
+import { SongGrid } from "./song-grid";
+import { SongScroller } from "./song-scroller";
 import { type SongInfo, SongTitle } from "./song-title";
 import { SortSelect } from "./sort-select";
 
@@ -119,9 +109,8 @@ interface SongBrowserProps<T extends SongLike> {
  * keyboard/gamepad/mouse controls.
  */
 export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
-  // The state object and filter configuration are fixed for the browser's lifetime.
-  // oxlint-disable-next-line solid/reactivity
-  const state = props.state;
+  // The state object is fixed for the browser's lifetime (its signals are what changes).
+  const state = untrack(() => props.state);
   const [openPanel, setOpenPanel] = createSignal<"search" | "filter" | "menu" | null>(null);
   const togglePanel = (panel: "search" | "filter" | "menu") =>
     setOpenPanel((current) => (current === panel ? null : panel));
@@ -136,37 +125,41 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
     filters: state.filters,
   });
 
-  /**
-   * Where the selection goes when the selected song drops out of the results: a song that left
-   * the library hands it to its neighbour, one the search or filters hide to the first result.
-   * The grid and coverflow ask the same, so all three agree without a null in between.
-   */
-  const fallbackIndex = (previous: T[] | undefined, items: T[], missingId: string) => {
-    if (!previous || untrack(() => props.items).some((item) => props.getId(item) === missingId)) return 0;
-    return nearestSurvivorIndex(previous, items, missingId, props.getId);
-  };
-
-  // Built once per result list, so moving through the songs is a lookup instead of a search.
-  const itemsById = createMemo(() => new Map(filteredItems().map((item) => [props.getId(item), item])));
-  // Remembers the results it was picked from, for the fallback when they change.
-  const selection = createMemo<{ items: T[]; item: T | null }>((previous) => {
-    const id = state.selectedId();
-    const items = filteredItems();
-    const found = id === null ? undefined : itemsById().get(id);
-    const index = found || id === null ? 0 : untrack(() => fallbackIndex(previous?.items, items, id));
-    return { items, item: found ?? items[index] ?? null };
-  });
-  const selected = createMemo(() => selection().item);
+  // The one selection the grid and coverflow show: they report picks by index and follow changes of it. Built
+  // from the last pick and the results, so a song that leaves the library hands it to its neighbour (see
+  // `reconcileSelection`) without the views having to agree on it.
+  const selection = createMemo<Selection<T>>((previous) =>
+    reconcileSelection(previous, filteredItems(), state.selectedId(), props.getId, (id) =>
+      untrack(() => props.items).some((item) => props.getId(item) === id),
+    ),
+  );
+  const selectedIndex = () => selection().index;
+  const selected = createMemo(() => selection().items[selection().index] ?? null);
   const selectedInfo = createMemo(() => {
     const item = selected();
     return item ? props.describe(item) : null;
   });
 
-  // The one place that reports the selection: the grid and coverflow only update the id,
-  // and unmount without reporting when nothing matches.
-  createEffect(on(selected, (item) => props.onSelectedChange?.(item)));
+  // The one place that reports the selection. Only a song it fell back to (the pick left the results) is
+  // remembered as the new pick, so the next visit (the local library keeps its state) comes back to it. Picks
+  // themselves are written by `select`, not relayed from here.
+  createEffect(
+    () => {
+      const item = selected();
+      return { item, id: item ? props.getId(item) : null, picked: state.selectedId(), report: props.onSelectedChange };
+    },
+    ({ item, id, picked, report }) => {
+      report?.(item);
+      if (id && id !== picked) state.setSelectedId(id);
+    },
+  );
 
-  const handleSelectionChange = (item: T | null) => state.setSelectedId(item ? props.getId(item) : null);
+  /** Selects the result at `index` (a move in the grid or coverflow): an action, so it reads everything as it is. */
+  const select = (index: number) =>
+    untrack(() => {
+      const item = filteredItems()[index];
+      if (item) state.setSelectedId(props.getId(item));
+    });
 
   const view = (): SongBrowserView => settingsStore.general().songSelectStyle;
   const toggleView = () =>
@@ -187,13 +180,9 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
     },
     ...(props.menuItems ?? []),
   ];
-  let gridRef: SongGridRef<T> | undefined;
-  let scrollerRef: SongScrollerRef<T> | undefined;
-
   const selectRandom = () => {
-    // The grid/coverflow reports the new song like any other move.
-    if (view() === "grid") gridRef?.goToRandomSong();
-    else scrollerRef?.goToRandomSong();
+    // The grid or coverflow jumps there like after any other change of the selection.
+    select(Math.floor(Math.random() * filteredItems().length));
     playSound("select");
   };
 
@@ -411,11 +400,8 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
             <div class="relative flex h-full min-h-0 gap-8">
               <div class="relative -ml-8 w-1/2">
                 <SongGrid
-                  ref={gridRef}
                   items={filteredItems()}
-                  getId={props.getId}
-                  initialId={state.selectedId() ?? undefined}
-                  fallbackIndex={fallbackIndex}
+                  selectedIndex={selectedIndex()}
                   class="absolute inset-0"
                   renderCard={(item, isSelected) => (
                     <SongGridCard
@@ -425,7 +411,7 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
                       lazy={props.lazyCovers}
                     />
                   )}
-                  onSelectedItemChange={handleSelectionChange}
+                  onSelect={select}
                   onConfirm={props.onConfirm}
                 />
               </div>
@@ -446,16 +432,14 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
                 <div class="flex h-full gap-2">{untrack(() => props.side?.(selected, "coverflow"))}</div>
               </div>
               <SongScroller
-                ref={scrollerRef}
                 items={filteredItems()}
                 getId={props.getId}
-                initialId={state.selectedId() ?? undefined}
-                fallbackIndex={fallbackIndex}
+                selectedIndex={selectedIndex()}
                 // 10cqw past each stage edge, fading out there: wide windows see covers drift into the
                 // letterbox instead of a hard cut. Slots shrink to match so covers stay 12cqw wide.
                 itemSize={0.1}
                 class="-mx-[calc(4rem+10cqw)] h-80 w-[120cqw] [mask-image:linear-gradient(90deg,transparent,black_10cqw,black_calc(100%_-_10cqw),transparent)]"
-                onCenteredItemChange={handleSelectionChange}
+                onCenteredItemChange={(_, index) => select(index)}
                 onConfirm={props.onConfirm}
               >
                 {(item, _index, itemState) => (

@@ -1,4 +1,5 @@
-import { createMemo, createSignal, For, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For } from "solid-js";
 import IconArrowBigDown from "~icons/ph/arrow-fat-down-fill";
 import IconArrowBigLeft from "~icons/ph/arrow-fat-left-fill";
 import IconArrowBigUp from "~icons/ph/arrow-fat-up-fill";
@@ -9,6 +10,7 @@ import IconGamepadX from "~icons/sing/gamepad-x";
 
 import { useNavigation } from "~/hooks/navigation";
 import { useTextInput } from "~/hooks/use-text-input";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 interface VirtualKeyboardProps {
@@ -180,14 +182,16 @@ export function VirtualKeyboard(props: VirtualKeyboardProps) {
               return (
                 <button
                   type="button"
-                  class="relative flex h-[2.4cqw] cursor-pointer items-center justify-center rounded-[0.5cqw] text-base font-bold transition-[scale,background-color] duration-100"
-                  classList={{
-                    "gradient-settings bg-linear-to-r focus-glow": selected(),
-                    "scale-110": selected() && !pressed(),
-                    "scale-95": selected() && pressed(),
-                    "bg-white/15": !selected() && !!key.highlight,
-                    "bg-white/6": !selected() && !key.highlight,
-                  }}
+                  class={cn(
+                    "relative flex h-[2.4cqw] cursor-pointer items-center justify-center rounded-[0.5cqw] text-base font-bold transition-[scale,background-color] duration-100",
+                    {
+                      "gradient-settings bg-linear-to-r focus-glow": selected(),
+                      "scale-110": selected() && !pressed(),
+                      "scale-95": selected() && pressed(),
+                      "bg-white/15": !selected() && !!key.highlight,
+                      "bg-white/6": !selected() && !key.highlight,
+                    },
+                  )}
                   style={{ "grid-column": `span ${key.colSpan || 1}` }}
                   onMouseEnter={() => setPosition({ row: rowIndex(), col: colIndex() })}
                   onPointerDown={(event) => {

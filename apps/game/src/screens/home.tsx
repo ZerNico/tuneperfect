@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import IconConfetti from "~icons/ph/confetti-fill";
 import IconGear from "~icons/ph/gear-six-fill";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
@@ -21,7 +21,8 @@ const MAX_LOBBY_AVATARS = 6;
 
 export default function HomeScreen() {
   const navigate = useNavigate();
-  const cards: ModeCardItem[] = [
+  // A memo: the labels follow the language.
+  const cards = createMemo((): ModeCardItem[] => [
     {
       label: t("sing.title"),
       gradient: "gradient-sing",
@@ -67,7 +68,7 @@ export default function HomeScreen() {
         navigate({ to: "/settings" });
       },
     },
-  ];
+  ]);
 
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
 
@@ -98,7 +99,7 @@ export default function HomeScreen() {
         <div class="flex h-[24cqh] shrink-0 justify-end">
           <Show when={lobbyStore.lobby()}>{(lobby) => <JoinPanel code={lobby().lobby.id} />}</Show>
         </div>
-        <ModeCardRow class="grow" cards={cards} onBack={() => navigate({ to: "/quit" })} />
+        <ModeCardRow class="grow" cards={cards()} onBack={() => navigate({ to: "/quit" })} />
       </div>
     </Layout>
   );

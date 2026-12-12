@@ -1,5 +1,5 @@
-import { For, type JSX, Show } from "solid-js";
-import { Motion } from "solid-motionone";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 
 import { createClickOutside } from "~/hooks/click-outside";
 import { createListNavigation } from "~/hooks/list-navigation";
@@ -48,12 +48,8 @@ export function MenuPopup(props: MenuPopupProps) {
 
   return (
     <div class="absolute top-full right-0 z-20 mt-2" ref={popupRef}>
-      <Motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        class="w-70 rounded-2xl glass p-2"
-      >
+      {/* Slides in once opened; closing removes it at once (it's unmounted with its navigation). */}
+      <div class="w-70 rounded-2xl glass p-2 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
         <div class="flex flex-col gap-1">
           <For each={props.items}>
             {(option, index) => (
@@ -78,7 +74,7 @@ export function MenuPopup(props: MenuPopupProps) {
             )}
           </For>
         </div>
-      </Motion.div>
+      </div>
     </div>
   );
 }

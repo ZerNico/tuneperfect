@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Navigate, useNavigate, getRouteApi } from "@tanstack/solid-router";
-import { Match, Switch } from "solid-js";
+import { createMemo, Match, onSettled, Switch } from "solid-js";
 
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
@@ -8,7 +8,7 @@ import Menu, { select, type MenuItem } from "~/components/menu";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
-import { lobbyQueryOptions } from "~/lib/queries";
+import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { lobbyStore } from "~/stores/lobby";
 import { webrtcStore } from "~/stores/webrtc";
 
@@ -21,7 +21,13 @@ export default function RouteScreen() {
   const queryClient = useQueryClient();
 
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
-  const user = () => lobbyQuery.data?.users.find((user) => user.id === params().id);
+  const user = () => queryDataOr(lobbyQuery, null)?.users.find((user) => user.id === params().id);
+
+  // Set when the screen is left: a kick that finishes afterwards must not navigate.
+  let left = false;
+  onSettled(() => () => {
+    left = true;
+  });
 
   const kickUserMutation = useMutation(() =>
     client.lobby.kickUser.mutationOptions({
@@ -30,12 +36,13 @@ export default function RouteScreen() {
         webrtcStore.closeConnection(variables.userId);
         lobbyStore.setRemoteControl(variables.userId, false);
         await queryClient.invalidateQueries(lobbyQueryOptions());
-        navigate({ to: "/lobby" });
+        if (!left) navigate({ to: "/lobby" });
       },
     }),
   );
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     // Lets them drive the whole game from their phone, menus included.
     select({
       label: t("lobby.remoteControl"),
@@ -54,10 +61,10 @@ export default function RouteScreen() {
           return;
         }
 
-        kickUserMutation.mutate({ userId: u.id });
+        void kickUserMutation.mutate({ userId: u.id });
       },
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -67,7 +74,7 @@ export default function RouteScreen() {
     >
       <Switch>
         <Match when={user()}>
-          <Menu items={menuItems} onBack={onBack} gradient="gradient-lobby" />
+          <Menu items={menuItems()} onBack={onBack} gradient="gradient-lobby" />
         </Match>
         <Match when={!lobbyQuery.isPending && !user()}>
           <Navigate to="/lobby" />

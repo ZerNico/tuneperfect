@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMemo, createSignal } from "solid-js";
 
+import type { Difficulty } from "~/lib/game/pitch";
 import { client } from "~/lib/orpc";
-import { highscoreQueryOptions } from "~/lib/queries";
+import { highscoreQueryKeyRoot, highscoreQueryOptions } from "~/lib/queries";
 import type { User } from "~/lib/types";
 import { getMaxScore, getRelativeScore, getTier, MAX_POSSIBLE_SCORE, type TierId } from "~/lib/utils/score";
 import { isGuestUser, isLocalUser } from "~/lib/utils/user";
@@ -10,6 +11,11 @@ import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
 import { createEmptyStats, type PlayerStats, roundStore, type Score } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
+
+/** How long the score screen waits for the online scores from before the round (for the record badges). */
+const PREVIOUS_SCORES_TIMEOUT_MS = 5000;
+/** An upload that takes longer than this is given up. */
+const UPLOAD_TIMEOUT_MS = 10_000;
 
 export interface PlayerResult {
   player: User;
@@ -22,7 +28,8 @@ export interface PlayerResult {
 /**
  * Everything the results screen needs about the finished round: each player's
  * total (summed over a medley), tier and stats, plus highscores. Also saves the
- * new scores and remembers each player's previous best to detect new records.
+ * new scores (locally right away, online on the side) and remembers each player's
+ * previous best to detect new records.
  */
 export function useRoundResults() {
   const results = () => roundStore.results();
@@ -91,10 +98,14 @@ export function useRoundResults() {
   const topScore = createMemo(() => Math.max(0, ...players().map((result) => result.total)));
 
   const onlineEnabled = () => tracksHighscore() && !!songHash();
+  const queryClient = useQueryClient();
   const onlineHighscores = useQuery(() => {
     const options = highscoreQueryOptions(songHash() ?? "", difficulty());
     return { ...options, enabled: onlineEnabled() };
   });
+  // Reading a disabled (medley) or loading query's data would wait for it; the list shows the
+  // local scores until the online ones are in.
+  const onlineScores = () => (onlineEnabled() && onlineHighscores.isSuccess ? onlineHighscores.data : null);
 
   /** Online and local highscores plus this round's scores (the list de-duplicates per player). */
   const highscores = () => {
@@ -102,7 +113,7 @@ export function useRoundResults() {
     if (!tracksHighscore() || !hash) return [];
 
     return [
-      ...(onlineHighscores.data ?? []),
+      ...(onlineScores() ?? []),
       ...localStore.getScoresForSong(hash, difficulty()),
       ...players()
         .filter((result) => !isGuestUser(result.player) && result.total > 0)
@@ -112,7 +123,7 @@ export function useRoundResults() {
 
   // Each player's best before this round, captured before the new scores are saved.
   const [previousBest, setPreviousBest] = createSignal<ReadonlyMap<string, number>>(new Map());
-  const rememberBest = (scores: { user: User; score: number }[]) => {
+  const rememberBest = (scores: readonly { user: User; score: number }[]) => {
     setPreviousBest((previous) => {
       const next = new Map(previous);
       for (const { user, score } of scores) {
@@ -123,71 +134,75 @@ export function useRoundResults() {
     });
   };
 
-  const save = useMutation(() => ({
-    mutationFn: async () => {
-      const hash = songHash();
-      if (!tracksHighscore() || !hash) return;
-
-      const online: Promise<unknown>[] = [];
-      for (const result of players()) {
-        if (isGuestUser(result.player) || result.total <= 0) continue;
-
-        if (isLocalUser(result.player)) {
-          localStore.addScore(result.player.id, hash, difficulty(), result.total);
-          continue;
-        }
-
-        // API users can only be saved with a lobby connection.
-        if (!lobbyStore.lobby()) continue;
-
-        online.push(
-          client.highscore.setHighscore.call({
-            hash,
-            userId: result.player.id.toString(),
-            score: result.total,
-            difficulty: difficulty(),
-          }),
-        );
-      }
-
-      // One failed upload (someone left the lobby, the API is down) mustn't skip the others.
-      for (const outcome of await Promise.allSettled(online)) {
-        if (outcome.status === "rejected") console.error("Failed to save an online highscore:", outcome.reason);
-      }
-    },
-  }));
-
-  const [committed, setCommitted] = createSignal(false);
-  const onlineSettled = () => !onlineEnabled() || !onlineHighscores.isPending;
-
-  // Saves once the online scores are in (the query never fails, it returns null offline), so
-  // they are the ones from before this round and a record is never missed.
-  createEffect(() => {
-    if (!committed() || !onlineSettled() || !save.isIdle) return;
-
-    const online = onlineHighscores.data;
-    if (online) rememberBest(online);
-    save.mutate();
-  });
-
   const isNewRecord = (result: PlayerResult) => {
     if (!tracksHighscore() || isGuestUser(result.player)) return false;
     const best = previousBest().get(String(result.player.id));
     return best !== undefined && result.total > best;
   };
 
-  /** Call once when the screen opens: marks songs as played and saves the scores. */
+  let committed = false;
+  /**
+   * Call once when the screen opens: marks the songs as played and saves the local scores right
+   * away, whatever the network does. Online scores are uploaded on the side, best effort: the
+   * screen never waits for them.
+   */
   const commit = () => {
+    if (committed) return;
+    committed = true;
+
     for (const result of results()) {
       localStore.markSongPlayed(result.song.song.hash);
     }
 
     const hash = songHash();
-    if (tracksHighscore() && hash) {
-      rememberBest(localStore.getScoresForSong(hash, difficulty()));
+    if (!tracksHighscore() || !hash) return;
+
+    const level = difficulty();
+    const scored = players().filter((result) => !isGuestUser(result.player) && result.total > 0);
+    rememberBest(localStore.getScoresForSong(hash, level));
+    for (const result of scored) {
+      if (isLocalUser(result.player)) localStore.addScore(result.player.id, hash, level, result.total);
     }
 
-    setCommitted(true);
+    // API users can only be saved with a lobby connection.
+    const online = lobbyStore.lobby() ? scored.filter((result) => !isLocalUser(result.player)) : [];
+    if (online.length === 0) return;
+
+    void uploadOnline(
+      hash,
+      level,
+      online.map((result) => ({ userId: result.player.id.toString(), score: result.total })),
+    );
+  };
+
+  const uploadOnline = async (
+    hash: string,
+    level: Difficulty,
+    scores: readonly { userId: string; score: number }[],
+  ) => {
+    // The online scores from before this round decide the new-record badges, so they're read
+    // before uploading. A slow or missing connection only costs the badge, never the upload.
+    const options = highscoreQueryOptions(hash, level);
+    const previous = await Promise.race([
+      queryClient.fetchQuery({ ...options, retry: false }).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), PREVIOUS_SCORES_TIMEOUT_MS)),
+    ]);
+    if (previous) rememberBest(previous);
+
+    // One failed upload (someone left the lobby, the API is down) mustn't skip the others.
+    const outcomes = await Promise.allSettled(
+      scores.map(({ userId, score }) =>
+        client.highscore.setHighscore.call(
+          { hash, userId, score, difficulty: level },
+          { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) },
+        ),
+      ),
+    );
+    for (const outcome of outcomes) {
+      if (outcome.status === "rejected") console.error("Failed to save an online highscore:", outcome.reason);
+    }
+    // Song select and the next score screen show the new scores.
+    void queryClient.invalidateQueries({ queryKey: highscoreQueryKeyRoot });
   };
 
   return {
@@ -198,6 +213,5 @@ export function useRoundResults() {
     highscores,
     isNewRecord,
     commit,
-    saving: () => committed() && (save.isIdle || save.isPending),
   };
 }

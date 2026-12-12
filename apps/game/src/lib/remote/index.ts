@@ -6,9 +6,10 @@ import {
   type RemoteAction,
   type RemoteState,
 } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createRoot, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createRoot, createSignal, onSettled, runWithOwner, untrack } from "solid-js";
 
 import { activeActions, cancelRemote, pressRemote, topLayer } from "~/hooks/navigation";
+import { watchState } from "~/lib/utils/watch-state";
 import { lobbyStore } from "~/stores/lobby";
 
 /**
@@ -56,13 +57,17 @@ export const STALE: ActResult = { ok: false, reason: "stale" };
 export const UNAVAILABLE: ActResult = { ok: false, reason: "unavailable" };
 export const OK: ActResult = { ok: true };
 
-const [surfaces, setSurfaces] = createSignal<RemoteSurface[]>([]);
+// Registries, written once the registering component has settled and again when it goes away (during disposal,
+// hence `ownedWrite`).
+const [surfaces, setSurfaces] = createSignal<RemoteSurface[]>([], { ownedWrite: true });
 const activeSurface = () => surfaces().at(-1);
 
 /** Offers phones `surface` while the calling component is mounted. */
 export function useRemoteSurface(surface: RemoteSurface) {
-  setSurfaces((current) => [...current, surface]);
-  onCleanup(() => setSurfaces((current) => current.filter((other) => other !== surface)));
+  onSettled(() => {
+    setSurfaces((current) => [...current, surface]);
+    return () => setSurfaces((current) => current.filter((other) => other !== surface));
+  });
 }
 
 interface ExtrasRegistration {
@@ -72,13 +77,15 @@ interface ExtrasRegistration {
 }
 
 let nextExtrasId = 0;
-const [extrasList, setExtrasList] = createSignal<ExtrasRegistration[]>([]);
+const [extrasList, setExtrasList] = createSignal<ExtrasRegistration[]>([], { ownedWrite: true });
 
 /** Offers phones with full control `extras` while the calling component is mounted. */
 export function useRemoteExtras(extras: RemoteExtras) {
   const registration = { id: `x${nextExtrasId++}`, extras };
-  setExtrasList((current) => [...current, registration]);
-  onCleanup(() => setExtrasList((current) => current.filter((other) => other !== registration)));
+  onSettled(() => {
+    setExtrasList((current) => [...current, registration]);
+    return () => setExtrasList((current) => current.filter((other) => other !== registration));
+  });
 }
 
 /** The newest registration of the input layer (or layer-less) offering `kind` right now. */
@@ -146,11 +153,16 @@ const remoteActions = () =>
     return enabled === undefined ? [] : [{ action, enabled }];
   });
 
-const [screen, setScreen] = createSignal("");
+/** Where the screen path comes from: registered by the root screen (written while it goes away, hence ownedWrite). */
+const [screenSource, setScreenSource] = createSignal<{ read: () => string } | null>(null, { ownedWrite: true });
+const screen = () => screenSource()?.read() ?? "";
 
 /** Tells phones which screen the game is on; the root screen calls this with the route's path. */
 export function useRemoteScreen(path: () => string) {
-  createEffect(() => setScreen(path()));
+  onSettled(() => {
+    setScreenSource({ read: path });
+    return () => setScreenSource(null);
+  });
 }
 
 /** What `userId`'s phone shows; reactive. */
@@ -193,51 +205,27 @@ const watchers = new Map<string, number>();
 
 /** `userId`'s state now and after every change, until `signal` aborts. Changes in between collapse into the latest. */
 export async function* watchRemote(userId: string, signal?: AbortSignal): AsyncGenerator<RemoteState> {
-  let pending: RemoteState | undefined;
-  let sent = "";
-  let wake: (() => void) | undefined;
-
-  const dispose = createRoot((dispose) => {
-    createEffect(() => {
-      const state = stateFor(userId);
-      // Surfaces recompute on unrelated changes; only send what's actually new.
-      const serialized = JSON.stringify(state);
-      if (serialized === sent) return;
-      sent = serialized;
-      pending = state;
-      wake?.();
-    });
-    // Losing full control mid-press: the release won't count anymore, so let go now.
-    createEffect(
-      on(
+  // Losing full control mid-press: the release won't count anymore, so let go now.
+  const disposeControl = runWithOwner(null, () =>
+    createRoot((dispose) => {
+      createEffect(
         () => hasFullControl(userId),
         (full) => {
           if (!full) cancelRemote(userId);
         },
         { defer: true },
-      ),
-    );
-    return dispose;
-  });
+      );
+      return dispose;
+    }),
+  );
   watchers.set(userId, (watchers.get(userId) ?? 0) + 1);
-  const onAbort = () => wake?.();
-  signal?.addEventListener("abort", onAbort);
 
   try {
-    for (;;) {
-      if (signal?.aborted) return;
-      if (!pending) {
-        await new Promise<void>((resolve) => (wake = resolve));
-        wake = undefined;
-        continue;
-      }
-      const next = pending;
-      pending = undefined;
-      yield next;
-    }
+    // Surfaces recompute on unrelated changes; watchState only sends what's actually new.
+    // oxlint-disable-next-line solid/reactivity -- watchState tracks it in its own root
+    yield* watchState(() => stateFor(userId), { signal });
   } finally {
-    signal?.removeEventListener("abort", onAbort);
-    dispose();
+    disposeControl();
     const left = (watchers.get(userId) ?? 1) - 1;
     if (left > 0) watchers.set(userId, left);
     else {

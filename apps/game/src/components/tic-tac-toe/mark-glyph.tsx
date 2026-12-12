@@ -1,5 +1,7 @@
-import { type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { getColorVar } from "~/lib/utils/color";
 import type { Mark } from "~/stores/party/tic-tac-toe";
 
@@ -20,8 +22,7 @@ export default function MarkGlyph(props: MarkGlyphProps) {
     // overflow-visible: the shadow spreads past the viewBox, and SVG clips it there by default (a hard square).
     <svg
       viewBox="0 0 100 100"
-      class={`overflow-visible ${props.class ?? ""}`}
-      classList={props.classList}
+      class={cn("overflow-visible", props.class, props.classList)}
       style={props.style}
       aria-hidden="true"
     >

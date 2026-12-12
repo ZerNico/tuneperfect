@@ -103,7 +103,14 @@ export function readDuelResult(result: RoundResult): DuelResult {
 export function takeDuelResult(returnTo: "/party/versus" | "/party/tic-tac-toe"): DuelResult | null {
   if (roundStore.settings()?.returnTo !== returnTo) return null;
 
-  const result = roundStore.results().at(-1);
+  // The reset only shows after the flush: a second call before it must not see the same results again.
+  const results = roundStore.results();
+  if (results === takenResults) return null;
+  takenResults = results;
+
+  const result = results.at(-1);
   roundStore.reset();
   return result ? readDuelResult(result) : null;
 }
+
+let takenResults: unknown;

@@ -1,9 +1,9 @@
+import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import { FileSystemIconLoader } from "unplugin-icons/loaders";
 import icons from "unplugin-icons/vite";
 import { defineConfig } from "vite";
-import solidPlugin from "vite-plugin-solid";
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -18,11 +18,12 @@ export default defineConfig({
       compiler: "solid",
     }),
   ],
-  resolve: {
-    alias: { "~": "/src" },
-    // The root node_modules holds Solid 2 (app and web). Solid 1 libraries hoisted there (Kobalte, Solid Virtual)
-    // must still get the game's Solid 1, from this app's node_modules.
-    dedupe: ["solid-js"],
+  resolve: { alias: { "~": "/src" } },
+  optimizeDeps: {
+    // The game's own pages only: local design sandboxes (gitignored) aren't part of it.
+    entries: ["index.html", "playground.html"],
+    // ui-sdk's components and the core entries the game imports must share one copy of the core.
+    exclude: ["@ui-sdk/core"],
   },
   server: {
     port: 1420,

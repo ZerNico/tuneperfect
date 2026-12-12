@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { useNavigate } from "@tanstack/solid-router";
-import { batch, createMemo, createSignal, For, type JSX, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import IconCrown from "~icons/ph/crown-simple-fill";
 import IconDice from "~icons/ph/dice-five-fill";
 import IconMusic from "~icons/ph/music-notes-fill";
@@ -19,6 +20,7 @@ import Button from "~/components/ui/button";
 import KeyGlyph from "~/components/ui/key-glyph";
 import Panel from "~/components/ui/panel";
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { formatNumber, t } from "~/lib/i18n";
 import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
@@ -123,15 +125,16 @@ export default function VersusScreen() {
   const [currentSong, setCurrentSong] = createSignal<LocalSong | null>(initialSong);
   const [centredIndex, setCentredIndex] = createSignal(0);
   const [spinning, setSpinning] = createSignal(false);
-  let scroller: SongScrollerRef<ReelSlot> | undefined;
+  let scroller: SongScrollerRef | undefined;
 
   const matchup = () => state().matchups[0] ?? null;
   const champion = () => !matchup();
 
   const standings = createMemo(() => calculateStandings(state().players, state().rounds));
 
-  const maxJokers = versusStore.settings()?.jokers ?? 0;
-  const [jokers, setJokers] = createSignal<[number, number]>([maxJokers, maxJokers]);
+  const maxJokers = () => versusStore.settings()?.jokers ?? 0;
+  // Each matchup (this screen is opened again for every one) starts with all jokers.
+  const [jokers, setJokers] = createSignal<[number, number]>((): [number, number] => [maxJokers(), maxJokers()]);
 
   // Free re-rolls in a row after a preview failed; reset once a preview plays or a joker is used.
   let autoRerolls = 0;
@@ -155,17 +158,14 @@ export default function VersusScreen() {
       if (ahead < KEEP_AROUND || ahead > STRIP_LENGTH - KEEP_AROUND) return current;
       return slot(index, randomSong() ?? current.song);
     });
-    const target = refilled[mod(centre + steps, STRIP_LENGTH)]!;
     setStrip(refilled);
     // Warm the cache so the landing cover is there when the reel stops.
     if (next.coverUrl) new Image().src = next.coverUrl;
 
     setSpinning(true);
-    await scroller.spinTo(target, effectsEnabled() ? SPIN_MS : 1);
-    batch(() => {
-      setCurrentSong(next);
-      setSpinning(false);
-    });
+    await scroller.spinBy(steps, effectsEnabled() ? SPIN_MS : 1);
+    setCurrentSong(next);
+    setSpinning(false);
   };
 
   const reroll = async (player: 0 | 1) => {
@@ -245,7 +245,7 @@ export default function VersusScreen() {
           device: device ? { kind: device.kind, number: spots.indexOf(device) + 1 } : undefined,
           color: slotColor(slot),
           jokers: jokers()[slot],
-          maxJokers,
+          maxJokers: maxJokers(),
           opponent: {
             name: name(pair[other]),
             jokers: jokers()[other],
@@ -267,10 +267,11 @@ export default function VersusScreen() {
     },
   });
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     { type: "button", label: t("party.versus.continue"), action: () => versusStore.continueRound() },
     { type: "button", label: t("party.versus.exit"), action: onBack },
-  ];
+  ]);
 
   return (
     <Layout
@@ -311,7 +312,7 @@ export default function VersusScreen() {
         </Show>
       }
     >
-      <Show when={!champion()} fallback={<Champion standings={standings()} menuItems={menuItems} onBack={onBack} />}>
+      <Show when={!champion()} fallback={<Champion standings={standings()} menuItems={menuItems()} onBack={onBack} />}>
         <div class="flex h-full min-h-0 items-center gap-8 select-none">
           <Scoreboard
             standings={standings()}
@@ -328,7 +329,7 @@ export default function VersusScreen() {
                     index={0}
                     color={slotColor(0)}
                     jokers={jokers()[0]}
-                    maxJokers={maxJokers}
+                    maxJokers={maxJokers()}
                     onReroll={() => void reroll(0)}
                   />
                   <span class="w-[13cqw] text-center text-9xl leading-none font-black tracking-tight text-yellow-300">
@@ -339,7 +340,7 @@ export default function VersusScreen() {
                     index={1}
                     color={slotColor(1)}
                     jokers={jokers()[1]}
-                    maxJokers={maxJokers}
+                    maxJokers={maxJokers()}
                     onReroll={() => void reroll(1)}
                   />
                 </div>
@@ -354,7 +355,7 @@ export default function VersusScreen() {
                 ref={scroller}
                 items={strip()}
                 getId={(reelSlot) => reelSlot.id}
-                initialId={strip()[0]?.id}
+                selectedIndex={centredIndex()}
                 interactive={false}
                 class="h-full"
                 itemSize={0.15}
@@ -377,8 +378,9 @@ export default function VersusScreen() {
               <Show when={!spinning() && currentSong()} keyed>
                 {(song) => (
                   <div
-                    class="absolute inset-x-0 top-0 flex flex-col items-center text-center"
-                    classList={{ "animate-title-in": effectsEnabled() }}
+                    class={cn("absolute inset-x-0 top-0 flex flex-col items-center text-center", {
+                      "animate-title-in": effectsEnabled(),
+                    })}
                   >
                     <span class="text-xl font-semibold">{song.artist}</span>
                     <span class="line-clamp-1 pb-[0.1em] text-5xl leading-tight font-extrabold tracking-tight">
@@ -453,8 +455,9 @@ function Jokers(props: { count: number; max: number; hint: JSX.Element; mirrored
   return (
     <button
       type="button"
-      class="flex cursor-pointer items-center gap-2 transition-transform active:scale-95"
-      classList={{ "flex-row-reverse": props.mirrored }}
+      class={cn("flex cursor-pointer items-center gap-2 transition-transform active:scale-95", {
+        "flex-row-reverse": props.mirrored,
+      })}
       onClick={() => props.onClick()}
       aria-label={t("party.versus.jokers")}
     >
@@ -462,17 +465,19 @@ function Jokers(props: { count: number; max: number; hint: JSX.Element; mirrored
       <Show
         when={props.max <= MAX_DICE}
         fallback={
-          <span class="flex items-center gap-1.5 text-xl font-black" classList={{ "opacity-40": props.count === 0 }}>
+          <span class={cn("flex items-center gap-1.5 text-xl font-black", { "opacity-40": props.count === 0 })}>
             <IconDice class="text-2xl" />×{props.count}
           </span>
         }
       >
-        <span class="flex gap-1" classList={{ "flex-row-reverse": props.mirrored }}>
+        <span class={cn("flex gap-1", { "flex-row-reverse": props.mirrored })}>
           <For each={Array.from({ length: props.max }, (_, i) => i)}>
             {(i) => (
               <IconDice
-                class="text-2xl transition-[color,scale,filter] duration-300"
-                classList={{ "text-white drop-shadow": i < props.count, "scale-75 text-white/20": i >= props.count }}
+                class={cn("text-2xl transition-[color,scale,filter] duration-300", {
+                  "text-white drop-shadow": i < props.count,
+                  "scale-75 text-white/20": i >= props.count,
+                })}
               />
             )}
           </For>
@@ -495,10 +500,9 @@ function Scoreboard(props: { standings: Standing[]; highlight: string[]; class?:
         <For each={props.standings}>
           {(standing) => (
             <div
-              class="flex h-11 shrink-0 items-center gap-2.5 rounded-[0.9cqw] bg-black/35 px-3 backdrop-blur-sm"
-              classList={{
+              class={cn("flex h-11 shrink-0 items-center gap-2.5 rounded-[0.9cqw] bg-black/35 px-3 backdrop-blur-sm", {
                 "ring-[0.15cqw] ring-white/70 ring-inset": props.highlight.includes(String(standing.user.id)),
-              }}
+              })}
             >
               <span
                 class={`flex w-5 shrink-0 justify-center text-lg font-black ${RANK_COLORS[standing.rank - 1] ?? "text-white/60"}`}
@@ -556,7 +560,7 @@ function Champion(props: { standings: Standing[]; menuItems: MenuItem[]; onBack:
 
   return (
     <div class="flex h-full flex-col items-center justify-center gap-6">
-      <span class="text-6xl text-display text-yellow-300" classList={{ "animate-slam": effectsEnabled() }}>
+      <span class={cn("text-6xl text-display text-yellow-300", { "animate-slam": effectsEnabled() })}>
         <Show when={winners().length === 1} fallback={t("party.versus.draw")}>
           {t("party.versus.winner", { name: winners()[0]?.user.username ?? "" })}
         </Show>
@@ -565,8 +569,9 @@ function Champion(props: { standings: Standing[]; menuItems: MenuItem[]; onBack:
         <For each={PODIUM.filter((step) => byPlace(step.place).length > 0)}>
           {(step) => (
             <div
-              class={`flex w-[14cqw] flex-col items-center gap-2 ${step.delay}`}
-              classList={{ "animate-lane-in": effectsEnabled() }}
+              class={cn(`flex w-[14cqw] flex-col items-center gap-2 ${step.delay}`, {
+                "animate-lane-in": effectsEnabled(),
+              })}
             >
               <Show when={step.place === 1}>
                 <IconCrown class="text-[4cqw] text-yellow-300 drop-shadow-lg" />
@@ -574,7 +579,7 @@ function Champion(props: { standings: Standing[]; menuItems: MenuItem[]; onBack:
               <div class="flex -space-x-3">
                 <For each={byPlace(step.place)}>
                   {(standing) => (
-                    <div classList={{ "size-[5cqw]": step.place === 1, "size-[3.5cqw]": step.place !== 1 }}>
+                    <div class={cn({ "size-[5cqw]": step.place === 1, "size-[3.5cqw]": step.place !== 1 })}>
                       <Avatar user={standing.user} class="h-full w-full" />
                     </div>
                   )}
@@ -605,11 +610,10 @@ function ReelCover(props: { song: LocalSong; emphasis: number; clickable: boolea
     <button
       type="button"
       aria-label={props.song.title}
-      class="relative aspect-square w-[84%]"
-      classList={{
+      class={cn("relative aspect-square w-[84%]", {
         "cursor-pointer active:scale-95 active:transition-transform active:duration-250": props.clickable,
         "cursor-default": !props.clickable,
-      }}
+      })}
     >
       {/* Emphasis changes every frame of the spin: move and fade layers only (dark overlay instead of
           a brightness filter, a separate outline instead of a growing one). */}

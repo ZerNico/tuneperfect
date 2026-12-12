@@ -1,14 +1,16 @@
-import { createEffect, createSignal, on, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { createEffect, createSignal, Show } from "solid-js";
 import { joinURL } from "ufo";
+
+import { cn } from "~/lib/cn";
+
+import type { ClassValue } from "./panel";
 
 interface AvatarProps {
   user: {
     image?: string | null;
     username?: string | null;
   };
-  class?: string;
-  classList?: Record<string, boolean | undefined>;
+  class?: ClassValue;
   /** CSS classes for the fallback circle (when no image). Defaults to a per-player colour. */
   fallbackClass?: string;
 }
@@ -20,10 +22,10 @@ export default function Avatar(props: AvatarProps) {
 
   // A new picture gets a new chance to load.
   createEffect(
-    on(
-      () => props.user?.image,
-      () => setError(false),
-    ),
+    () => props.user?.image,
+    () => {
+      setError(false);
+    },
   );
 
   const fallback = () => props.user?.username?.at(0) || "?";
@@ -48,10 +50,10 @@ export default function Avatar(props: AvatarProps) {
     // The picture lies on the fallback, both pinned to the avatar's own size. A one-cell grid
     // stacked them before, but in a centred column flexbox it sized the cell from the 256px
     // picture and the picture never painted.
-    <div class={twMerge("relative h-10 w-10 shrink-0 rounded-full", props.class)} classList={props.classList}>
+    <div class={cn("relative h-10 w-10 shrink-0 rounded-full", props.class)}>
       <div
-        class={twMerge(
-          "absolute inset-0 flex items-center justify-center rounded-full leading-none text-white [container-type:size]",
+        class={cn(
+          "[container-type:size] absolute inset-0 flex items-center justify-center rounded-full leading-none text-white",
           props.fallbackClass,
         )}
         style={
@@ -70,7 +72,7 @@ export default function Avatar(props: AvatarProps) {
           src={pictureUrl()}
           alt={props.user?.username || "Avatar"}
           class="absolute inset-0 block h-full w-full rounded-full object-cover"
-          referrerPolicy="no-referrer"
+          referrerpolicy="no-referrer"
         />
       </Show>
     </div>

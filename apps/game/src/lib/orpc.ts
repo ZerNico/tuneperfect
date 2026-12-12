@@ -11,7 +11,7 @@ const ORPC_URL = joinURL(import.meta.env.VITE_API_URL ?? "", "/rpc");
 const link = new RPCLink({
   url: ORPC_URL,
   headers: () => {
-    const token = lobbyStore.lobby()?.token;
+    const token = lobbyStore.lobbyNow()?.token;
 
     if (!token) {
       return {};

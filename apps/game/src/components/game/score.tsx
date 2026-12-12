@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { useGame } from "~/lib/game/game-context";
 import { usePlayer } from "~/lib/game/player-context";
@@ -58,48 +59,50 @@ export default function Score(props: ScoreProps) {
 
   // One count-up loop that retargets: the score changes on nearly every sung beat, so starting a
   // fresh tween (closures and a frame chain) each time adds up with four singers.
+  /** What's shown right now, for retargeting without reading the signal back. */
+  let shown = 0;
   let tweenFrom = 0;
   let tweenTo = 0;
   let tweenStart = 0;
   let frame: number | undefined;
-  onCleanup(() => frame !== undefined && cancelAnimationFrame(frame));
+  onCleanup(() => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+  });
 
   const step = (now: number) => {
     const progress = Math.min((now - tweenStart) / TWEEN_DURATION_MS, 1);
-    setDisplayScore(Math.round(tweenFrom + (tweenTo - tweenFrom) * (1 - (1 - progress) ** 3)));
+    shown = Math.round(tweenFrom + (tweenTo - tweenFrom) * (1 - (1 - progress) ** 3));
+    setDisplayScore(shown);
     frame = progress < 1 ? requestAnimationFrame(step) : undefined;
   };
 
-  createEffect(
-    on(targetScore, (target, previousTarget) => {
-      // The tween starts from whatever is shown right now, even mid-tween.
-      tweenFrom = untrack(displayScore);
-      if (target === tweenFrom) {
-        return;
-      }
+  createEffect(targetScore, (target, previousTarget) => {
+    // The tween starts from whatever is shown right now, even mid-tween.
+    tweenFrom = shown;
+    if (target === tweenFrom) {
+      return;
+    }
 
-      // Pop when a meaningful amount of points lands at once.
-      if (previousTarget !== undefined && target - previousTarget > POP_THRESHOLD) {
-        pop();
-      }
+    // Pop when a meaningful amount of points lands at once.
+    if (previousTarget !== undefined && target - previousTarget > POP_THRESHOLD) {
+      pop();
+    }
 
-      tweenTo = target;
-      tweenStart = performance.now();
-      frame ??= requestAnimationFrame(step);
-    }),
-  );
+    tweenTo = target;
+    tweenStart = performance.now();
+    frame ??= requestAnimationFrame(step);
+  });
 
   const isCompact = () => game.playerCount() > 2;
 
   return (
-    <div class={props.class} classList={props.classList}>
+    <div class={cn(props.class, props.classList)}>
       <p
         ref={scoreRef}
-        class="font-black tracking-[-0.01em] tabular-nums"
-        classList={{
+        class={cn("font-black tracking-[-0.01em] tabular-nums", {
           "text-5xl": !isCompact(),
           "text-3xl": isCompact(),
-        }}
+        })}
         // Digits in the singer's colour.
         style={{ color: player.micColor(500) }}
       >

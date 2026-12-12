@@ -1,14 +1,15 @@
+import { Dynamic } from "@solidjs/web";
 import { type Component, createSignal, For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 
 import { createListNavigation } from "~/hooks/list-navigation";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { playSound } from "~/lib/sound";
 
 export interface ModeCardItem {
   label: string;
   gradient: string;
-  icon: Component<{ class?: string; classList?: Record<string, boolean | undefined> }>;
+  icon: Component<{ class?: string }>;
   description: string;
   action: () => void;
 }
@@ -51,7 +52,7 @@ export default function ModeCardRow(props: ModeCardRowProps) {
   });
 
   return (
-    <div class={`relative flex min-h-0 gap-5 ${props.class ?? ""}`}>
+    <div class={cn("relative flex min-h-0 gap-5", props.class)}>
       <For each={props.cards}>
         {(card, index) => (
           <ModeCard
@@ -93,7 +94,7 @@ interface ModeCardProps {
   active?: boolean;
   label: string;
   gradient?: string;
-  icon?: Component<{ class?: string; classList?: Record<string, boolean | undefined> }>;
+  icon?: Component<{ class?: string }>;
   description?: string;
 }
 
@@ -105,14 +106,16 @@ interface ModeCardProps {
 function ModeCard(props: ModeCardProps) {
   return (
     <div
-      class="relative flex min-w-0 flex-col justify-end overflow-hidden rounded-[1.6cqw] bg-linear-to-b p-8 transition-[flex-grow,translate,scale,box-shadow,opacity,filter] duration-300 ease-out"
-      classList={{
-        [props.gradient || ""]: true,
-        "grow-[2.6] focus-glow outline-[0.22cqw] outline-white": props.selected,
-        "-translate-y-2": props.selected && !props.active,
-        "scale-[0.97]": props.selected && props.active,
-        "grow opacity-60 saturate-50": !props.selected,
-      }}
+      class={cn(
+        "relative flex min-w-0 flex-col justify-end overflow-hidden rounded-[1.6cqw] bg-linear-to-b p-8 transition-[flex-grow,translate,scale,box-shadow,opacity,filter] duration-300 ease-out",
+        {
+          [props.gradient || ""]: true,
+          "grow-[2.6] focus-glow outline-[0.22cqw] outline-white": props.selected,
+          "-translate-y-2": props.selected && !props.active,
+          "scale-[0.97]": props.selected && props.active,
+          "grow opacity-60 saturate-50": !props.selected,
+        },
+      )}
       style={{ "flex-basis": "0" }}
       aria-hidden="true"
     >
@@ -127,7 +130,7 @@ function ModeCard(props: ModeCardProps) {
           class="transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
           style={{ transform: props.selected ? "scale(1) rotate(-6deg)" : "scale(0.6) rotate(0deg)" }}
         >
-          <div classList={{ "animate-float": props.selected && effectsEnabled() }}>
+          <div class={cn({ "animate-float": props.selected && effectsEnabled() })}>
             <Dynamic component={props.icon} class="block text-[min(85cqh,70cqw)] drop-shadow-lg" />
           </div>
         </div>
@@ -145,8 +148,10 @@ function ModeCard(props: ModeCardProps) {
         >
           <div class="overflow-hidden">
             <p
-              class="w-[24cqw] pt-2 text-lg font-semibold transition-opacity"
-              classList={{ "opacity-0 duration-100": !props.selected, "delay-200 duration-300": props.selected }}
+              class={cn("w-[24cqw] pt-2 text-lg font-semibold transition-opacity", {
+                "opacity-0 duration-100": !props.selected,
+                "delay-200 duration-300": props.selected,
+              })}
             >
               {props.description}
             </p>

@@ -1,8 +1,10 @@
-import { For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import IconPlus from "~icons/ph/plus-bold";
 import IconSpinner from "~icons/ph/spinner-gap-bold";
 
 import { createListNavigation } from "~/hooks/list-navigation";
+import { cn } from "~/lib/cn";
 import { playSound } from "~/lib/sound";
 import { getColorVar } from "~/lib/utils/color";
 
@@ -77,19 +79,23 @@ export default function CardGrid(props: CardGridProps) {
                 as="button"
                 type="button"
                 ref={list.itemRef(index)}
-                class="flex aspect-[4/5] w-full cursor-pointer flex-col items-center justify-center gap-3 p-4 text-center transition-[scale,opacity,translate] duration-150 active:scale-95"
-                classList={{
-                  "-translate-y-[0.4cqw] scale-105": selected() && !list.pressed(),
-                  "scale-95": selected() && list.pressed(),
-                  "opacity-70 hover:opacity-90": !selected(),
-                }}
-                surface="overflow-hidden rounded-[1.4cqw] transition-[background] duration-150"
-                surfaceClassList={{
-                  "bg-white/6": !selected() && !card.add,
-                  "border-[0.18cqw] border-dashed border-white/30": !!card.add && !selected(),
-                  "outline-[0.22cqw] outline-white": selected(),
-                  [`${props.gradient ?? "gradient-settings"} bg-linear-to-b`]: selected() && !card.accent,
-                }}
+                class={cn(
+                  "flex aspect-[4/5] w-full cursor-pointer flex-col items-center justify-center gap-3 p-4 text-center transition-[scale,opacity,translate] duration-150 active:scale-95",
+                  {
+                    "-translate-y-[0.4cqw] scale-105": selected() && !list.pressed(),
+                    "scale-95": selected() && list.pressed(),
+                    "opacity-70 hover:opacity-90": !selected(),
+                  },
+                )}
+                surface={[
+                  "overflow-hidden rounded-[1.4cqw] transition-[background] duration-150",
+                  {
+                    "bg-white/6": !selected() && !card.add,
+                    "border-[0.18cqw] border-dashed border-white/30": !!card.add && !selected(),
+                    "outline-[0.22cqw] outline-white": selected(),
+                    [`${props.gradient ?? "gradient-settings"} bg-linear-to-b`]: selected() && !card.accent,
+                  },
+                ]}
                 surfaceStyle={
                   selected() && card.accent
                     ? { background: `linear-gradient(160deg, ${accent(400)}, ${accent(800)})` }
@@ -112,8 +118,10 @@ export default function CardGrid(props: CardGridProps) {
                 {/* Soft glow of the card's colour behind the selected card. */}
                 <span
                   aria-hidden="true"
-                  class={`pointer-events-none absolute inset-x-[10%] inset-y-[15%] -z-20 opacity-0 blur-[1.2cqw] transition-opacity duration-200 ${card.accent ? "" : `${props.gradient ?? "gradient-settings"} bg-linear-to-b`}`}
-                  classList={{ "opacity-35": selected() }}
+                  class={cn(
+                    `pointer-events-none absolute inset-x-[10%] inset-y-[15%] -z-20 opacity-0 blur-[1.2cqw] transition-opacity duration-200 ${card.accent ? "" : `${props.gradient ?? "gradient-settings"} bg-linear-to-b`}`,
+                    { "opacity-35": selected() },
+                  )}
                   style={card.accent ? { background: accent(500) } : undefined}
                 />
                 <div class="flex h-[6cqw] items-center justify-center text-[4.5cqw]">

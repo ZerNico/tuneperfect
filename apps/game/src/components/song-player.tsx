@@ -1,7 +1,8 @@
-import { createEventListener } from "@solid-primitives/event-listener";
-import { createEffect, createMemo, createSignal, type JSX, on, onCleanup, onMount, type Ref, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, onSettled, type Ref, Show, untrack } from "solid-js";
 
 import { getAudioContext } from "~/lib/audio/context";
+import { cn } from "~/lib/cn";
 import { platform } from "~/lib/desktop";
 import { t } from "~/lib/i18n";
 import { PlaybackClock, STEPPED_SOURCE } from "~/lib/media/playback-clock";
@@ -83,32 +84,63 @@ const calculateReplayGainAdjustment = (gainDb: number | null, peak: number | nul
 };
 
 export default function SongPlayer(props: SongPlayerProps) {
-  const [audioReady, setAudioReady] = createSignal(false);
-  const [videoReady, setVideoReady] = createSignal(false);
-  const [videoError, setVideoError] = createSignal(false);
-  const [hasInitialized, setHasInitialized] = createSignal(false);
-  const [isCurrentlyPlaying, setIsCurrentlyPlaying] = createSignal(false);
-  const [currentAudioUrl, setCurrentAudioUrl] = createSignal<string | undefined>();
-  const [currentVideoUrl, setCurrentVideoUrl] = createSignal<string | undefined>();
-  const [preservedTime, setPreservedTime] = createSignal<number | undefined>();
-
-  let syncTimeout: ReturnType<typeof setTimeout> | undefined;
-  let endCheckInterval: ReturnType<typeof setInterval> | undefined;
-  let fadeOutTimeout: ReturnType<typeof setTimeout> | undefined;
   const audioContext = getAudioContext();
   let audioSource: MediaElementAudioSourceNode | undefined;
-  let currentGainNode: GainNode | undefined;
+  let gainNode: GainNode | undefined;
 
   // Persistent media elements to avoid repeated decoder/createMediaElementSource setup (leaks on macOS/WebKit)
   let audioElementRef!: HTMLAudioElement;
   let videoElementRef!: HTMLVideoElement;
 
-  const videoActive = () => !!currentVideoUrl() && !videoError();
-  // Both elements always exist; the audio drives the time, a video only when there's no audio.
-  const timeSource = () => (currentAudioUrl() ? audioElementRef : videoActive() ? videoElementRef : undefined);
+  // The files to play: the instrumental if it's preferred and there is one.
+  const audioUrl = createMemo(() => {
+    const song = props.song;
+    return (props.preferInstrumental && song?.instrumentalUrl) || song?.audioUrl || undefined;
+  });
+  const videoUrl = createMemo(() => props.song?.videoUrl || undefined);
 
-  // Only the first play of a song fades in, not resuming after a pause.
+  // The file each element can play through (or the video failed on). Compared with the wanted file, so a new
+  // file counts as not ready at once instead of once an effect has reset a flag.
+  const [audioLoaded, setAudioLoaded] = createSignal<string>();
+  const [videoLoaded, setVideoLoaded] = createSignal<string>();
+  const [videoFailed, setVideoFailed] = createSignal<string>();
+
+  const videoActive = () => !!videoUrl() && videoFailed() !== videoUrl();
+  // Both elements always exist; the audio drives the time, a video only when there's no audio.
+  const timeSource = () => (audioUrl() ? audioElementRef : videoActive() ? videoElementRef : undefined);
+
+  const isReady = createMemo(() => {
+    if (!props.song) return false;
+    const audio = audioUrl();
+    const hasVideo = videoActive();
+    if (!audio && !hasVideo) return false;
+    if (audio && audioLoaded() !== audio) return false;
+    if (hasVideo && videoLoaded() !== videoUrl()) return false;
+    return true;
+  });
+
+  const targetGain = createMemo(() => {
+    const song = props.song;
+    return (
+      (props.volume ?? 1) *
+      calculateReplayGainAdjustment(song?.replayGainTrackGain ?? null, song?.replayGainTrackPeak ?? null)
+    );
+  });
+
+  // Playback bookkeeping, outside Solid: only these callbacks and the media elements use it.
+  /** Bumped whenever playback stops, so a start still on its way knows it's outdated. */
+  let generation = 0;
+  /** Started for real (`play()` went through), not just asked to. */
+  let playing = false;
+  /** Only the first play of a song fades in, not resuming after a pause or a switch to the instrumental. */
   let hasFadedIn = false;
+  /** The song `onCanPlayThrough` was reported for. */
+  let announced: LocalSong | null = null;
+  /** The position while the audio switches files (it's 0 until the new one has loaded). */
+  let preservedTime: number | undefined;
+  let syncTimeout: ReturnType<typeof setTimeout> | undefined;
+  let endCheckInterval: ReturnType<typeof setInterval> | undefined;
+  let fadeOutTimeout: ReturnType<typeof setTimeout> | undefined;
 
   // Fallback visual: background image or cover art when video is not active
   const fallbackVisual = createMemo(() => {
@@ -119,150 +151,123 @@ export default function SongPlayer(props: SongPlayerProps) {
     return null;
   });
 
-  onMount(() => {
-    const audio = audioElementRef;
-    if (!audio) return;
-
-    let localAudioSource: MediaElementAudioSourceNode | undefined;
-    let localGainNode: GainNode | undefined;
-
+  /** Routes the audio element through a gain node (volume, replay gain, fades). Once, with the element. */
+  const connectAudio = (audio: HTMLAudioElement) => {
+    audioElementRef = audio;
     try {
-      localAudioSource = audioContext.createMediaElementSource(audio);
-      localGainNode = audioContext.createGain();
-      localAudioSource.connect(localGainNode);
-      localGainNode.connect(audioContext.destination);
-
-      audioSource = localAudioSource;
-      currentGainNode = localGainNode;
-
-      const song = props.song;
-      const replayGainAdjustment = calculateReplayGainAdjustment(
-        song?.replayGainTrackGain ?? null,
-        song?.replayGainTrackPeak ?? null,
-      );
-      localGainNode.gain.value = (props.volume ?? 1) * replayGainAdjustment;
+      audioSource = audioContext.createMediaElementSource(audio);
+      gainNode = audioContext.createGain();
+      audioSource.connect(gainNode);
+      gainNode.connect(audioContext.destination);
     } catch (error) {
       console.warn("Failed to create audio source:", error);
       try {
-        if (localGainNode) localGainNode.disconnect();
-        if (localAudioSource) localAudioSource.disconnect();
+        gainNode?.disconnect();
+        audioSource?.disconnect();
       } catch {
         // Ignore cleanup errors
       }
       audioSource = undefined;
-      currentGainNode = undefined;
+      gainNode = undefined;
     }
-  });
+  };
 
-  createEffect(() => {
-    if (!currentGainNode) return;
-    const volume = props.volume ?? 1;
-    const song = props.song;
-    const adjustment = calculateReplayGainAdjustment(
-      song?.replayGainTrackGain ?? null,
-      song?.replayGainTrackPeak ?? null,
-    );
-    currentGainNode.gain.setValueAtTime(volume * adjustment, audioContext.currentTime);
-  });
+  const stopPlayback = () => {
+    generation++;
+    playing = false;
+    audioElementRef.pause();
+    videoElementRef.pause();
+    clearTimeout(syncTimeout);
+    clearTimeout(fadeOutTimeout);
+    clearInterval(endCheckInterval);
+  };
 
-  // Audio src management
-  createEffect(() => {
-    const song = props.song;
-    const audioUrl = song?.audioUrl;
-    const instrumentalUrl = song?.instrumentalUrl;
-    const newUrl = (props.preferInstrumental && instrumentalUrl) || audioUrl || undefined;
-    const currentUrl = currentAudioUrl();
-    const audio = audioElementRef;
+  // A new song starts over: stopped, at the start, fading in again. Before the effects below, which then load it.
+  createEffect(
+    () => props.song,
+    () => {
+      stopPlayback();
+      hasFadedIn = false;
+      announced = null;
+      for (const element of [audioElementRef, videoElementRef]) {
+        if (element.getAttribute("src")) element.currentTime = 0;
+      }
+    },
+  );
 
-    if (newUrl === currentUrl) return;
+  // Volume and replay gain. A new song also drops the previous one's fades.
+  createEffect(
+    () => ({ song: props.song, gain: targetGain() }),
+    ({ song, gain }, previous) => {
+      if (!gainNode) return;
+      if (previous?.song !== song) gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+      gainNode.gain.setValueAtTime(gain, audioContext.currentTime);
+    },
+  );
 
-    const wasPlaying = audio && !audio.paused;
-    const currentTime = audio?.currentTime ?? 0;
+  // The audio file. Switching between a song's normal and instrumental audio keeps the position.
+  createEffect(
+    () => ({ song: props.song, url: audioUrl() }),
+    ({ song, url }, previous) => {
+      const audio = audioElementRef;
+      // The same file for another song: it's loaded already (the song effect rewound it).
+      if (previous && previous.url === url) return;
 
-    setCurrentAudioUrl(newUrl);
+      setAudioLoaded(undefined);
+      if (!url) {
+        audio.removeAttribute("src");
+        audio.load();
+        return;
+      }
 
-    if (newUrl) {
-      audio.src = newUrl;
-    } else {
-      audio.removeAttribute("src");
-      audio.load();
-      setAudioReady(false);
-      return;
-    }
+      const switching = !!previous?.url && previous.song === song;
+      const time = audio.currentTime;
+      audio.src = url;
+      if (!switching) return;
 
-    if (currentUrl && newUrl) {
-      setAudioReady(false);
-      setPreservedTime(currentTime);
-
-      const restorePlayback = () => {
-        audio.currentTime = currentTime;
-        if (wasPlaying) {
-          audio.play().catch((error) => console.warn("Failed to resume playback after track switch:", error));
-        }
-        audio.removeEventListener("canplaythrough", restorePlayback);
-        setAudioReady(true);
-        setPreservedTime(undefined);
+      preservedTime = time;
+      const restore = () => {
+        audio.currentTime = time;
+        preservedTime = undefined;
       };
+      audio.addEventListener("canplaythrough", restore, { once: true });
+      // Another switch (or song) before this one loaded: its position no longer applies.
+      return () => {
+        audio.removeEventListener("canplaythrough", restore);
+        preservedTime = undefined;
+      };
+    },
+  );
 
-      audio.addEventListener("canplaythrough", restorePlayback, { once: true });
-    }
-  });
-
-  // Video src management
-  createEffect(() => {
-    const song = props.song;
-    const newUrl = song?.videoUrl || undefined;
-    const currentUrl = currentVideoUrl();
+  // The video file.
+  createEffect(videoUrl, (url) => {
     const video = videoElementRef;
-
-    if (newUrl === currentUrl) return;
-
-    setCurrentVideoUrl(newUrl);
-    setVideoReady(false);
-    setVideoError(false);
-
-    if (newUrl) {
-      video.src = newUrl;
+    setVideoLoaded(undefined);
+    setVideoFailed(undefined);
+    if (url) {
+      video.src = url;
     } else {
       video.removeAttribute("src");
       video.load();
     }
   });
 
-  // Video volume (only when there's no separate audio track)
-  createEffect(() => {
-    if (!currentVideoUrl()) return;
-    videoElementRef.volume = currentAudioUrl() ? 0 : (props.volume ?? 1);
-  });
+  // The video is only heard when there's no separate audio.
+  createEffect(
+    () => ({ muted: !!audioUrl(), volume: props.volume ?? 1 }),
+    ({ muted, volume }) => {
+      videoElementRef.muted = muted;
+      videoElementRef.volume = muted ? 0 : volume;
+    },
+  );
 
-  // Video muted state (mute when there's a separate audio track)
-  createEffect(() => {
-    videoElementRef.muted = !!currentAudioUrl();
-  });
-
-  const isReady = () => {
-    if (!props.song) return false;
-
-    const hasAudio = !!currentAudioUrl();
-    const hasVideo = videoActive();
-
-    if (!hasAudio && !hasVideo) return false;
-    if (hasAudio && !audioReady()) return false;
-    if (hasVideo && !videoReady()) return false;
-
-    return true;
-  };
-
-  const setPreviewTime = () => {
-    const song = props.song;
-    if (!song) return;
-
+  const setPreviewTime = (song: LocalSong) => {
     // Without a set start, the chorus is looked for in the notes.
     const previewStart = getPreviewStartTime(song.previewStart === null ? withVoices(song) : song, song.videoGap ?? 0);
     const videoGap = (song.videoGap ?? 0) / 1000;
     const outputLatencySec = settingsStore.general().outputLatency / 1000;
 
-    if (currentAudioUrl() && audioElementRef.currentTime === 0) {
+    if (audioUrl() && audioElementRef.currentTime === 0) {
       audioElementRef.currentTime = previewStart / 1000;
     }
     if (videoActive() && videoElementRef.currentTime === 0) {
@@ -271,60 +276,82 @@ export default function SongPlayer(props: SongPlayerProps) {
   };
 
   const applyFadeIn = () => {
-    const song = props.song;
-    if (!props.useFades || !currentGainNode || !song) return;
+    if (!props.useFades || !gainNode) return;
 
-    const volume = props.volume ?? 1;
-    const adjustment = calculateReplayGainAdjustment(song.replayGainTrackGain, song.replayGainTrackPeak);
-    const targetVolume = volume * adjustment;
     const fadeInDuration = 3;
-
-    currentGainNode.gain.cancelScheduledValues(audioContext.currentTime);
-    currentGainNode.gain.setValueAtTime(0, audioContext.currentTime);
-    currentGainNode.gain.linearRampToValueAtTime(targetVolume, audioContext.currentTime + fadeInDuration);
+    gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+    gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+    gainNode.gain.linearRampToValueAtTime(targetGain(), audioContext.currentTime + fadeInDuration);
   };
 
   const applyFadeOut = () => {
-    if (!props.useFades || !currentGainNode) return;
+    if (!props.useFades || !gainNode) return;
 
     const fadeOutDuration = 3;
-    const currentVolume = currentGainNode.gain.value;
+    const currentVolume = gainNode.gain.value;
 
-    currentGainNode.gain.cancelScheduledValues(audioContext.currentTime);
-    currentGainNode.gain.setValueAtTime(currentVolume, audioContext.currentTime);
-    currentGainNode.gain.linearRampToValueAtTime(0, audioContext.currentTime + fadeOutDuration);
+    gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+    gainNode.gain.setValueAtTime(currentVolume, audioContext.currentTime);
+    gainNode.gain.linearRampToValueAtTime(0, audioContext.currentTime + fadeOutDuration);
   };
 
-  const scheduleFadeOut = () => {
+  const scheduleFadeOut = (song: LocalSong) => {
     clearTimeout(fadeOutTimeout);
-
-    const song = props.song;
-    if (!props.useFades || !song?.end) return;
+    if (!props.useFades || !song.end) return;
 
     const mediaElement = timeSource();
     if (!mediaElement) return;
 
     const currentTime = mediaElement.currentTime * 1000;
-    const endTime = song.end;
     const fadeOutDuration = 3000;
-    const timeUntilFadeOut = endTime - currentTime - fadeOutDuration;
+    const timeUntilFadeOut = song.end - currentTime - fadeOutDuration;
 
     if (timeUntilFadeOut > 0) {
-      fadeOutTimeout = setTimeout(() => {
-        applyFadeOut();
-      }, timeUntilFadeOut);
+      fadeOutTimeout = setTimeout(applyFadeOut, timeUntilFadeOut);
     } else if (timeUntilFadeOut > -fadeOutDuration) {
       applyFadeOut();
     }
   };
 
-  const play = async () => {
-    const song = props.song;
-    if (!song) return;
+  const syncVideoToAudio = async (song: LocalSong, audio: HTMLAudioElement, video: HTMLVideoElement) => {
+    const videoGap = (song.videoGap ?? 0) / 1000;
+    const outputLatencySec = settingsStore.general().outputLatency / 1000;
+    // The picture shows instantly but the sound arrives `outputLatency` late: the video trails the audio by that much.
+    const expectedVideoTime = audio.currentTime + videoGap - outputLatencySec;
+    const gap = video.currentTime - expectedVideoTime;
 
-    const audio = currentAudioUrl() ? audioElementRef : undefined;
+    if (Math.abs(gap) <= 0.01 || expectedVideoTime >= 0) {
+      if (expectedVideoTime >= 0) {
+        video.currentTime = expectedVideoTime;
+      }
+      await Promise.all([audio.play(), video.play()]);
+      return;
+    }
+
+    await audio.play();
+    const delaySeconds = -expectedVideoTime;
+    const started = generation;
+
+    clearTimeout(syncTimeout);
+    syncTimeout = setTimeout(async () => {
+      if (started !== generation) return;
+      try {
+        const currentAudioTime = audio.currentTime;
+        const startVideoTime = Math.max(0, currentAudioTime + videoGap - outputLatencySec);
+        if (!Number.isNaN(startVideoTime)) {
+          video.currentTime = startVideoTime;
+        }
+        await video.play();
+      } catch (error) {
+        if (started === generation) console.warn("Failed to start delayed video playback:", error);
+      }
+    }, delaySeconds * 1000);
+  };
+
+  /** Starts `song`; gives up quietly when playback was stopped meanwhile (that's `generation`). */
+  const play = async (song: LocalSong, started: number) => {
+    const audio = audioUrl() ? audioElementRef : undefined;
     const video = videoActive() ? videoElementRef : undefined;
-
     if (!audio && !video) return;
 
     if (audioContext.state === "suspended") {
@@ -333,13 +360,14 @@ export default function SongPlayer(props: SongPlayerProps) {
       } catch (error) {
         console.warn("Failed to resume audio context:", error);
       }
+      if (started !== generation) return;
     }
 
     clearTimeout(syncTimeout);
 
     try {
       if (props.mode === "preview") {
-        setPreviewTime();
+        setPreviewTime(song);
       } else if (song.start) {
         const videoGap = (song.videoGap ?? 0) / 1000;
         const outputLatencySec = settingsStore.general().outputLatency / 1000;
@@ -357,201 +385,88 @@ export default function SongPlayer(props: SongPlayerProps) {
       }
 
       if (audio && video) {
-        await syncVideoToAudio(audio, video);
+        await syncVideoToAudio(song, audio, video);
       } else if (audio) {
         await audio.play();
       } else if (video) {
         await video.play();
       }
+      if (started !== generation) return;
 
-      scheduleFadeOut();
+      playing = true;
+      scheduleFadeOut(song);
     } catch (error) {
+      // Stopped while starting (the play() promise rejects then): nothing went wrong.
+      if (started !== generation) return;
       console.warn("Failed to start playback:", error);
+      // Not half started (e.g. the video without the audio): the next change of `playing` or the song tries again.
+      stopPlayback();
     }
   };
-
-  const pause = () => {
-    audioElementRef?.pause();
-    videoElementRef?.pause();
-    clearTimeout(syncTimeout);
-    clearTimeout(fadeOutTimeout);
-    clearInterval(endCheckInterval);
-  };
-
-  const checkForSongEnd = () => {
-    const song = props.song;
-    if (!song?.end) return;
-
-    const preserved = preservedTime();
-    const rawCurrentTime = preserved ?? timeSource()?.currentTime ?? 0;
-    const endTimeInSeconds = song.end / 1000;
-
-    if (rawCurrentTime >= endTimeInSeconds) {
-      pause();
-      queueMicrotask(() => {
-        handleEnded();
-      });
-    }
-  };
-
-  const startEndTimeMonitoring = () => {
-    clearInterval(endCheckInterval);
-    const song = props.song;
-    if (song?.end) {
-      endCheckInterval = setInterval(checkForSongEnd, 100);
-    }
-  };
-
-  const stopEndTimeMonitoring = () => {
-    clearInterval(endCheckInterval);
-  };
-
-  createEffect(() => {
-    const shouldPlay = props.playing && isReady();
-    const currentlyPlaying = isCurrentlyPlaying();
-
-    if (shouldPlay && !currentlyPlaying) {
-      play();
-      startEndTimeMonitoring();
-      setIsCurrentlyPlaying(true);
-    } else if (!props.playing && currentlyPlaying) {
-      pause();
-      stopEndTimeMonitoring();
-      setIsCurrentlyPlaying(false);
-    }
-  });
-
-  createEffect(
-    on(
-      () => props.song,
-      (song) => {
-        pause();
-        stopEndTimeMonitoring();
-        clearTimeout(syncTimeout);
-        clearTimeout(fadeOutTimeout);
-
-        setAudioReady(false);
-        setVideoReady(false);
-        setVideoError(false);
-        setHasInitialized(false);
-        setIsCurrentlyPlaying(false);
-        setPreservedTime(undefined);
-        hasFadedIn = false;
-
-        if (audioElementRef) {
-          if (!audioElementRef.paused) audioElementRef.pause();
-          audioElementRef.currentTime = 0;
-        }
-
-        if (videoElementRef) {
-          if (!videoElementRef.paused) videoElementRef.pause();
-          videoElementRef.currentTime = 0;
-        }
-
-        if (currentGainNode && song) {
-          const volume = props.volume ?? 1;
-          const adjustment = calculateReplayGainAdjustment(song.replayGainTrackGain, song.replayGainTrackPeak);
-          currentGainNode.gain.cancelScheduledValues(audioContext.currentTime);
-          currentGainNode.gain.setValueAtTime(volume * adjustment, audioContext.currentTime);
-        }
-      },
-    ),
-  );
-
-  createEffect(() => {
-    if (isReady() && !hasInitialized()) {
-      setHasInitialized(true);
-      props.onCanPlayThrough?.();
-    }
-  });
-
-  const syncVideoToAudio = async (audio: HTMLAudioElement, video: HTMLVideoElement) => {
-    const song = props.song;
-    if (!song) return;
-
-    const videoGap = (song.videoGap ?? 0) / 1000;
-    const outputLatencySec = settingsStore.general().outputLatency / 1000;
-    // The picture shows instantly but the sound arrives `outputLatency` late: the video trails the audio by that much.
-    const expectedVideoTime = audio.currentTime + videoGap - outputLatencySec;
-    const gap = video.currentTime - expectedVideoTime;
-
-    if (Math.abs(gap) <= 0.01 || expectedVideoTime >= 0) {
-      if (expectedVideoTime >= 0) {
-        video.currentTime = expectedVideoTime;
-      }
-      await Promise.all([audio.play(), video.play()]);
-      return;
-    }
-
-    await audio.play();
-    const delaySeconds = -expectedVideoTime;
-
-    syncTimeout = setTimeout(async () => {
-      try {
-        const currentAudioTime = audio.currentTime;
-        const startVideoTime = Math.max(0, currentAudioTime + videoGap - outputLatencySec);
-        if (!Number.isNaN(startVideoTime)) {
-          video.currentTime = startVideoTime;
-        }
-        await video.play();
-      } catch (error) {
-        console.warn("Failed to start delayed video playback:", error);
-      }
-    }, delaySeconds * 1000);
-  };
-
-  const resyncOnFocus = () => {
-    const song = props.song;
-    if (!song) return;
-
-    const audio = audioElementRef;
-    const video = videoActive() ? videoElementRef : undefined;
-
-    if (!audio || !video || !isCurrentlyPlaying()) return;
-
-    try {
-      const videoGap = (song.videoGap ?? 0) / 1000;
-      const outputLatencySec = settingsStore.general().outputLatency / 1000;
-      const expectedVideoTime = audio.currentTime + videoGap - outputLatencySec;
-      const timeDifference = Math.abs(expectedVideoTime - video.currentTime);
-
-      if (timeDifference > 0.01) {
-        syncVideoToAudio(audio, video);
-      }
-    } catch (error) {
-      console.warn("Failed to resync video on focus:", error);
-    }
-  };
-
-  if (platform === "macos") {
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        resyncOnFocus();
-      }
-    };
-
-    createEventListener(document, "visibilitychange", handleVisibilityChange);
-  }
 
   const handleEnded = () => {
     props.onEnded?.();
   };
 
-  const handleAudioCanPlayThrough = () => {
-    setAudioReady(true);
+  const startEndTimeMonitoring = (song: LocalSong) => {
+    clearInterval(endCheckInterval);
+    const end = song.end;
+    if (!end) return;
+    endCheckInterval = setInterval(() => {
+      const time = preservedTime ?? timeSource()?.currentTime ?? 0;
+      if (time < end / 1000) return;
+      stopPlayback();
+      queueMicrotask(handleEnded);
+    }, 100);
   };
 
-  const handleVideoCanPlayThrough = () => {
-    setVideoReady(true);
+  // Plays while it should and can: the song (a new one starts again) once its files are ready.
+  const shouldPlay = createMemo(() => (props.playing && isReady() ? props.song : null));
+  createEffect(shouldPlay, (song) => {
+    if (!song) {
+      stopPlayback();
+      return;
+    }
+    const started = generation;
+    startEndTimeMonitoring(song);
+    // Starting is imperative, like a handler: it reads the current settings (mode, fades, latency) once.
+    void untrack(() => play(song, started));
+  });
+
+  // Reported once per song, when it can first play through.
+  createEffect(
+    () => (isReady() ? props.song : null),
+    (song) => {
+      if (!song || song === announced) return;
+      announced = song;
+      props.onCanPlayThrough?.();
+    },
+  );
+
+  const resyncOnFocus = () => {
+    const song = props.song;
+    const video = videoActive() ? videoElementRef : undefined;
+    if (!song || !audioUrl() || !video || !playing) return;
+
+    const audio = audioElementRef;
+    const videoGap = (song.videoGap ?? 0) / 1000;
+    const outputLatencySec = settingsStore.general().outputLatency / 1000;
+    const expectedVideoTime = audio.currentTime + videoGap - outputLatencySec;
+
+    if (Math.abs(expectedVideoTime - video.currentTime) > 0.01) {
+      syncVideoToAudio(song, audio, video).catch((error) => console.warn("Failed to resync video on focus:", error));
+    }
   };
 
-  const handleVideoError: JSX.EventHandler<HTMLVideoElement, Event> = (error) => {
-    const videoEl = error.currentTarget;
+  const handleVideoError: JSX.EventHandler<HTMLVideoElement, Event> = (event) => {
+    const videoEl = event.currentTarget;
     const errorMessage = getMediaErrorMessage(videoEl);
+    const failed = videoEl.getAttribute("src");
+    if (!failed) return;
 
-    setVideoError(true);
+    setVideoFailed(failed);
 
-    if (!currentAudioUrl()) {
+    if (!audioUrl()) {
       console.error("Failed to play video:", errorMessage);
       props.onError?.();
     } else {
@@ -559,13 +474,12 @@ export default function SongPlayer(props: SongPlayerProps) {
     }
   };
 
-  const handleAudioError: JSX.EventHandler<HTMLAudioElement, Event> = (error) => {
-    const audioEl = error.currentTarget;
-    const errorMessage = getMediaErrorMessage(audioEl);
+  const handleAudioError: JSX.EventHandler<HTMLAudioElement, Event> = (event) => {
+    const audioEl = event.currentTarget;
+    // Errors of a removed source (no song) aren't the song's.
+    if (!audioEl.getAttribute("src") || !audioUrl()) return;
 
-    if (!currentAudioUrl()) return;
-
-    console.error("Failed to play audio:", errorMessage);
+    console.error("Failed to play audio:", getMediaErrorMessage(audioEl));
     props.onError?.();
   };
 
@@ -576,8 +490,7 @@ export default function SongPlayer(props: SongPlayerProps) {
     () => props.ref,
     () => ({
       getCurrentTime: () => {
-        const preserved = preservedTime();
-        if (preserved !== undefined) return preserved;
+        if (preservedTime !== undefined) return preservedTime;
 
         const source = timeSource();
         const raw = source?.currentTime ?? 0;
@@ -597,19 +510,19 @@ export default function SongPlayer(props: SongPlayerProps) {
         const song = props.song;
         if (!song) return;
 
-        if (preservedTime() !== undefined) {
-          setPreservedTime(time);
+        if (preservedTime !== undefined) {
+          preservedTime = time;
         }
 
         smoothClock.seek(time);
         const hasVideo = videoActive();
 
-        if (currentAudioUrl() && hasVideo) {
+        if (audioUrl() && hasVideo) {
           const videoGap = (song.videoGap ?? 0) / 1000;
           const outputLatencySec = settingsStore.general().outputLatency / 1000;
           audioElementRef.currentTime = time;
           videoElementRef.currentTime = time + videoGap - outputLatencySec;
-        } else if (currentAudioUrl()) {
+        } else if (audioUrl()) {
           audioElementRef.currentTime = time;
         } else if (hasVideo) {
           videoElementRef.currentTime = time;
@@ -618,52 +531,46 @@ export default function SongPlayer(props: SongPlayerProps) {
     }),
   );
 
-  onCleanup(() => {
-    pause();
-    stopEndTimeMonitoring();
-    clearTimeout(fadeOutTimeout);
+  onSettled(() => {
+    // macOS stops the video while the window is hidden, but not the audio.
+    const handleVisibilityChange = () => {
+      if (!document.hidden) resyncOnFocus();
+    };
+    if (platform === "macos") document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    try {
-      if (audioSource) {
-        audioSource.disconnect();
-        audioSource = undefined;
-      }
-      if (currentGainNode) {
-        currentGainNode.disconnect();
-        currentGainNode = undefined;
-      }
-    } catch {
-      // Ignore disconnection errors
-    }
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPlayback();
 
-    // Let go of the media now instead of whenever the elements are collected: song select keeps
-    // swapping players, and each holds decoders and buffered audio/video.
-    for (const element of [audioElementRef, videoElementRef]) {
-      if (!element) continue;
-      element.removeAttribute("src");
-      element.load();
-    }
+      try {
+        audioSource?.disconnect();
+        gainNode?.disconnect();
+      } catch {
+        // Ignore disconnection errors
+      }
+      audioSource = undefined;
+      gainNode = undefined;
+
+      // Let go of the media now instead of whenever the elements are collected: song select keeps
+      // swapping players, and each holds decoders and buffered audio/video.
+      for (const element of [audioElementRef, videoElementRef]) {
+        element.removeAttribute("src");
+        element.load();
+      }
+    };
   });
 
   return (
-    <div
-      class="relative h-full w-full bg-black"
-      classList={{
-        [props.class || ""]: true,
-      }}
-    >
+    <div class={cn("relative h-full w-full bg-black", props.class)}>
       <video
         ref={videoElementRef}
         aria-label={t("common.songVideo")}
-        class="h-full w-full object-cover"
-        classList={{ hidden: !videoActive() }}
+        class={cn("h-full w-full object-cover", { hidden: !videoActive() })}
         preload="auto"
         crossorigin="anonymous"
-        onCanPlayThrough={handleVideoCanPlayThrough}
+        onCanPlayThrough={(event) => setVideoLoaded(event.currentTarget.getAttribute("src") ?? undefined)}
         onEnded={() => {
-          if (!currentAudioUrl()) {
-            handleEnded();
-          }
+          if (!audioUrl()) handleEnded();
         }}
         onError={handleVideoError}
       />
@@ -685,11 +592,11 @@ export default function SongPlayer(props: SongPlayerProps) {
       </Show>
 
       <audio
-        ref={audioElementRef}
+        ref={connectAudio}
         aria-label={t("common.songAudio")}
         preload="auto"
         crossorigin="anonymous"
-        onCanPlayThrough={handleAudioCanPlayThrough}
+        onCanPlayThrough={(event) => setAudioLoaded(event.currentTarget.getAttribute("src") ?? undefined)}
         onEnded={handleEnded}
         onError={handleAudioError}
       />

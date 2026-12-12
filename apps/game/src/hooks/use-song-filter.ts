@@ -1,6 +1,6 @@
 import { debounce } from "@solid-primitives/scheduled";
 import MiniSearch from "minisearch";
-import { type Accessor, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import { facetKeys, normalizeText } from "~/lib/utils/song-facets";
 
@@ -202,20 +202,21 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
   // oxlint-disable-next-line solid/reactivity
   const debouncedSetQuery = debounce(setDebouncedSearchQuery, 500);
 
+  // Only a change across the threshold re-runs the effect below (re-applying the same query), not every rescan.
+  const large = createMemo(() => options.items().length > DEBOUNCE_THRESHOLD);
+
   createEffect(
-    on(
-      options.searchQuery,
-      (query) => {
-        // Clearing applies at once; only typing into large libraries waits.
-        if (query.trim() && options.items().length > DEBOUNCE_THRESHOLD) {
-          debouncedSetQuery(query);
-        } else {
-          debouncedSetQuery.clear();
-          setDebouncedSearchQuery(query);
-        }
-      },
-      { defer: true },
-    ),
+    () => ({ query: options.searchQuery(), large: large() }),
+    ({ query, large }) => {
+      // Clearing applies at once; only typing into large libraries waits.
+      if (query.trim() && large) {
+        debouncedSetQuery(query);
+      } else {
+        debouncedSetQuery.clear();
+        setDebouncedSearchQuery(query);
+      }
+    },
+    { defer: true },
   );
 
   const sortedItems = createMemo(() => cachedSort(options.items(), options.sortOption()));

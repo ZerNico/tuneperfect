@@ -1,23 +1,16 @@
-import { Key } from "@solid-primitives/keyed";
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  createSignal,
-  type JSX,
-  on,
-  onCleanup,
-  onMount,
-  type Ref,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { type Accessor, createEffect, createMemo, createSignal, For, onSettled, type Ref, untrack } from "solid-js";
 
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { createRefContent } from "~/lib/utils/ref";
 
-export interface SongScrollerRef<T> {
-  goToRandomSong: () => T | null;
-  /** Spin forward through the strip for `durationMs` and land on the next `item` (slot-machine style). */
-  spinTo: (item: T, durationMs: number) => Promise<void>;
+export interface SongScrollerRef {
+  /**
+   * Spins `steps` items forward for `durationMs` and lands there (slot-machine style). Settles when it landed, or
+   * when the scroller goes away first.
+   */
+  spinBy: (steps: number, durationMs: number) => Promise<void>;
 }
 
 interface VisibleItem<T> {
@@ -41,15 +34,17 @@ const OVERSCAN = 3;
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 interface SongScrollerProps<T> {
-  ref?: Ref<SongScrollerRef<T>>;
+  ref?: Ref<SongScrollerRef>;
   /** Already filtered and sorted. */
   items: T[];
   getId: (item: T) => string;
-  initialId?: string;
-  /** Where the selection goes when the centred item leaves the list (`previous` is the list before); the first item by default. */
-  fallbackIndex?: (previous: T[] | undefined, items: T[], missingId: string) => number;
-  children: (item: T, index: number, state: Accessor<ScrollerItemState>) => JSX.Element;
-  onCenteredItemChange?: (item: T | null, index: number) => void;
+  /**
+   * The index of the item to centre. The strip goes there whenever it (or the list) changes; scrolling there
+   * itself, it reports the centred item through `onCenteredItemChange` and expects it back here.
+   */
+  selectedIndex: number;
+  children: (item: T, position: number, state: Accessor<ScrollerItemState>) => JSX.Element;
+  onCenteredItemChange?: (item: T, index: number) => void;
   onConfirm?: (item: T) => void;
   /** Slot width as a share of the scroller's width; items fill their slot. */
   itemSize?: number;
@@ -64,11 +59,12 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
 
   const [offset, setOffset] = createSignal(0);
   const [containerWidth, setContainerWidth] = createSignal(0);
-  const [currentItemId, setCurrentItemId] = createSignal<string | null>(null);
-  const [hasInitialized, setHasInitialized] = createSignal(false);
+  // Whether the strip has been moved to the selection once: before that, its position means nothing.
+  const [positioned, setPositioned] = createSignal(false);
 
   const itemSize = () => props.itemSize ?? ITEM_WIDTH;
   const itemWidth = () => containerWidth() * itemSize();
+  const measured = createMemo(() => containerWidth() > 0);
 
   const continuousPosition = createMemo(() => {
     const width = itemWidth();
@@ -77,87 +73,34 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
 
   const currentPosition = createMemo(() => Math.round(continuousPosition()));
 
-  const centeredIndex = createMemo(() => {
-    const length = props.items.length;
-    if (length === 0) return 0;
-    return mod(currentPosition(), length);
-  });
-
+  // Follows the selection: a new list, a pick from outside (random) or the first placement move the strip there,
+  // keeping the current "cycle" of the infinite scroll. Its own moves come back here already centred.
   createEffect(
-    on(
-      () => [props.initialId, props.items, containerWidth()] as const,
-      ([initialId, items, width]) => {
-        if (hasInitialized() || items.length === 0 || width === 0) return;
-
-        // If we have an initial song, find it and scroll to it
-        if (initialId) {
-          const index = items.findIndex((item) => props.getId(item) === initialId);
-          const initialItem = items[index];
-          if (initialItem) {
-            const calculatedItemWidth = width * itemSize();
-            setOffset(index * calculatedItemWidth);
-            setCurrentItemId(initialId);
-            setHasInitialized(true);
-            props.onCenteredItemChange?.(initialItem, index);
-            return;
-          }
-        }
-
-        // No initial song or not found - default to first item
-        const firstSong = items[0];
-        if (firstSong) {
-          setCurrentItemId(props.getId(firstSong));
-          setOffset(0);
-          setHasInitialized(true);
-          props.onCenteredItemChange?.(firstSong, 0);
-        }
-      },
-    ),
-  );
-
-  createEffect(
-    on(
-      () => props.items,
-      (items, previous) => {
-        // Skip if not initialized yet - let the initialization effect handle it
-        if (!hasInitialized()) return;
-
-        // The centred item where it is now, or where the selection goes if it's gone.
-        const id = currentItemId();
-        const kept = id ? items.findIndex((item) => props.getId(item) === id) : -1;
-        const index = kept !== -1 ? kept : id ? (props.fallbackIndex?.(previous, items, id) ?? 0) : 0;
-        const item = items[index];
-        if (!item) return;
-        if (kept === -1) {
-          setCurrentItemId(props.getId(item));
-          props.onCenteredItemChange?.(item, index);
-        }
-
-        // An item that stays (or a neighbour) keeps the current "cycle" of the infinite scroll;
-        // falling back to the first result starts over.
-        const pos = currentPosition();
-        const length = items.length;
-        const newPosition = kept === -1 && index === 0 ? 0 : Math.floor(pos / length) * length + index;
-
-        if (newPosition !== pos) {
-          setOffset(newPosition * itemWidth());
-        }
-      },
-    ),
-  );
-
-  createEffect(
-    on(centeredIndex, (index) => {
-      // Skip if not initialized yet - let the initialization effect handle first selection
-      if (!hasInitialized()) return;
-
-      const items = props.items;
-      const item = items[index];
-      if (item) {
-        setCurrentItemId(props.getId(item));
-        props.onCenteredItemChange?.(item, index);
+    () => ({ items: props.items, index: props.selectedIndex, measured: measured() }),
+    ({ items, index, measured }) => {
+      if (!measured || items.length === 0 || index < 0) return;
+      const length = items.length;
+      const position = untrack(currentPosition);
+      const target = Math.floor(position / length) * length + index;
+      if (target !== position || !untrack(positioned)) {
+        stopPhysics();
+        setOffset(target * untrack(itemWidth));
       }
-    }),
+      setPositioned(true);
+    },
+  );
+
+  // Reports where scrolling (keys, wheel, drag, spins) went. Only on a move: a new list doesn't change what's
+  // centred by itself, the effect above moves the strip to the selection first.
+  createEffect(
+    () => (positioned() ? currentPosition() : null),
+    (position) => {
+      if (position === null) return;
+      const items = untrack(() => props.items);
+      if (items.length === 0) return;
+      const index = mod(position, items.length);
+      if (index !== untrack(() => props.selectedIndex)) props.onCenteredItemChange?.(items[index]!, index);
+    },
   );
 
   const visibleRange = createMemo(
@@ -168,9 +111,8 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
       const centerPos = continuousPosition();
       const range = Math.ceil(containerWidth() / 2 / width) + OVERSCAN;
       return { start: Math.floor(centerPos) - range, end: Math.ceil(centerPos) + range };
-      // Only a changed range should rebuild the visible list, not every frame of movement.
     },
-    undefined,
+    // Only a changed range should rebuild the visible list, not every frame of movement.
     { equals: (a, b) => a.start === b.start && a.end === b.end },
   );
 
@@ -232,17 +174,11 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
   let animationFrame: number | undefined;
   let snapTarget: number | null = null;
   let holdDirection = 0;
-  let mounted = true;
   let lastFrameTime = 0;
 
   const TARGET_FRAME_MS = 1000 / 60;
 
   const animate = (currentTime: number) => {
-    if (!mounted) {
-      animationFrame = undefined;
-      return;
-    }
-
     const width = itemWidth();
     if (width === 0) {
       animationFrame = undefined;
@@ -406,40 +342,24 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
     startAnimation();
   };
 
-  const goToRandomSong = (): T | null => {
-    const items = props.items;
-    if (items.length === 0) return null;
+  let spinFrame: number | undefined;
+  let settleSpin: (() => void) | undefined;
 
-    const randomIndex = Math.floor(Math.random() * items.length);
-    const randomSong = items[randomIndex];
-    if (!randomSong) return null;
-
-    // A jump, not an animation: the centred-item effect reports the song once.
-    stopPhysics();
-    setOffset(randomIndex * itemWidth());
-
-    return randomSong;
-  };
-
-  const spinTo = (item: T, durationMs: number): Promise<void> => {
-    const items = props.items;
+  const spinBy = (steps: number, durationMs: number): Promise<void> => {
     const width = itemWidth();
-    const targetIndex = items.findIndex((candidate) => props.getId(candidate) === props.getId(item));
-    if (targetIndex === -1 || width === 0) return Promise.resolve();
+    if (width === 0) return Promise.resolve();
 
-    // Stop the physics loop; this spin owns the offset until it lands.
+    // Stop the physics loop (and a spin still going); this spin owns the offset until it lands.
     stopPhysics();
-
-    // Forward to the item's next occurrence; the caller decides how far that is.
-    const from = currentPosition();
-    const to = from + (mod(targetIndex - from, items.length) || items.length);
+    stopSpin();
 
     const initialOffset = offset();
-    const endOffset = to * width;
+    const endOffset = (currentPosition() + steps) * width;
     const start = performance.now();
     const easeOutQuart = (t: number) => 1 - (1 - t) ** 4;
 
     return new Promise((resolve) => {
+      settleSpin = resolve;
       const step = (now: number) => {
         const progress = Math.min((now - start) / durationMs, 1);
         setOffset(initialOffset + (endOffset - initialOffset) * easeOutQuart(progress));
@@ -447,18 +367,25 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
           spinFrame = requestAnimationFrame(step);
         } else {
           spinFrame = undefined;
+          settleSpin = undefined;
           resolve();
         }
       };
       spinFrame = requestAnimationFrame(step);
     });
   };
-  let spinFrame: number | undefined;
-  onCleanup(() => spinFrame !== undefined && cancelAnimationFrame(spinFrame));
+
+  /** Ends a spin where it is; whoever waits for it goes on. */
+  function stopSpin() {
+    if (spinFrame !== undefined) cancelAnimationFrame(spinFrame);
+    spinFrame = undefined;
+    settleSpin?.();
+    settleSpin = undefined;
+  }
 
   createRefContent(
     () => props.ref,
-    () => ({ goToRandomSong, spinTo }),
+    () => ({ spinBy }),
   );
 
   /** A step per press; held, the strip keeps scrolling until the key is released. */
@@ -482,7 +409,7 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
     actions: { left: scrollKey(-1), right: scrollKey(1) },
   });
 
-  onMount(() => {
+  onSettled(() => {
     const updateSize = () => {
       const prevWidth = containerWidth();
       const newWidth = containerRef.clientWidth;
@@ -502,12 +429,13 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
     resizeObserver.observe(containerRef);
     containerRef.addEventListener("wheel", handleWheel, { passive: false });
 
-    onCleanup(() => {
-      mounted = false;
+    return () => {
       resizeObserver.disconnect();
       containerRef.removeEventListener("wheel", handleWheel);
       if (animationFrame) cancelAnimationFrame(animationFrame);
-    });
+      animationFrame = undefined;
+      stopSpin();
+    };
   });
 
   const handleItemClick = (item: T, position: number) => {
@@ -523,22 +451,28 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
   return (
     <div
       ref={containerRef}
-      class={`relative touch-pan-y overflow-hidden select-none ${props.class ?? ""}`}
-      classList={{
+      class={cn("relative touch-pan-y overflow-hidden select-none", props.class, {
         "cursor-grab": props.interactive !== false && !grabbing(),
         "cursor-grabbing": props.interactive !== false && grabbing(),
-      }}
+      })}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onDragStart={(e) => e.preventDefault()}
     >
-      {/* Keyed by position + song so a cover keeps its DOM (and loaded image) while visible. */}
-      <Key each={visibleItems()} by={(visible) => `${visible.position}:${props.getId(visible.item)}`}>
+      {/* Keyed by position + song so a cover keeps its DOM (and loaded image) while visible. The row is read
+          reactively: a rescan can hand the same song (same id) over as a new object. */}
+      <For each={visibleItems()} keyed={(visible) => `${visible.position}:${props.getId(visible.item)}`}>
         {(visible) => {
-          const { item, position } = visible();
-          const t = () => itemTransforms().get(position) ?? { x: 0, scale: 1, offset: 0 };
+          const item = createMemo(() => visible().item);
+          const position = createMemo(() => visible().position);
+          const t = () => itemTransforms().get(position()) ?? { x: 0, scale: 1, offset: 0 };
+          const state = () => ({
+            scale: t().scale,
+            emphasis: (t().scale - 1) / (MAX_SCALE - 1),
+            offset: t().offset,
+          });
           return (
             <div
               class="absolute top-0 flex h-full items-center justify-center"
@@ -552,19 +486,16 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
             >
               <div
                 class="flex w-full justify-center"
-                onClick={() => !suppressClick && handleItemClick(item, position)}
-                onKeyDown={(e) => e.key === "Enter" && handleItemClick(item, position)}
+                onClick={() => !suppressClick && handleItemClick(item(), position())}
+                onKeyDown={(e) => e.key === "Enter" && handleItemClick(item(), position())}
               >
-                {props.children(item, position, () => ({
-                  scale: t().scale,
-                  emphasis: (t().scale - 1) / (MAX_SCALE - 1),
-                  offset: t().offset,
-                }))}
+                {/* Built again only for a new object of the song. */}
+                {props.children(item(), position(), state)}
               </div>
             </div>
           );
         }}
-      </Key>
+      </For>
     </div>
   );
 }

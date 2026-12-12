@@ -67,7 +67,11 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
       }),
       install: os.updates.install.handler(() =>
         stream<UpdateInstallEvent, void>((emit) =>
-          installUpdate((progress) => emit({ type: "progress", ...progress })),
+          // The restart exits without the normal quit, so the stores are saved before it.
+          installUpdate(
+            (progress) => emit({ type: "progress", ...progress }),
+            () => stores.flush(),
+          ),
         ),
       ),
     },

@@ -1,8 +1,10 @@
-import { createMemo, createSignal, type JSX, type Ref, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, type Ref, Show } from "solid-js";
 import IconCaretLeft from "~icons/ph/caret-left-fill";
 import IconCaretRight from "~icons/ph/caret-right-fill";
 
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 
 import MenuRow from "./menu-row";
@@ -77,11 +79,10 @@ export default function Select<T extends string | number>(props: SelectProps<T>)
           <Show when={shown()} keyed>
             {(current) => (
               <span
-                class="truncate"
-                classList={{
+                class={cn("truncate", {
                   "animate-value-from-right": effectsEnabled() && direction() === "right",
                   "animate-value-from-left": effectsEnabled() && direction() === "left",
-                }}
+                })}
               >
                 {props.renderValue ? props.renderValue(current.value) : current.value}
               </span>

@@ -39,9 +39,12 @@ const settingsStoreInstance = createPersistentStore({
   defaults: defaultSettings,
 });
 
-export const settings = settingsStoreInstance.settings;
-export const setSettings = settingsStoreInstance.setSettings;
-export const updateSettings = settingsStoreInstance.updateSettings;
+/** The settings (a reactive store). */
+export const settings = () => settingsStoreInstance.state;
+/** Replaces all settings. */
+export const setSettings = settingsStoreInstance.replace;
+/** @deprecated Path setter, use the `settingsStore` methods (or `settingsStore.update`) instead. */
+export const updateSettings = settingsStoreInstance.update;
 export const initializeSettings = settingsStoreInstance.initialize;
 
 export type Microphone = SettingsStore["microphones"][number];
@@ -52,15 +55,16 @@ export type VolumeSettings = SettingsStore["volume"];
 export type GeneralSettings = SettingsStore["general"];
 
 function createSettingsStore() {
-  const volume = () => settings().volume;
-  const microphones = () => settings().microphones;
-  const general = () => settings().general;
+  const state = settingsStoreInstance.state;
+  const setState = settingsStoreInstance.setState;
+
+  const volume = () => state.volume;
+  const microphones = () => state.microphones;
+  const general = () => state.general;
 
   const saveMicrophone = (index: number, microphone: Microphone) => {
-    updateSettings("microphones", (prev) => {
-      const next = [...prev];
-      next[index] = microphone;
-      return next;
+    setState((draft) => {
+      draft.microphones[index] = microphone;
     });
   };
 
@@ -73,23 +77,47 @@ function createSettingsStore() {
   };
 
   const deleteMicrophone = (index: number) => {
-    updateSettings("microphones", (prev) => {
-      const next = [...prev];
-      next.splice(index, 1);
-      return next;
+    setState((draft) => {
+      draft.microphones.splice(index, 1);
     });
   };
 
-  const saveVolume = (settings: VolumeSettings) => {
-    updateSettings("volume", settings);
+  const saveVolume = (volume: VolumeSettings) => {
+    setState((draft) => {
+      // Leaf by leaf: only readers of a volume that changed run again.
+      Object.assign(draft.volume, volume);
+    });
   };
 
   const getVolume = (key: keyof VolumeSettings) => {
     return volume()[key] * volume().master;
   };
 
-  const saveGeneral = (settings: GeneralSettings) => {
-    updateSettings("general", settings);
+  const saveGeneral = (general: GeneralSettings) => {
+    setState((draft) => {
+      Object.assign(draft.general, general);
+    });
+  };
+
+  const setGeneral = <K extends keyof GeneralSettings>(key: K, value: GeneralSettings[K]) => {
+    setState((draft) => {
+      draft.general[key] = value;
+    });
+  };
+
+  const songPaths = () => state.songs.paths;
+
+  const addSongPath = (path: string) => {
+    setState((draft) => {
+      if (!draft.songs.paths.includes(path)) draft.songs.paths.push(path);
+    });
+  };
+
+  const removeSongPath = (path: string) => {
+    setState((draft) => {
+      const index = draft.songs.paths.indexOf(path);
+      if (index !== -1) draft.songs.paths.splice(index, 1);
+    });
   };
 
   return {
@@ -102,6 +130,12 @@ function createSettingsStore() {
     getVolume,
     general,
     saveGeneral,
+    setGeneral,
+    songPaths,
+    addSongPath,
+    removeSongPath,
+    /** Draft setter for anything without its own method. */
+    update: setState,
   };
 }
 

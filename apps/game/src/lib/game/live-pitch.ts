@@ -76,8 +76,24 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
   const timelines = new Map<number, PitchTimeline>();
   const phones = new Map(
     sources.phones.map(({ player, userId, quiet, notes }) => {
-      const [delay, setDelay] = createSignal(phoneMics.delay(userId) ?? DEFAULT_PHONE_DELAY_MS);
-      const phone = { userId, quiet, notes, delay, setDelay, gate: new RoomGate(quiet, notes) };
+      // The applied delay is read right after it's set (scoring in the same frame), so it's kept
+      // as a plain value; the signal only lets the lanes follow it.
+      const [delayChanged, setDelayChanged] = createSignal(0);
+      const phone = {
+        userId,
+        quiet,
+        notes,
+        applied: phoneMics.delay(userId) ?? DEFAULT_PHONE_DELAY_MS,
+        delay: () => {
+          delayChanged();
+          return phone.applied;
+        },
+        setDelay: (value: number) => {
+          phone.applied = value;
+          setDelayChanged((version) => version + 1);
+        },
+        gate: new RoomGate(quiet, notes),
+      };
       return [player, phone] as const;
     }),
   );
@@ -94,7 +110,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
       timelines.set(player, timeline);
     }
     const phone = phones.get(player);
-    timeline.push(song, phone ? phone.gate.filter(song, hz, level, phone.delay()) : hz, level);
+    timeline.push(song, phone ? phone.gate.filter(song, hz, level, phone.applied) : hz, level);
   };
 
   const unsubscribers = [
@@ -136,7 +152,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
       for (const phone of phones.values()) {
         if (seek) phone.gate = new RoomGate(phone.quiet, phone.notes);
         const target = phoneMics.delay(phone.userId);
-        const applied = phone.delay();
+        const applied = phone.applied;
         if (target !== undefined && target !== applied)
           phone.setDelay(Math.max(applied - step, Math.min(applied + step, target)));
       }

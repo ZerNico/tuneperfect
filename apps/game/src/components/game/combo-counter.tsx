@@ -1,5 +1,7 @@
-import { type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { MIN_VISIBLE_COMBO } from "~/lib/game/combo";
 import { useGame } from "~/lib/game/game-context";
@@ -26,11 +28,10 @@ export default function ComboCounter() {
 
   return (
     <div
-      class="relative flex items-center"
-      classList={{
+      class={cn("relative flex items-center", {
         "text-lg": !isCompact(),
         "text-sm": isCompact(),
-      }}
+      })}
     >
       <Show when={activeCombo()} keyed>
         {(event) => (
@@ -47,10 +48,10 @@ export default function ComboCounter() {
               />
             </Show>
             <div
-              classList={{
+              class={cn({
                 "animate-score-pop": !event.milestone,
                 "animate-slam": event.milestone && effectsEnabled(),
-              }}
+              })}
             >
               <ComboChip>
                 <span class="font-black tabular-nums" style={{ color: player.micColor(500) }}>

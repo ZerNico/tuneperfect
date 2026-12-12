@@ -18,8 +18,8 @@ export default defineConfig({
   ],
   resolve: {
     tsconfigPaths: true,
-    // The game still pulls Solid 1 packages into the root node_modules, so the Start packages get nested copies of
-    // the router. One copy is required (the router lives in a context), so everything resolves from this app.
+    // The Start packages install their own nested copies of the router. One copy is required (the router lives in a
+    // context), so everything resolves from the root.
     dedupe: ["@tanstack/solid-router", "@tanstack/router-core", "@tanstack/history"],
   },
 });

@@ -1,8 +1,10 @@
-import { createSignal, type JSX, type Ref, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, type Ref, Show } from "solid-js";
 import IconCaretLeft from "~icons/ph/caret-left-fill";
 import IconCaretRight from "~icons/ph/caret-right-fill";
 
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { clamp } from "~/lib/utils/math";
 
 import MenuRow from "./menu-row";
@@ -86,8 +88,9 @@ export default function Slider(props: SliderProps) {
           {/* The visible track; the range input on top of it is only there for the mouse. */}
           <span class="relative col-start-1 row-start-1 h-[0.45cqw] rounded-full bg-black/25">
             <span
-              class="absolute inset-y-0 rounded-full bg-white"
-              classList={{ "transition-[left,width] duration-100": !dragging() }}
+              class={cn("absolute inset-y-0 rounded-full bg-white", {
+                "transition-[left,width] duration-100": !dragging(),
+              })}
               style={{ left: `${fill().left}%`, width: `${fill().width}%` }}
             />
             <Show when={bipolar()}>
@@ -100,8 +103,10 @@ export default function Slider(props: SliderProps) {
           {/* The value is the handle and rides along the track. */}
           <span class="pointer-events-none relative col-start-1 row-start-1 h-0">
             <span
-              class="absolute top-1/2 -translate-1/2 rounded-[0.4cqw] bg-white px-[0.6cqw] py-[0.45cqw] text-base font-black whitespace-nowrap text-slate-900 tabular-nums [text-box:trim-both_cap_alphabetic]"
-              classList={{ "transition-[left] duration-100": !dragging() }}
+              class={cn(
+                "absolute top-1/2 -translate-1/2 rounded-[0.4cqw] bg-white px-[0.6cqw] py-[0.45cqw] text-base font-black whitespace-nowrap text-slate-900 tabular-nums [text-box:trim-both_cap_alphabetic]",
+                { "transition-[left] duration-100": !dragging() },
+              )}
               style={{ left: `${percentage()}%` }}
             >
               {props.renderValue ? props.renderValue(props.value) : props.value}

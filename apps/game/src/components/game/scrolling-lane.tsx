@@ -1,6 +1,6 @@
-import { Key } from "@solid-primitives/keyed";
-import { createMemo, createRenderEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { useGame } from "~/lib/game/game-context";
 import { getGapTolerance } from "~/lib/game/pitch";
@@ -57,6 +57,19 @@ const TRAIL_STEPS = 6;
  * It draws the same note bars and sung fills as the classic lane. Everything per frame happens in
  * one effect that writes transforms and a few path attributes, so frames cost no layout.
  */
+/** Sizes in px for a lane of `size` with `rows` rows. */
+function laneGeometry(size: { width: number; height: number }, rows: number) {
+  const rowHeight = size.height / rows;
+  return {
+    width: size.width,
+    pxPerMs: size.width / WINDOW_MS,
+    rowHeight,
+    nowX: (size.width * BEHIND_MS) / WINDOW_MS,
+    /** A bar is centred on its pitch, almost two semitone steps tall (neighbours may overlap). */
+    barHeight: rowHeight * 1.9,
+  };
+}
+
 /** The voice's newest pitch for the cursor: the median of the newest points, since it last started. */
 function recentPitch(points: readonly TrailPoint[]): number {
   const recent = [points.at(-1)!.midi];
@@ -83,7 +96,7 @@ export default function ScrollingLane() {
   const player = usePlayer();
   // Fixed per round, like the classic lane. More rows than the classic lane's, with slimmer bars:
   // with time running sideways, the tune reads best as a flat line, like Let's Sing's.
-  const compact = game.playerCount() > 2;
+  const compact = untrack(() => game.playerCount() > 2);
   const rows = compact ? 18 : 24;
   const margin = compact ? 2 : 3;
 
@@ -94,21 +107,19 @@ export default function ScrollingLane() {
   const trailPaths: SVGPathElement[] = [];
   const [size, setSize] = createSignal({ width: 0, height: 0 });
 
-  onMount(() => {
+  onSettled(() => {
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
     observer.observe(area);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
 
-  const pxPerMs = () => size().width / WINDOW_MS;
-  const rowHeight = () => size().height / rows;
-  const nowX = () => (size().width * BEHIND_MS) / WINDOW_MS;
-  /** A bar is centred on its pitch, almost two semitone steps tall (neighbours may overlap). */
-  const barHeight = () => rowHeight() * 1.9;
-
-  /** Where a pitch sits vertically in the track (row centres, before the camera's offset). */
+  const geometry = createMemo(() => laneGeometry(size(), rows));
+  const pxPerMs = () => geometry().pxPerMs;
+  const rowHeight = () => geometry().rowHeight;
+  const nowX = () => geometry().nowX;
+  const barHeight = () => geometry().barHeight;
   const pitchY = (midi: number) => -midi * rowHeight();
 
   const timeline = createMemo(() => {
@@ -127,8 +138,7 @@ export default function ScrollingLane() {
       const [start, end] = visibleRange(notes, now - BEHIND_MS - OVERSCAN_MS, now + AHEAD_MS + OVERSCAN_MS);
       return { notes, start, end };
     },
-    undefined,
-    { equals: (a, b) => a?.notes === b.notes && a.start === b.start && a.end === b.end },
+    { equals: (a, b) => a.notes === b.notes && a.start === b.start && a.end === b.end },
   );
   const shownNotes = createMemo(() => {
     const { notes, start, end } = visibleNotes();
@@ -157,28 +167,24 @@ export default function ScrollingLane() {
     return new Map(slots.map((slot) => [notes[slot.index]!, slot]));
   });
 
-  // Sung beats grouped into fills, built incrementally like the classic lane's. Only hits get a
-  // fill: misses show in the trail while they're sung, and leave nothing behind.
+  // Sung beats grouped into fills, built incrementally like the classic lane's from the scoring's
+  // watermark. Only hits get a fill: misses show in the trail while they're sung, and leave nothing behind.
   let grouped: { groups: ProcessedNoteGroup[]; nextBeat: number } = { groups: [], nextBeat: -Infinity };
-  const fills = createMemo(
-    () => {
-      const upTo = player.scoredBeat();
-      if (upTo === null) return grouped.groups;
-      let groups = grouped.groups;
-      if (grouped.nextBeat === -Infinity) grouped.nextBeat = Math.floor(timeline()?.notes[0]?.note.startBeat ?? 0);
-      for (let i = grouped.nextBeat; i <= upTo; i++) {
-        const beat = player.processedBeats.get(i);
-        if (!beat) continue;
-        if (!isRap(beat.note) && beat.midiNote !== beat.note.midiNote) continue;
-        if (groups === grouped.groups) groups = groups.slice();
-        addProcessedBeat(groups, i, beat, 0, () => 0);
-      }
-      grouped = { groups, nextBeat: Math.max(grouped.nextBeat, upTo + 1) };
-      return groups;
-    },
-    [],
-    { equals: (a, b) => a === b },
-  );
+  const fills = createMemo(() => {
+    const upTo = player.scoredBeat();
+    if (upTo === null) return grouped.groups;
+    let groups = grouped.groups;
+    if (grouped.nextBeat === -Infinity) grouped.nextBeat = Math.floor(timeline()?.notes[0]?.note.startBeat ?? 0);
+    for (let i = grouped.nextBeat; i <= upTo; i++) {
+      const beat = player.processedBeat(i);
+      if (!beat) continue;
+      if (!isRap(beat.note) && beat.midiNote !== beat.note.midiNote) continue;
+      if (groups === grouped.groups) groups = groups.slice();
+      addProcessedBeat(groups, i, beat, 0, () => 0);
+    }
+    grouped = { groups, nextBeat: Math.max(grouped.nextBeat, upTo + 1) };
+    return groups;
+  });
   // Groups are in beat order, so the ones still on screen are a tail of them: only a new first
   // one or a new group changes what's shown, not every frame.
   const firstShownFill = createMemo(() => {
@@ -198,8 +204,8 @@ export default function ScrollingLane() {
   });
   const shownFills = createMemo(() => fills().slice(firstShownFill()));
 
-  // Everything that moves each frame.
-  const tolerance = getGapTolerance(settingsStore.general().difficulty);
+  // Everything that moves each frame. Difficulty and effects are fixed per round.
+  const tolerance = untrack(() => getGapTolerance(settingsStore.general().difficulty));
   const midis: number[] = [];
   const points: TrailPoint[] = [];
   /** The cursor's pitch as shown, easing after the voice; `undefined` until the first frame. */
@@ -210,21 +216,28 @@ export default function ScrollingLane() {
   const sparkles = Array.from({ length: SPARKLES }, () => ({ bornAt: -Infinity, x: 0, y: 0, drift: 0 }));
   let nextSparkle = 0;
   let sparkleAt = -Infinity;
-  const effects = effectsEnabled();
-  createRenderEffect(() => {
-    const now = game.ms();
-    const plan = timeline()?.camera;
-    if (!plan || size().width === 0) return;
-
-    const camera = cameraAt(plan, now);
-    const trackY = (camera - Math.floor(rows / 2) + rows - 0.5) * rowHeight();
-    track.style.transform = `translate3d(${nowX() - now * pxPerMs()}px, ${trackY}px, 0)`;
-
+  const effects = untrack(effectsEnabled);
+  // The reactive inputs are read here; the frame's DOM work below only uses what they returned.
+  const frameInputs = () => ({
+    now: game.ms(),
+    lane: timeline(),
+    geo: geometry(),
     // The voice, drawn when the mic heard it, so the trail always ends at the cursor on the line.
     // Scoring shifts it back by the mic's delay instead; drawn that way, the trail would end the
     // delay behind the line and leap to the cursor whenever singing starts.
-    const pitch = game.pitchTimeline?.(player.index());
-    const notes = timeline()?.notes ?? [];
+    pitch: game.pitchTimeline?.(player.index()),
+  });
+  createRenderEffect(frameInputs, ({ now, lane, geo, pitch }) => {
+    const plan = lane?.camera;
+    if (!plan || geo.width === 0) return;
+    const { pxPerMs, rowHeight, nowX, barHeight } = geo;
+    const pitchY = (midi: number) => -midi * rowHeight;
+
+    const camera = cameraAt(plan, now);
+    const trackY = (camera - Math.floor(rows / 2) + rows - 0.5) * rowHeight;
+    track.style.transform = `translate3d(${nowX - now * pxPerMs}px, ${trackY}px, 0)`;
+
+    const notes = lane?.notes ?? [];
     midis.length = 0;
     points.length = 0;
     const times: number[] = [];
@@ -282,8 +295,8 @@ export default function ScrollingLane() {
       const index = (segment.on ? TRAIL_STEPS : 0) + step;
       const previous = ends[index];
       const continues = previous?.toTime === segment.fromTime && previous.toMidi === segment.fromMidi;
-      if (!continues) paths[index] += `M${segment.fromTime * pxPerMs()} ${pitchY(segment.fromMidi)}`;
-      paths[index] += `L${segment.toTime * pxPerMs()} ${pitchY(segment.toMidi)}`;
+      if (!continues) paths[index] += `M${segment.fromTime * pxPerMs} ${pitchY(segment.fromMidi)}`;
+      paths[index] += `L${segment.toTime * pxPerMs} ${pitchY(segment.toMidi)}`;
       ends[index] = segment;
     }
     for (const [index, path] of trailPaths.entries()) path.setAttribute("d", paths[index] ?? "");
@@ -303,10 +316,10 @@ export default function ScrollingLane() {
         const sparkle = sparkles[nextSparkle]!;
         nextSparkle = (nextSparkle + 1) % SPARKLES;
         sparkle.bornAt = now;
-        sparkle.x = now * pxPerMs();
-        sparkle.y = pitchY(cursorPitch.value) + (Math.random() - 0.5) * barHeight() * 0.6;
+        sparkle.x = now * pxPerMs;
+        sparkle.y = pitchY(cursorPitch.value) + (Math.random() - 0.5) * barHeight * 0.6;
         // Up or down, a row or two over its life.
-        sparkle.drift = ((Math.random() - 0.5) * rowHeight() * 3) / SPARKLE_LIFE_MS;
+        sparkle.drift = ((Math.random() - 0.5) * rowHeight * 3) / SPARKLE_LIFE_MS;
       }
       for (const [index, sparkle] of sparkles.entries()) {
         const element = sparkleElements[index]!;
@@ -322,16 +335,15 @@ export default function ScrollingLane() {
     }
 
     cursor.style.opacity = live ? "1" : "0.5";
-    cursor.style.transform = `translate(${nowX()}px, ${trackY + pitchY(cursorPitch.value)}px)`;
+    cursor.style.transform = `translate(${nowX}px, ${trackY + pitchY(cursorPitch.value)}px)`;
   });
 
   return (
-    <div class="relative grow overflow-hidden px-48" classList={{ "py-[1cqh]": compact, "py-[2cqh]": !compact }}>
+    <div class={cn("relative grow overflow-hidden px-48", { "py-[1cqh]": compact, "py-[2cqh]": !compact })}>
       {/* Lyric text size for syllables, read once for measuring. */}
       <span
         ref={syllableProbe}
-        class="invisible absolute font-bold"
-        classList={{ "text-[1.1cqw]": compact, "text-[1.3cqw]": !compact }}
+        class={cn("invisible absolute font-bold", { "text-[1.1cqw]": compact, "text-[1.3cqw]": !compact })}
       />
       {/* Inset like the classic lane, clear of the name plate and score. Passed notes fade out on
           the left, upcoming ones fade in on the right. */}
@@ -359,16 +371,18 @@ export default function ScrollingLane() {
                   <Show when={slot()}>
                     {(slot) => (
                       <span
-                        class="absolute leading-[1.2] font-bold whitespace-nowrap transition-colors duration-150 [text-shadow:0_0_0.5cqw_rgb(0_0_0/0.55)]"
-                        classList={{
-                          "text-[1.1cqw]": compact,
-                          "text-[1.3cqw]": !compact,
-                          italic: laneNote.freestyle,
-                          "text-white/90": !sung() && !laneNote.freestyle,
-                          // Freestyle has no bar and isn't scored, but is still sung: readable, then dimmed.
-                          "text-white/80": laneNote.freestyle && !sung(),
-                          "text-white/50": laneNote.freestyle && sung(),
-                        }}
+                        class={cn(
+                          "absolute leading-[1.2] font-bold whitespace-nowrap transition-colors duration-150 [text-shadow:0_0_0.5cqw_rgb(0_0_0/0.55)]",
+                          {
+                            "text-[1.1cqw]": compact,
+                            "text-[1.3cqw]": !compact,
+                            italic: laneNote.freestyle,
+                            "text-white/90": !sung() && !laneNote.freestyle,
+                            // Freestyle has no bar and isn't scored, but is still sung: readable, then dimmed.
+                            "text-white/80": laneNote.freestyle && !sung(),
+                            "text-white/50": laneNote.freestyle && sung(),
+                          },
+                        )}
                         style={{
                           left: `${slot().x}px`,
                           top: `${slot().y}px`,
@@ -384,18 +398,17 @@ export default function ScrollingLane() {
             }}
           </For>
 
-          <Key each={shownFills()} by={(group) => group.beat}>
+          <For each={shownFills()} keyed={(group) => group.beat}>
             {(group) => {
-              const song = game.song()!;
               const laneNote = () => laneNoteOf().get(group().note);
               return (
-                <Show when={laneNote()}>
+                <Show when={game.song() && laneNote()}>
                   {(laneNote) => (
                     <div
                       class="absolute"
                       style={{
-                        left: `${beatToMs(song, group().beat) * pxPerMs()}px`,
-                        width: `${beatToMsWithoutGap(song, group().length) * pxPerMs()}px`,
+                        left: `${beatToMs(game.song()!, group().beat) * pxPerMs()}px`,
+                        width: `${beatToMsWithoutGap(game.song()!, group().length) * pxPerMs()}px`,
                         top: `${pitchY(laneNote().displayMidi) - barHeight() / 2}px`,
                         height: `${barHeight()}px`,
                       }}
@@ -413,7 +426,7 @@ export default function ScrollingLane() {
                 </Show>
               );
             }}
-          </Key>
+          </For>
 
           <svg class="pointer-events-none absolute top-0 left-0 overflow-visible" aria-hidden="true">
             {Array.from({ length: TRAIL_STEPS * 2 }, (_, index) => {
@@ -422,7 +435,9 @@ export default function ScrollingLane() {
               const freshness = (step + 1) / TRAIL_STEPS;
               return (
                 <path
-                  ref={(path) => (trailPaths[index] = path)}
+                  ref={(path) => {
+                    trailPaths[index] = path;
+                  }}
                   fill="none"
                   stroke={player.micColor(500)}
                   // Round ends only on the newest part: semi-transparent caps overlapping the
@@ -440,7 +455,9 @@ export default function ScrollingLane() {
           <Show when={effects}>
             {Array.from({ length: SPARKLES }, (_, index) => (
               <div
-                ref={(element) => (sparkleElements[index] = element)}
+                ref={(element) => {
+                  sparkleElements[index] = element;
+                }}
                 class="absolute top-0 left-0 -mt-[0.25cqw] -ml-[0.25cqw] size-[0.5cqw] rounded-full opacity-0"
                 style={{
                   background: `radial-gradient(circle, white 20%, ${player.micColor(300)} 60%, transparent 70%)`,

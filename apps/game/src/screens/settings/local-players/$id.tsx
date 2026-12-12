@@ -29,8 +29,9 @@ export default function LocalPlayerScreen() {
     return localStore.getPlayer(params().id);
   };
 
-  const [playerName, setPlayerName] = createSignal(existingPlayer()?.username || "");
-  const [playerImage, setPlayerImage] = createSignal<string | undefined>(existingPlayer()?.image);
+  // Edits of the player's name and avatar, starting from the saved ones.
+  const [playerName, setPlayerName] = createSignal(() => existingPlayer()?.username || "");
+  const [playerImage, setPlayerImage] = createSignal<string | undefined>(() => existingPlayer()?.image);
 
   const deletePlayer = () => {
     if (!isNew()) {

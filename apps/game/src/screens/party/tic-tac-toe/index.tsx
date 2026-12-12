@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import Confetti from "~/components/fx/confetti";
 import TagChip from "~/components/fx/tag-chip";
@@ -14,6 +14,7 @@ import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import Panel from "~/components/ui/panel";
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
@@ -25,6 +26,17 @@ import { getColorVar } from "~/lib/utils/color";
 import { getCurrentSinger, getTeam, type Mark, type Team, ticTacToeStore } from "~/stores/party/tic-tac-toe";
 import { useRoundActions } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
+
+/**
+ * Manual singer selection: on the board, or a team choosing its singer for a cell. Team O only ever chooses once
+ * team X's singer is known (picked, or its only player).
+ */
+type Picking =
+  | { kind: "board" }
+  | { kind: "pick-x"; cell: number; cursor: number }
+  | { kind: "pick-o"; cell: number; cursor: number; singerX: User };
+
+const BOARD: Picking = { kind: "board" };
 
 export default function TicTacToeScreen() {
   const navigate = useNavigate();
@@ -49,11 +61,23 @@ export default function TicTacToeScreen() {
   const singerMode = () => state().singerMode;
   const turn = () => state().currentTurn;
 
-  // Manual singer-selection phase: the cell being played for, the team currently choosing, and each team's pick.
-  const [pickingCell, setPickingCell] = createSignal<number | null>(null);
-  const [pickingMark, setPickingMark] = createSignal<Mark>("x");
-  const [pickCursor, setPickCursor] = createSignal(0);
-  const [pickedSingerX, setPickedSingerX] = createSignal<User | null>(null);
+  const [picking, setPicking] = createSignal<Picking>(BOARD);
+  // The cell being played for, the team currently choosing, its highlighted player and team X's pick.
+  const pickingCell = () => {
+    const current = picking();
+    return current.kind === "board" ? null : current.cell;
+  };
+  const pickingMark = (): Mark => (picking().kind === "pick-o" ? "o" : "x");
+  const pickCursor = () => {
+    const current = picking();
+    return current.kind === "board" ? 0 : current.cursor;
+  };
+  const pickedSingerX = () => {
+    const current = picking();
+    return current.kind === "pick-o" ? current.singerX : null;
+  };
+  const setPickCursor = (cursor: number) =>
+    setPicking((current) => (current.kind === "board" ? current : { ...current, cursor }));
 
   const pickingTeam = createMemo<Team | null>(() => {
     if (pickingCell() === null) return null;
@@ -129,11 +153,10 @@ export default function TicTacToeScreen() {
       }
 
       playSound("confirm");
-      setPickedSingerX(autoX);
       // Start picking with the first team that actually needs a choice.
-      setPickingMark(autoX ? "o" : "x");
-      setPickCursor(0);
-      setPickingCell(index);
+      setPicking(
+        autoX ? { kind: "pick-o", cell: index, cursor: 0, singerX: autoX } : { kind: "pick-x", cell: index, cursor: 0 },
+      );
       return;
     }
 
@@ -144,50 +167,54 @@ export default function TicTacToeScreen() {
     beginRound(index, singerX, singerO);
   };
 
-  const cancelPicking = () => {
-    setPickingCell(null);
-    setPickedSingerX(null);
-    setPickCursor(0);
-    setPickingMark("x");
-  };
+  const cancelPicking = () => setPicking(BOARD);
 
-  // Locks in the highlighted player for the team currently choosing, then advances or starts the round.
-  const confirmPick = () => {
-    const cellIndex = pickingCell();
+  /**
+   * Locks in a player (the highlighted one unless given: a tap passes the one it hit, the cursor it set isn't
+   * readable yet) for the team currently choosing, then advances or starts the round.
+   */
+  const confirmPick = (index = pickCursor()) => {
+    const current = picking();
     const team = pickingTeam();
-    if (cellIndex === null || !team) return;
+    if (current.kind === "board" || !team) return;
 
-    const player = team.players[pickCursor()];
+    const player = team.players[index];
     if (!player) return;
 
-    if (pickingMark() === "x") {
-      setPickedSingerX(player);
+    if (current.kind === "pick-x") {
       const autoO = onlyPlayer(getTeam(state(), "o"));
       if (autoO) {
         cancelPicking();
-        beginRound(cellIndex, player, autoO);
+        beginRound(current.cell, player, autoO);
         return;
       }
       // Move on to team O's choice.
       playSound("select");
-      setPickingMark("o");
-      setPickCursor(0);
+      setPicking({ kind: "pick-o", cell: current.cell, cursor: 0, singerX: player });
       return;
     }
 
     // Team O just picked: combine with team X's singer and start.
-    const singerX = pickedSingerX();
     cancelPicking();
-    if (singerX) beginRound(cellIndex, singerX, player);
+    beginRound(current.cell, current.singerX, player);
+  };
+
+  /** Highlights and confirms a player in one go (a tap or a phone pick). */
+  const pick = (index: number) => {
+    setPickCursor(index);
+    confirmPick(index);
   };
 
   // Back while picking undoes team O's choice first (when X chose), then leaves picking.
   const backFromPicking = () => {
+    const current = picking();
     const teamX = getTeam(state(), "x");
-    if (pickingMark() === "o" && pickedSingerX() && !onlyPlayer(teamX)) {
-      setPickingMark("x");
-      setPickCursor(Math.max(0, teamX.players.indexOf(pickedSingerX()!)));
-      setPickedSingerX(null);
+    if (current.kind === "pick-o" && !onlyPlayer(teamX)) {
+      setPicking({
+        kind: "pick-x",
+        cell: current.cell,
+        cursor: Math.max(0, teamX.players.indexOf(current.singerX)),
+      });
       return;
     }
     cancelPicking();
@@ -197,7 +224,8 @@ export default function TicTacToeScreen() {
     const team = pickingTeam();
     if (!team || team.players.length === 0) return;
     const length = team.players.length;
-    setPickCursor((prev) => (direction === "down" ? (prev + 1) % length : (prev - 1 + length) % length));
+    const cursor = pickCursor();
+    setPickCursor(direction === "down" ? (cursor + 1) % length : (cursor - 1 + length) % length);
     playSound("select");
   };
 
@@ -216,7 +244,7 @@ export default function TicTacToeScreen() {
             back: backFromPicking,
             up: () => movePickCursor("up"),
             down: () => movePickCursor("down"),
-            confirm: confirmPick,
+            confirm: () => confirmPick(),
           }
         : {
             back: onBack,
@@ -295,7 +323,7 @@ export default function TicTacToeScreen() {
             setPickCursor(action.index);
             playSound("select");
           }
-          if (action.type === "ticTacToe.singerPick") confirmPick();
+          if (action.type === "ticTacToe.singerPick") confirmPick(action.index);
           return { ok: true };
         }
         default:
@@ -304,7 +332,8 @@ export default function TicTacToeScreen() {
     },
   });
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("party.ticTacToe.playAgain"),
@@ -314,7 +343,7 @@ export default function TicTacToeScreen() {
       },
     },
     { type: "button", label: t("party.ticTacToe.exit"), action: () => navigate({ to: "/party" }) },
-  ];
+  ]);
 
   const winningMark = () => {
     const result = winner();
@@ -327,19 +356,17 @@ export default function TicTacToeScreen() {
   };
   // Confetti and a cheer once the win line has been drawn; claps for a draw as its stamp lands.
   const [confetti, setConfetti] = createSignal<number>();
-  createEffect(
-    on(winner, (result) => {
-      if (!result) return;
-      const timer =
-        result === "draw"
-          ? setTimeout(() => playSound("tierC"), 450)
-          : setTimeout(() => {
-              setConfetti(Date.now());
-              playSound("tierA");
-            }, 900);
-      onCleanup(() => clearTimeout(timer));
-    }),
-  );
+  createEffect(winner, (result) => {
+    if (!result) return;
+    const timer =
+      result === "draw"
+        ? setTimeout(() => playSound("tierC"), 450)
+        : setTimeout(() => {
+            setConfetti(Date.now());
+            playSound("tierA");
+          }, 900);
+    return () => clearTimeout(timer);
+  });
 
   // In manual mode the singer is only known up front when the team has a single player.
   const knownSinger = (mark: Mark): User | null => {
@@ -435,15 +462,16 @@ export default function TicTacToeScreen() {
                           <Show when={focusedIndex() === state().lastRerolled}>
                             <TagChip
                               label={t("party.ticTacToe.tieReroll")}
-                              class="shrink-0 text-sm"
-                              classList={{ "animate-stamp": effectsEnabled() }}
+                              class={cn("shrink-0 text-sm", { "animate-stamp": effectsEnabled() })}
                             />
                           </Show>
                         </div>
                         {/* Short titles big on one line; longer ones a size down, wrapping to two */}
                         <span
-                          class="line-clamp-2 pb-[0.1em] leading-[1.1] font-extrabold tracking-tight"
-                          classList={{ "text-6xl": song().title.length <= 14, "text-5xl": song().title.length > 14 }}
+                          class={cn("line-clamp-2 pb-[0.1em] leading-[1.1] font-extrabold tracking-tight", {
+                            "text-6xl": song().title.length <= 14,
+                            "text-5xl": song().title.length > 14,
+                          })}
                         >
                           {song().title}
                         </span>
@@ -466,10 +494,7 @@ export default function TicTacToeScreen() {
                           singer={matchupSinger(mark)}
                           cursor={pickCursor()}
                           onHover={setPickCursor}
-                          onPick={(playerIndex) => {
-                            setPickCursor(playerIndex);
-                            confirmPick();
-                          }}
+                          onPick={pick}
                         />
                       </>
                     )}
@@ -493,7 +518,7 @@ export default function TicTacToeScreen() {
             )}
           </Show>
           <Show when={winner()}>
-            <Menu gradient="gradient-party" class="h-auto!" items={menuItems} onBack={onBack} layer={1} />
+            <Menu gradient="gradient-party" class="h-auto!" items={menuItems()} onBack={onBack} layer={1} />
           </Show>
         </div>
       </div>
@@ -548,8 +573,9 @@ function MatchupBox(props: MatchupBoxProps) {
 
   return (
     <div
-      class="flex min-w-0 flex-1 flex-col gap-3 rounded-[1.2cqw] bg-black/35 p-4 transition-opacity"
-      classList={{ "opacity-45": props.mode === "wait" }}
+      class={cn("flex min-w-0 flex-1 flex-col gap-3 rounded-[1.2cqw] bg-black/35 p-4 transition-opacity", {
+        "opacity-45": props.mode === "wait",
+      })}
       style={
         props.mode === "pick"
           ? { outline: `0.22cqw solid ${getColorVar(props.color, 400)}`, "outline-offset": "-0.22cqw" }
@@ -617,8 +643,7 @@ function MatchupBox(props: MatchupBoxProps) {
 function WinnerCard(props: { mark: Mark; color: string; team: Team }) {
   return (
     <Panel
-      class="flex flex-col gap-4 px-10 py-6"
-      classList={{ "animate-pop-scale [animation-delay:1100ms]": effectsEnabled() }}
+      class={cn("flex flex-col gap-4 px-10 py-6", { "animate-pop-scale [animation-delay:1100ms]": effectsEnabled() })}
       surface="overflow-hidden rounded-[1.6cqw] ring-[0.22cqw] ring-yellow-300 ring-inset"
       surfaceStyle={{
         background: `linear-gradient(160deg, ${getColorVar(props.color, 400)}, ${getColorVar(props.color, 800)})`,

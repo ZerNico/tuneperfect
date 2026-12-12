@@ -1,6 +1,7 @@
-import { createEffect, createSignal, on, onCleanup, onMount, type Ref } from "solid-js";
+import { createEffect, createSignal, onSettled, type Ref, untrack } from "solid-js";
 
 import type { SongPlayerRef } from "~/components/song-player";
+import { cn } from "~/lib/cn";
 import { PlaybackClock } from "~/lib/media/playback-clock";
 import { native } from "~/lib/native/client";
 import { createRefContent } from "~/lib/utils/ref";
@@ -103,9 +104,14 @@ class RemoteYTPlayer {
     container: HTMLElement,
     playerUrl: string,
     videoId: string,
-    opts?: { muted?: boolean },
+    opts?: { muted?: boolean; signal?: AbortSignal },
   ): Promise<RemoteYTPlayer> {
     return new Promise((resolve, reject) => {
+      const signal = opts?.signal;
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
       const origin = new URL(playerUrl).origin;
       const frame = document.createElement("iframe");
       frame.allow = "autoplay; encrypted-media";
@@ -118,6 +124,14 @@ class RemoteYTPlayer {
         cleanup();
         reject(new Error("YouTube player timed out"));
       }, 15000);
+
+      // Given up on before it was ready (the screen is gone): the frame, timer and listener go with it.
+      const onAbort = () => {
+        clearTimeout(timeout);
+        cleanup();
+        reject(signal?.reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
 
       let player: RemoteYTPlayer | null = null;
 
@@ -137,6 +151,8 @@ class RemoteYTPlayer {
           }
           case "ready": {
             clearTimeout(timeout);
+            // From now on the caller owns the player (and destroys it).
+            signal?.removeEventListener("abort", onAbort);
             player = new RemoteYTPlayer(frame, origin, onMessage);
             player.duration = (data.duration as number) ?? 0;
             resolve(player);
@@ -175,6 +191,7 @@ class RemoteYTPlayer {
       };
 
       function cleanup() {
+        signal?.removeEventListener("abort", onAbort);
         window.removeEventListener("message", onMessage);
         frame.remove();
       }
@@ -239,108 +256,144 @@ export default function OnlineSongPlayer(props: OnlineSongPlayerProps) {
     }
   };
 
-  onMount(async () => {
-    const audioId = props.audioYoutubeId;
-    const videoId = props.videoYoutubeId;
+  const destroyPlayers = () => {
+    for (const player of [audioPlayer, videoPlayer]) {
+      try {
+        player?.destroy();
+      } catch {
+        /* Ignore */
+      }
+    }
+    audioPlayer = null;
+    videoPlayer = null;
+  };
+
+  /** Creates the players. Each one is kept (and destroyed on unmount) as soon as it's there. */
+  const initialize = async (audioId: string | null, videoId: string | null, signal: AbortSignal) => {
+    const playerUrl = await native.youtube.playerUrl();
+    signal.throwIfAborted();
+    if (!playerUrl) throw new Error("YouTube player page unavailable");
+
+    /** Keeps a created player, unless the screen went away meanwhile. */
+    const own = (player: RemoteYTPlayer) => {
+      if (signal.aborted) {
+        player.destroy();
+        throw signal.reason;
+      }
+      return player;
+    };
+
+    if (audioId && videoId && audioId !== videoId) {
+      // Two players: hidden audio (timing source) + visible muted video
+      const audioContainer = document.createElement("div");
+      audioContainer.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;opacity:0";
+      containerRef.appendChild(audioContainer);
+
+      // Both settle before going on, so a player that came after the other one failed is still destroyed.
+      const [audio, video] = await Promise.allSettled([
+        RemoteYTPlayer.create(audioContainer, playerUrl, audioId, { muted: false, signal }).then((player) => {
+          audioPlayer = own(player);
+        }),
+        RemoteYTPlayer.create(containerRef, playerUrl, videoId, { muted: true, signal }).then((player) => {
+          videoPlayer = own(player);
+        }),
+      ]);
+      if (audio.status === "rejected") throw audio.reason;
+      // The muted video failing shouldn't keep the audio from playing (like a late failure, below).
+      if (video.status === "rejected" && !signal.aborted) {
+        console.warn("YouTube video track failed; continuing with audio:", video.reason);
+      }
+      hasSeparateVideo = !!videoPlayer;
+    } else {
+      // Single player: audio-only or same ID for both
+      const id = audioId || videoId;
+      if (!id) throw new Error("No YouTube video to play");
+      audioPlayer = own(await RemoteYTPlayer.create(containerRef, playerUrl, id, { signal }));
+    }
+
+    signal.throwIfAborted();
+    const player = audioPlayer!;
+    // Invoked from the message handler, i.e. an event context.
+    // oxlint-disable-next-line solid/reactivity
+    player.onEnded = () => {
+      videoPlayer?.pause();
+      props.onEnded?.();
+    };
+
+    // Surface late failures the same way local songs surface media errors.
+    // oxlint-disable-next-line solid/reactivity
+    player.onFailure = (code) => {
+      console.error(`YouTube playback failed with error ${code}`);
+      videoPlayer?.pause();
+      props.onError?.();
+    };
+
+    // The muted video track failing shouldn't kill the round while audio still plays.
+    if (videoPlayer) {
+      videoPlayer.onFailure = (code) => {
+        console.warn(`YouTube video track failed with error ${code}; continuing with audio`);
+      };
+    }
+
+    duration = player.duration;
+    setReady(true);
+    props.onCanPlayThrough?.();
+  };
+
+  onSettled(() => {
+    // The players are made once, for the videos the component was mounted with.
+    const audioId = untrack(() => props.audioYoutubeId);
+    const videoId = untrack(() => props.videoYoutubeId) ?? null;
+    const controller = new AbortController();
 
     if (!audioId && !videoId) {
       props.onError?.();
-      return;
-    }
-
-    hasSeparateVideo = !!(audioId && videoId && audioId !== videoId);
-
-    try {
-      const playerUrl = await native.youtube.playerUrl();
-
-      if (!playerUrl) {
-        throw new Error("YouTube player page unavailable");
-      }
-
-      if (hasSeparateVideo) {
-        // Two players: hidden audio (timing source) + visible muted video
-        const audioContainer = document.createElement("div");
-        audioContainer.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;opacity:0";
-        containerRef.appendChild(audioContainer);
-
-        const [audio, video] = await Promise.all([
-          RemoteYTPlayer.create(audioContainer, playerUrl, audioId!, { muted: false }),
-          RemoteYTPlayer.create(containerRef, playerUrl, videoId!, { muted: true }),
-        ]);
-
-        audioPlayer = audio;
-        videoPlayer = video;
-      } else {
-        // Single player: audio-only or same ID for both
-        const id = audioId || videoId;
-        if (!id) {
-          props.onError?.();
-          return;
-        }
-        audioPlayer = await RemoteYTPlayer.create(containerRef, playerUrl, id);
-      }
-
-      // Invoked from the message handler, i.e. an event context.
-      // oxlint-disable-next-line solid/reactivity
-      audioPlayer.onEnded = () => {
-        videoPlayer?.pause();
-        props.onEnded?.();
-      };
-
-      // Surface late failures the same way local songs surface media errors.
-      // oxlint-disable-next-line solid/reactivity
-      audioPlayer.onFailure = (code) => {
-        console.error(`YouTube playback failed with error ${code}`);
-        videoPlayer?.pause();
+    } else {
+      initialize(audioId, videoId, controller.signal).catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to initialize YouTube player:", error);
+        // Not half set up: a player that did start goes too.
+        destroyPlayers();
         props.onError?.();
-      };
-
-      // The muted video track failing shouldn't kill the round while audio still plays.
-      if (videoPlayer) {
-        videoPlayer.onFailure = (code) => {
-          console.warn(`YouTube video track failed with error ${code}; continuing with audio`);
-        };
-      }
-
-      duration = audioPlayer.duration;
-      setReady(true);
-      props.onCanPlayThrough?.();
-    } catch (error) {
-      console.error("Failed to initialize YouTube player:", error);
-      props.onError?.();
+      });
     }
+
+    return () => {
+      controller.abort();
+      destroyPlayers();
+    };
   });
 
   createEffect(
-    on(
-      () => [props.playing, ready()] as const,
-      ([shouldPlay, isReady]) => {
-        if (!audioPlayer || !isReady) return;
-        if (shouldPlay) {
-          audioPlayer.play();
-          videoPlayer?.play();
-        } else {
-          audioPlayer.pause();
-          videoPlayer?.pause();
-        }
-      },
-    ),
+    () => [props.playing, ready()] as const,
+    ([shouldPlay, isReady]) => {
+      if (!audioPlayer || !isReady) return;
+      if (shouldPlay) {
+        audioPlayer.play();
+        videoPlayer?.play();
+      } else {
+        audioPlayer.pause();
+        videoPlayer?.pause();
+      }
+    },
   );
 
   // Periodically sync video to audio when both are playing
-  createEffect(() => {
-    if (!ready() || !hasSeparateVideo) return;
+  createEffect(
+    () => ready() && hasSeparateVideo,
+    (syncing) => {
+      if (!syncing) return;
+      const syncInterval = setInterval(syncVideoToAudio, 3000);
+      return () => clearInterval(syncInterval);
+    },
+  );
 
-    const syncInterval = setInterval(syncVideoToAudio, 3000);
-    onCleanup(() => clearInterval(syncInterval));
-  });
-
-  createEffect(() => {
-    const volume = props.volume ?? 1;
-    if (audioPlayer && ready()) {
-      audioPlayer.setVolume(volume);
-    }
-  });
+  createEffect(
+    () => ({ volume: props.volume ?? 1, ready: ready() }),
+    ({ volume, ready }) => {
+      if (audioPlayer && ready) audioPlayer.setVolume(volume);
+    },
+  );
 
   createRefContent(
     () => props.ref,
@@ -361,28 +414,5 @@ export default function OnlineSongPlayer(props: OnlineSongPlayerProps) {
     }),
   );
 
-  onCleanup(() => {
-    try {
-      audioPlayer?.destroy();
-    } catch {
-      /* Ignore */
-    }
-    try {
-      videoPlayer?.destroy();
-    } catch {
-      /* Ignore */
-    }
-    audioPlayer = null;
-    videoPlayer = null;
-  });
-
-  return (
-    <div
-      ref={containerRef}
-      class="h-full w-full bg-black"
-      classList={{
-        [props.class || ""]: true,
-      }}
-    />
-  );
+  return <div ref={containerRef} class={cn("h-full w-full bg-black", props.class)} />;
 }

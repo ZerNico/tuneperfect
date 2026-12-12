@@ -1,10 +1,19 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["electron", "scripts", "native", "dist", "dist-electron", "node_modules"],
+  "exclude": [
+    "electron",
+    "scripts",
+    "native",
+    "dist",
+    "dist-electron",
+    "node_modules",
+    "src/*-variants.tsx",
+    "src/fx-sandbox.tsx"
+  ],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsxImportSource": "@solidjs/web",
     "module": "ESNext",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "youtube"],

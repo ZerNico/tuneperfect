@@ -1,5 +1,4 @@
-import { ReactiveMap } from "@solid-primitives/map";
-import { createEffect, createMemo, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import { orpcClient } from "~/lib/orpc";
 import { phoneMics } from "~/lib/phone-mic";
@@ -47,8 +46,25 @@ const abortableSleep = (ms: number, signal: AbortSignal) =>
   });
 
 function createWebRTCStore() {
-  const connections = new ReactiveMap<string, HostConnection>();
-  phoneMics.setConnectedSource((userId) => connections.get(userId)?.micConnected() ?? false);
+  // The connections are imperative state (offers, candidates and goodbyes act on them in order);
+  // a version signal is the reactive view of which phones have one. Bumped from cleanups too
+  // (signaling stops when the lobby goes), so it may be written while an owner is disposed.
+  const connections = new Map<string, HostConnection>();
+  const [connectionsVersion, setConnectionsVersion] = createSignal(0, { ownedWrite: true });
+  const changed = () => setConnectionsVersion((version) => version + 1);
+  const setConnection = (userId: string, connection: HostConnection) => {
+    connections.set(userId, connection);
+    changed();
+  };
+  const deleteConnection = (userId: string) => {
+    if (connections.delete(userId)) changed();
+  };
+  const connection = (userId: string) => {
+    connectionsVersion();
+    return connections.get(userId);
+  };
+  // oxlint-disable-next-line solid/reactivity -- read inside the phone mics' reactive readers
+  phoneMics.setConnectedSource((userId) => connection(userId)?.micConnected() ?? false);
   // A phone sends its offer and candidates as separate requests, so a candidate can arrive first.
   const pendingIceCandidates = new Map<string, PendingCandidate[]>();
   // Each phone's signals are handled in order, but a slow one (or a slow API call) doesn't hold up the others.
@@ -86,7 +102,7 @@ function createWebRTCStore() {
 
     if (existing) {
       existing.close();
-      connections.delete(userId);
+      deleteConnection(userId);
     }
 
     const iceServers = await getIceServers();
@@ -98,7 +114,7 @@ function createWebRTCStore() {
       clearTimeout(disconnectTimer);
       // A newer connection from the same user may have replaced this one already.
       if (connections.get(userId) === connection) {
-        connections.delete(userId);
+        deleteConnection(userId);
       }
       // Closes the data channel and the peer connection, so nothing keeps them alive.
       connection.close();
@@ -124,7 +140,7 @@ function createWebRTCStore() {
       },
     });
 
-    connections.set(userId, connection);
+    setConnection(userId, connection);
 
     try {
       const answerSdp = await connection.createAnswer(offerSdp);
@@ -218,13 +234,16 @@ function createWebRTCStore() {
     for (const connection of connections.values()) {
       connection.close();
     }
-    connections.clear();
+    if (connections.size) {
+      connections.clear();
+      changed();
+    }
     pendingIceCandidates.clear();
   };
 
   const closeConnection = (userId: string) => {
     connections.get(userId)?.close();
-    connections.delete(userId);
+    deleteConnection(userId);
     pendingIceCandidates.delete(userId);
   };
 
@@ -233,7 +252,7 @@ function createWebRTCStore() {
     stopSignaling,
     closeConnection,
     /** Whether `userId`'s phone has a connection (it may be recovering from a dropout). Reactive. */
-    isConnected: (userId: string) => connections.has(userId),
+    isConnected: (userId: string) => connection(userId) !== undefined,
   };
 }
 
@@ -244,16 +263,11 @@ export function useWebRTCAutoConnect() {
   // The lobby lives in the settings store, which changes for unrelated reasons (e.g. a local player
   // added); only a different lobby id may restart signaling and drop the phones.
   const lobbyId = createMemo(() => lobbyStore.lobby()?.lobby.id);
-  createEffect(
-    on(lobbyId, (lobbyId) => {
-      untrack(() => {
-        webrtcStore.stopSignaling();
-        if (lobbyId) void webrtcStore.startSignaling();
-      });
-    }),
-  );
-
-  onCleanup(() => {
+  createEffect(lobbyId, (lobbyId) => {
     webrtcStore.stopSignaling();
+    if (!lobbyId) return;
+    // A deliberate peek: signaling reads the lobby it starts for, and only the id may restart it.
+    void untrack(webrtcStore.startSignaling);
+    return () => webrtcStore.stopSignaling();
   });
 }

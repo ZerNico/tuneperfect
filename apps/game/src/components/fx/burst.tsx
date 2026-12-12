@@ -1,5 +1,6 @@
 import { createMemo, For } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled, randomBetween } from "~/lib/fx";
 
 const MAX_PARTICLES = 16;
@@ -56,8 +57,7 @@ export default function Burst(props: BurstProps) {
       <For each={particles()}>
         {(particle) => (
           <div
-            class="absolute animate-burst"
-            classList={{ "rounded-full": props.shape !== "star" }}
+            class={cn("absolute animate-burst", { "rounded-full": props.shape !== "star" })}
             style={{
               width: `${particle.size}cqw`,
               height: `${particle.size}cqw`,

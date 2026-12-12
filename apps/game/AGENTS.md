@@ -3,7 +3,7 @@
 ## Package Identity
 
 - **`@tuneperfect/game`** — Electron desktop karaoke game (SolidJS renderer + Rust native addon)
-- **Frontend**: SolidJS, TanStack Router, TanStack Query, Tailwind CSS v4
+- **Frontend**: Solid 2, TanStack Router 2, TanStack Query 6, Tailwind CSS v4 + `cn` (`~/lib/cn`), ui-sdk toasts
 - **Main process**: Electron (`electron/`), talks to the renderer over a typed oRPC contract on a MessagePort
 - **Native**: Rust addon via napi-rs (`native/`) — audio I/O (cpal), pitch detection (dywapitchtrack), UltraStar song parsing, USDB
 - Connects to API via oRPC, to companion app via WebRTC (host side)
@@ -73,11 +73,32 @@ scripts/                  # dev loop, main-process bundling, packaging
 resources/icons/          # App icons for electron-builder
 ```
 
+### Solid 2
+
+Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it first. Run the game in dev and keep the
+console free of Solid's `[CODE]` diagnostics (each links a repair guide).
+
+- **Batching**: a new value is only readable after the flush. Work out the next state in locals and write once
+  (USDB sync, party rules, list navigation all do)
+- **Effects**: `createEffect(compute, apply)`; apply returns a cleanup or nothing, never a value. Effects don't compare:
+  put a memo in front when only a real change should trigger
+- **Writes**: never in component bodies, memos or computes; `onSettled` for setup (return the cleanup). Registries
+  written while their owner goes away use `{ ownedWrite: true }`
+- **Reads**: reactive reads in JSX, memos or effect computes. One-off captures (a round's players, a request's token)
+  are deliberate: `untrack`, `snapshot` or `lobbyStore.lobbyNow()`
+- **The round** owns scoring (`lib/game/player-session.ts`); `finish()` resolves with the final result, the UI only draws
+- **Helpers**: `~/lib/presence` (exit animations), `~/lib/virtual` (element virtualizer), `~/lib/frame-loop`,
+  `~/lib/utils/watch-state` (Solid state → stream for phones), `~/lib/audio/recorder` leases for native recording
+- **Queries**: reading `query.data` while pending suspends; guard secondary data or give it its own `<Loading>`.
+  Queries and mutations that must work offline use `networkMode: "always"`; local saves never go through Query
+
 ### SolidJS patterns
 
 - ✅ **DO**: Use functional components — see `src/components/ui/button.tsx`
 - ✅ **DO**: Use `cva` for component variants — see `src/components/ui/button.tsx`
 - ✅ **DO**: Use store pattern for global state — see `src/stores/settings.tsx`
+- ✅ **DO**: Persisted state goes through `createPersistentStore` (`src/lib/utils/store.ts`): a Solid store changed with draft setters inside domain methods (`settingsStore.saveMicrophone`, `localStore.addScore`), saved after every change once loaded; a file that can't be read is never overwritten
+- ✅ **DO**: Keep party-mode rules pure (`src/lib/party/tic-tac-toe.ts`, `src/lib/party/versus/rounds.ts`, with tests); stores hold one immutable state and apply a rule per write
 - ✅ **DO**: Validate store schemas with Valibot — see `src/stores/settings.tsx`
 - ✅ **DO**: Use `~/` path alias for imports (maps to `src/`)
 - ✅ **DO**: Create contexts with `createContext` + `useXyz` accessor — see `src/lib/game/game-context.tsx`

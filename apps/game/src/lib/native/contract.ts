@@ -111,7 +111,10 @@ export const contract = {
   },
   /** JSON files in the app's data directory, one object each (settings.json, local.json, …). */
   store: {
-    /** The file's contents, or `null` if it doesn't exist or isn't a JSON object. */
+    /**
+     * The file's contents, or `null` if it doesn't exist (one that isn't a JSON object is moved aside and reads as
+     * `null`). Fails when the file exists but can't be read: don't overwrite it then.
+     */
     read: base.input(v.object({ file: v.string() })).output(type<Record<string, unknown> | null>()),
     write: base.input(v.object({ file: v.string(), data: v.record(v.string(), v.unknown()) })),
   },

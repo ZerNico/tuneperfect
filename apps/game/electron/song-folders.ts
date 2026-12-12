@@ -17,7 +17,8 @@ export class SongFolders {
 
   /** The configured folders plus `extra` (e.g. `--songpath`), granted. */
   static async atStartup(stores: JsonStores, extra: string[]): Promise<SongFolders> {
-    const settings = await stores.read("settings.json");
+    // An unreadable settings file grants only `extra`; the renderer reports it.
+    const settings = await stores.read("settings.json").catch(() => null);
     const songs = settings?.songs as { paths?: unknown } | undefined;
     const configured = Array.isArray(songs?.paths) ? songs.paths.filter((p) => typeof p === "string") : [];
     return new SongFolders([...configured, ...extra]);

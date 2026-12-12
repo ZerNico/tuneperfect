@@ -1,15 +1,16 @@
-import { createMemo, For, Show } from "solid-js";
+import { For, Show, untrack } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { isGolden, isRap, type Note } from "~/lib/ultrastar/note";
 
 function SparkleParticles(props: { length: number }) {
-  // Scale particles based on note length: base 4 particles + 2 per beat, capped at 16
-  const particleCount = createMemo(() => Math.min(4 + Math.floor(props.length * 2), 16));
+  // Scale particles based on note length: base 4 particles + 2 per beat, capped at 16. A note's
+  // length never changes, so it's read once.
+  const particleCount = untrack(() => Math.min(4 + Math.floor(props.length * 2), 16));
 
   // Generate random particles with different delays and positions
-  // oxlint-disable-next-line solid/reactivity
-  const particles = Array.from({ length: particleCount() }, (_, i) => ({
+  const particles = Array.from({ length: particleCount }, (_, i) => ({
     id: i,
     delay: Math.random() * 2,
     x: Math.random() * 100,
@@ -50,12 +51,14 @@ export default function NoteBar(props: { note: Note }) {
   return (
     // One outline, no shadow (a blurred one turns into a grey haze on light videos).
     <div
-      class="relative h-full w-full overflow-hidden rounded-full border-[0.22cqw] transition-opacity duration-300"
-      classList={{
-        "border-yellow-300 bg-yellow-300/25": golden(),
-        "border-white bg-black/35": !golden(),
-        "border-dashed": isRap(props.note),
-      }}
+      class={cn(
+        "relative h-full w-full overflow-hidden rounded-full border-[0.22cqw] transition-opacity duration-300",
+        {
+          "border-yellow-300 bg-yellow-300/25": golden(),
+          "border-white bg-black/35": !golden(),
+          "border-dashed": isRap(props.note),
+        },
+      )}
     >
       <Show when={golden() && effectsEnabled()}>
         <SparkleParticles length={props.note.length} />

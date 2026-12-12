@@ -9,6 +9,8 @@ const WRITE_DELAY_MS = 100;
 
 type StoreData = Record<string, unknown>;
 
+const isMissing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+
 /**
  * JSON files in the app's data directory, one object each. Reads are served from memory
  * after the first load; writes are debounced, written atomically and flushed on quit.
@@ -19,24 +21,37 @@ export class JsonStores {
   readonly #pendingWrites = new Map<string, NodeJS.Timeout>();
   /** The last write per file; the next one waits for it, so two writes never overlap. */
   readonly #writing = new Map<string, Promise<void>>();
+  /** Per file: the version in the cache (bumped by every write) and the newest version on disk. */
+  readonly #version = new Map<string, number>();
+  readonly #written = new Map<string, number>();
   #tmpCounter = 0;
 
   constructor(dir: string) {
     this.#dir = dir;
   }
 
-  /** The file's object, or `null` if it doesn't exist or doesn't hold a JSON object. */
+  /**
+   * The file's object, or `null` if it doesn't exist. A file that isn't a JSON object is moved
+   * aside (kept for recovery) and reads as `null`. Throws when the file can't be read (e.g.
+   * permissions), so the caller doesn't take it for a missing one and overwrite it.
+   */
   async read(file: string): Promise<StoreData | null> {
     const filePath = this.#path(file);
     if (this.#cache.has(file)) return this.#cache.get(file) ?? null;
 
-    let data: StoreData | null = null;
+    let text: string | null = null;
     try {
-      const parsed: unknown = JSON.parse(await fsp.readFile(filePath, "utf8"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed as StoreData;
-    } catch {
-      // Missing or unreadable: the caller falls back to its defaults.
+      text = await fsp.readFile(filePath, "utf8");
+    } catch (error) {
+      if (!isMissing(error)) throw error;
     }
+
+    let data: StoreData | null = null;
+    if (text !== null) {
+      data = parseObject(text);
+      if (!data) await this.#moveAside(file, filePath);
+    }
+
     // A write that happened while reading wins.
     if (!this.#cache.has(file)) this.#cache.set(file, data);
     return this.#cache.get(file) ?? null;
@@ -45,6 +60,7 @@ export class JsonStores {
   write(file: string, data: StoreData): void {
     this.#path(file);
     this.#cache.set(file, data);
+    this.#version.set(file, (this.#version.get(file) ?? 0) + 1);
 
     const pending = this.#pendingWrites.get(file);
     if (pending) clearTimeout(pending);
@@ -52,16 +68,26 @@ export class JsonStores {
       file,
       setTimeout(() => {
         this.#pendingWrites.delete(file);
-        const previous = this.#writing.get(file) ?? Promise.resolve();
-        const writing = previous
-          .then(() => this.#writeFile(file, data))
-          .catch((error: unknown) => console.error(`Failed to write store ${file}:`, error));
-        this.#writing.set(file, writing);
+        this.#startWrite(file);
       }, WRITE_DELAY_MS),
     );
   }
 
-  /** Writes every file with unsaved changes. Synchronous so it can run while quitting. */
+  /** Writes every file with unsaved changes now and waits for every write still running. */
+  async flush(): Promise<void> {
+    for (const [file, timer] of this.#pendingWrites) {
+      clearTimeout(timer);
+      this.#startWrite(file);
+    }
+    this.#pendingWrites.clear();
+    await Promise.all(this.#writing.values());
+  }
+
+  /**
+   * Writes every file with unsaved changes. Synchronous, for when the process ends before an
+   * async flush could finish; writes still running afterwards see the newer version on disk and
+   * don't replace it.
+   */
   flushSync(): void {
     for (const [file, timer] of this.#pendingWrites) {
       clearTimeout(timer);
@@ -72,8 +98,47 @@ export class JsonStores {
       const tmp = this.#tmpPath(filePath);
       fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
       fs.renameSync(tmp, filePath);
+      this.#written.set(file, this.#version.get(file) ?? 0);
     }
     this.#pendingWrites.clear();
+  }
+
+  /** Queues a write of the file's latest data behind the one running. */
+  #startWrite(file: string): void {
+    const previous = this.#writing.get(file) ?? Promise.resolve();
+    const writing = previous
+      .then(() => this.#writeLatest(file))
+      .catch((error: unknown) => console.error(`Failed to write store ${file}:`, error));
+    this.#writing.set(file, writing);
+    // Forget it once done, unless another write queued behind it.
+    void writing.then(() => {
+      if (this.#writing.get(file) === writing) this.#writing.delete(file);
+    });
+  }
+
+  async #writeLatest(file: string): Promise<void> {
+    const version = this.#version.get(file) ?? 0;
+    const data = this.#cache.get(file);
+    if (!data || version <= (this.#written.get(file) ?? 0)) return;
+
+    const filePath = this.#path(file);
+    await fsp.mkdir(this.#dir, { recursive: true });
+    const tmp = this.#tmpPath(filePath);
+    await fsp.writeFile(tmp, JSON.stringify(data, null, 2));
+    // A quit flush may have written a newer version meanwhile.
+    if (version <= (this.#written.get(file) ?? 0)) {
+      await fsp.rm(tmp, { force: true });
+      return;
+    }
+    await fsp.rename(tmp, filePath);
+    this.#written.set(file, version);
+  }
+
+  async #moveAside(file: string, filePath: string): Promise<void> {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const aside = path.join(this.#dir, `${file.replace(/\.json$/, "")}_unreadable_${timestamp}.json`);
+    console.error(`Store ${file} isn't a JSON object, moved it to ${aside}`);
+    await fsp.rename(filePath, aside);
   }
 
   #path(file: string): string {
@@ -81,16 +146,17 @@ export class JsonStores {
     return path.join(this.#dir, file);
   }
 
-  async #writeFile(file: string, data: StoreData): Promise<void> {
-    const filePath = this.#path(file);
-    await fsp.mkdir(this.#dir, { recursive: true });
-    const tmp = this.#tmpPath(filePath);
-    await fsp.writeFile(tmp, JSON.stringify(data, null, 2));
-    await fsp.rename(tmp, filePath);
-  }
-
   /** A temp file of its own per write, so an async write and the quit flush can't clash. */
   #tmpPath(filePath: string): string {
     return `${filePath}.${process.pid}-${this.#tmpCounter++}.tmp`;
+  }
+}
+
+function parseObject(text: string): StoreData | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as StoreData) : null;
+  } catch {
+    return null;
   }
 }

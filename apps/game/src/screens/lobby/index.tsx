@@ -11,7 +11,7 @@ import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import CardGrid, { type GridCard } from "~/components/ui/card-grid";
 import { t } from "~/lib/i18n";
-import { availableClubsQueryOptions, lobbyQueryOptions } from "~/lib/queries";
+import { availableClubsQueryOptions, lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { lobbyStore } from "~/stores/lobby";
 
 export default function LobbyScreen() {
@@ -20,6 +20,9 @@ export default function LobbyScreen() {
 
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
   const availableClubsQuery = useQuery(() => availableClubsQueryOptions());
+  // Online users and clubs show up once they're there: local players stay usable while the API is slow or down.
+  const lobbyData = () => queryDataOr(lobbyQuery, null);
+  const clubs = () => queryDataOr(availableClubsQuery, []);
 
   const recreateLobby = () => {
     lobbyStore.clearLobby();
@@ -29,7 +32,7 @@ export default function LobbyScreen() {
   const cards = createMemo((): GridCard[] => {
     const cards: GridCard[] = [];
 
-    for (const user of lobbyQuery.data?.users ?? []) {
+    for (const user of lobbyData()?.users ?? []) {
       cards.push({
         id: `online-${user.id}`,
         label: user.username ?? t("lobby.unknownPlayer"),
@@ -58,10 +61,10 @@ export default function LobbyScreen() {
       action: () => navigate({ to: "/lobby/add-local-player" }),
     });
 
-    if ((availableClubsQuery.data ?? []).length > 0) {
+    if (clubs().length > 0) {
       cards.push({
         id: "club",
-        label: lobbyQuery.data?.selectedClub?.name ?? t("lobby.noClub"),
+        label: lobbyData()?.selectedClub?.name ?? t("lobby.noClub"),
         subtitle: t("lobby.club"),
         visual: <IconClub />,
         action: () => navigate({ to: "/lobby/select-club" }),

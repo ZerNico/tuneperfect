@@ -1,7 +1,6 @@
-// unplugin-icons' own types (`unplugin-icons/types/solid`) import `solid-js` from the root node_modules, which holds
-// Solid 2 for the app and web. These resolve the game's Solid 1 copy instead.
+// unplugin-icons ships Solid 1 types (`JSX` from `solid-js`); Solid 2 moved JSX types to `@solidjs/web`.
 declare module "~icons/*" {
-  import type { ComponentProps, JSX } from "solid-js";
+  import type { ComponentProps, JSX } from "@solidjs/web";
 
   const component: (props: ComponentProps<"svg">) => JSX.Element;
   export default component;

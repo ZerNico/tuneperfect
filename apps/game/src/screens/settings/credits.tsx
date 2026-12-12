@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
+import { createMemo } from "solid-js";
 
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
@@ -10,7 +11,8 @@ export default function CreditsScreen() {
   const navigate = useNavigate();
   const onBack = () => navigate({ to: "/settings" });
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: "UltraStar Play",
@@ -36,7 +38,7 @@ export default function CreditsScreen() {
       label: t("settings.sections.credits.soundsFreesound"),
       action: () => window.open("https://freesound.org"),
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -44,7 +46,7 @@ export default function CreditsScreen() {
       header={<TitleBar title={t("settings.sections.credits.title")} onBack={onBack} />}
       footer={<SettingsFooter />}
     >
-      <Menu items={menuItems} onBack={onBack} />
+      <Menu items={menuItems()} onBack={onBack} />
     </Layout>
   );
 }
