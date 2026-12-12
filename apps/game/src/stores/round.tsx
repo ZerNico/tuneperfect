@@ -11,7 +11,10 @@ import type { Microphone } from "./settings";
 export interface PlayerSelection {
   player: User;
   voice: number;
+  /** A wired microphone from the settings, or a stand-in for a phone (its colour, no delay). */
   microphone: Microphone;
+  /** Sings with their phone (see `~/lib/phone-mic`), not the wired `microphone`. */
+  phone?: { userId: string };
 }
 
 export type RoundMode = "single" | "medley";

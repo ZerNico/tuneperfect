@@ -8,6 +8,7 @@ interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  aboveOverlay?: boolean;
   children: JSX.Element;
 }
 
@@ -19,8 +20,10 @@ export default function Sheet(props: SheetProps) {
   return (
     <KDialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
       <KDialog.Portal>
-        <KDialog.Overlay class="fixed inset-0 z-15 bg-black/35" />
-        <div class="fixed inset-x-0 bottom-0 z-16 flex justify-center sm:inset-0 sm:items-center sm:p-6">
+        <KDialog.Overlay class={`fixed inset-0 bg-black/35 ${props.aboveOverlay ? "z-60" : "z-15"}`} />
+        <div
+          class={`fixed inset-x-0 bottom-0 flex justify-center sm:inset-0 sm:items-center sm:p-6 ${props.aboveOverlay ? "z-61" : "z-16"}`}
+        >
           <KDialog.Content class="flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-[24px] surface-raised text-white outline-none sm:rounded-[20px]">
             <div class="flex shrink-0 items-center justify-between px-6 pt-4 pb-2 sm:pt-5">
               <KDialog.Title class="text-xl font-bold">{props.title}</KDialog.Title>

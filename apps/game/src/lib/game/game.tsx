@@ -1,9 +1,11 @@
 import createRAF from "@solid-primitives/raf";
+import { DEFAULT_PHONE_DELAY_MS } from "@tuneperfect/webrtc/contracts/game";
 import { type Accessor, batch, createEffect, createMemo, createSignal, type JSX, onCleanup, untrack } from "solid-js";
 
 import type { SongPlayerRef } from "~/components/song-player";
 import { native } from "~/lib/native/client";
 import { logPerfReport, pauseFrames, recordClock, recordFrame, timeCall } from "~/lib/perf";
+import { phoneMics } from "~/lib/phone-mic";
 import { beatToMs, beatToMsWithoutGap, msToBeat, msToBeatWithoutGap } from "~/lib/ultrastar/bpm";
 import type { Song } from "~/lib/ultrastar/song";
 import { tryCatch } from "~/lib/utils/try-catch";
@@ -12,7 +14,7 @@ import { settingsStore } from "~/stores/settings";
 
 import { GameContext, type GameContextValue } from "./game-context";
 import { createLivePitch, createSimulatedLivePitch } from "./live-pitch";
-import { STREAM_TIMEOUT_MS } from "./score-loop";
+import { quietSpans, type SongSpan } from "./room-gate";
 import { compareScoringEnabled } from "./scoring-comparison";
 import { createSimulatedSinger, simulatedSingerAccuracy } from "./simulated-singer";
 
@@ -55,11 +57,76 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       accuracy,
     );
   });
-  const delays = () => players().map((p) => p?.microphone.delay ?? 0);
+  const defaultDelays = untrack(players).map((player) => {
+    const mic = player?.microphone;
+    return mic?.kind === "phone" ? DEFAULT_PHONE_DELAY_MS : (mic?.delay ?? 0);
+  });
+
+  // Wired microphones record natively, in the order of their players; phones send their own frames.
+  const sources = untrack(() => {
+    const current = options().song;
+    const native: number[] = [];
+    const phones: { player: number; userId: string; color: string; quiet: SongSpan[]; notes: SongSpan[] }[] = [];
+    // Rests inside a phrase count too. The TV plays both voices, but only the singer's own
+    // pitched notes should prompt them to change their distance from the phone.
+    const voices =
+      current && players().some((p) => p.phone)
+        ? current.voices.map((voice) =>
+            voice.phrases.flatMap((phrase) =>
+              phrase.notes.map((note) => ({
+                start: beatToMs(current, note.startBeat),
+                end: beatToMs(current, note.startBeat + note.length),
+                pitched: note.type === "Normal" || note.type === "Golden",
+              })),
+            ),
+          )
+        : [];
+    const allNotes = voices
+      .flat()
+      .map(({ start, end }): SongSpan => [start, end])
+      .toSorted((a, b) => a[0] - b[0]);
+    const quiet = quietSpans(allNotes);
+    for (const [player, selection] of players().entries()) {
+      if (!selection) continue;
+      if (!selection.phone) {
+        native.push(player);
+        continue;
+      }
+      phones.push({
+        player,
+        userId: selection.phone.userId,
+        color: selection.microphone.color,
+        quiet,
+        notes: (voices[selection.voice] ?? [])
+          .filter((note) => note.pitched)
+          .map(({ start, end }): SongSpan => [start, end]),
+      });
+    }
+    return { native, phones };
+  });
+  /** Per-player values from per-native-microphone ones (phones have none: they get null). */
+  const byPlayer = (byMic: readonly (number | null)[]) => {
+    const out: (number | null)[] = [];
+    for (const [mic, player] of sources.native.entries()) out[player] = byMic[mic] ?? null;
+    return out;
+  };
 
   // The voice, live from the pitch stream: scoring and the scrolling view read it.
-  const livePitch = simulatedSinger ? createSimulatedLivePitch(simulatedSinger, untrack(delays)) : createLivePitch();
+  const livePitch = simulatedSinger
+    ? createSimulatedLivePitch(simulatedSinger, defaultDelays)
+    : createLivePitch(sources);
+  const micDelay = (index: number) => livePitch.phoneDelay?.(index) ?? defaultDelays[index] ?? 0;
   onCleanup(() => livePitch.dispose());
+
+  // Phones show they're singing (and keep their screens on) for as long as the round runs.
+  untrack(() => {
+    const current = options().song;
+    const release = phoneMics.setSinging(
+      sources.phones,
+      current ? { title: current.title, artist: current.artist } : null,
+    );
+    onCleanup(release);
+  });
   // Development: the per-beat pitch requests scoring used before, scored on the side to compare.
   const comparingScoring = compareScoringEnabled();
 
@@ -80,16 +147,26 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     recording = (async () => {
       await teardown;
       if (disposed) return false;
+      const all = players();
+      const microphones = sources.native.flatMap((player) => {
+        const mic = all[player]?.microphone;
+        return mic?.kind === "wired" ? [mic] : [];
+      });
+      // Only phones: nothing to record here.
+      if (microphones.length === 0) return false;
       await native.recording.start({
-        microphones: roundStore.settings()?.songs[0]?.players.map((p) => p?.microphone) ?? [],
+        microphones,
         playbackEnabled: settingsStore.general().micPlaybackEnabled,
         playbackVolume: settingsStore.volume().micPlayback,
       });
       return true;
     })();
 
-    if (!(await recording) || disposed) return false;
+    await recording;
+    if (disposed) return false;
 
+    // A silent singer scores zero. Only a playback failure should leave the round without scores.
+    setScores(players().map(() => ({ normal: 0, golden: 0, bonus: 0 })));
     setStarted(true);
     setPlaying(true);
 
@@ -118,14 +195,15 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     if (!current || !untrack(started) || untrack(finishing)) return;
 
     // The stream's frames arrive a little after they were sung, so that's waited for too.
-    const tailMs = Math.max(0, ...untrack(micDelays)) + beatToMsWithoutGap(current, 1) + STREAM_TIMEOUT_MS;
+    const timeout = Math.max(0, ...untrack(players).map((_, index) => livePitch.timeout(index)));
+    const tailMs = Math.max(0, ...untrack(micDelays)) + beatToMsWithoutGap(current, 1) + timeout;
     await new Promise((resolve) => setTimeout(resolve, tailMs));
     const last = comparingScoring
       ? await tryCatch(native.pitch.get({ windowMs: beatToMsWithoutGap(current, 1) }))
       : undefined;
     batch(() => {
       setFinishing(true);
-      if (last && !last[0]) setPitches(last[1]);
+      if (last && !last[0]) setPitches(byPlayer(last[1]));
     });
   };
 
@@ -218,9 +296,8 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     const ms = currentTime * 1000 - outputLatency;
     const beat = msToBeat(opts.song, ms);
     recordClock(ms);
-    livePitch.frame(performance.now(), ms, true);
-
     batch(() => {
+      livePitch.frame(performance.now(), ms, true);
       setMs(ms);
       setBeat(beat);
       setCurrentTime(currentTime);
@@ -231,11 +308,9 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   const song = createMemo(() => options().song);
 
   /** The players' distinct mic delays. */
-  const micDelays = createMemo(
-    () => [...new Set(roundStore.settings()?.songs[0]?.players.map((p) => p?.microphone.delay ?? 0) ?? [0])],
-    [],
-    { equals: (a, b) => a.length === b.length && a.every((delay, i) => delay === b[i]) },
-  );
+  const micDelays = createMemo(() => [...new Set(defaultDelays.map((_, index) => micDelay(index)))], [], {
+    equals: (a, b) => a.length === b.length && a.every((delay, i) => delay === b[i]),
+  });
   if (comparingScoring) {
     // The per-beat path, for comparison: each player scores a beat once it has finished in their
     // mic's delayed time, so a pitch is requested whenever one of those delayed beats ticks over.
@@ -268,8 +343,8 @@ export function createGame(options: Accessor<CreateGameOptions>) {
         try {
           const result = simulatedSinger
             ? // The analysis covers the beat that just ended, so the singer is asked about its middle.
-              untrack(delays).map((delay, mic) => simulatedSinger.hzAt(mic, untrack(ms) - delay - windowMs / 2))
-            : await timeCall("getPitches", () => native.pitch.get({ windowMs }));
+              defaultDelays.map((delay, mic) => simulatedSinger.hzAt(mic, untrack(ms) - delay - windowMs / 2))
+            : byPlayer(await timeCall("getPitches", () => native.pitch.get({ windowMs })));
           if (request < appliedPitchRequest) return;
           appliedPitchRequest = request;
           setPitches(result);
@@ -299,11 +374,6 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   const addScore = (index: number, type: "normal" | "golden" | "bonus", value: number) => {
     setScores((prev) => {
       const newScores = [...prev];
-      for (let i = 0; i <= index; i++) {
-        if (!newScores[i]) {
-          newScores[i] = { normal: 0, golden: 0, bonus: 0 };
-        }
-      }
       const current = newScores[index];
       if (current) {
         // A new object: the previous array must not change under anyone still holding it.
@@ -346,7 +416,9 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     pitches,
     playerCount,
     finishing,
+    micDelay,
     pitchTimeline: livePitch.timeline,
+    streamTimeout: livePitch.timeout,
   };
 
   const Provider = (props: { children: JSX.Element }) => (

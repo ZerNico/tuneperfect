@@ -27,8 +27,12 @@ export interface GameContextValue {
   playerCount: Accessor<number>;
   /** True once the song ended and the last pitch sample is in: players score what's left of it. */
   finishing?: Accessor<boolean>;
+  /** Current scoring offset in milliseconds for this player. */
+  micDelay?: (index: number) => number;
   /** The live pitch of a mic (by player slot) in song time, in the scrolling view. */
   pitchTimeline?: (mic: number) => PitchTimeline | undefined;
+  /** How long past a beat's end scoring waits for a player's frames; longer for phones. */
+  streamTimeout?: (mic: number) => number;
 }
 
 export const GameContext = createContext<GameContextValue>();

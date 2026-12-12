@@ -2637,9 +2637,17 @@ dependencies = [
  "static_vcruntime",
  "thiserror 2.0.21",
  "tokio",
+ "tuneperfect_pitch",
  "unicode-normalization",
  "urlencoding",
  "walkdir",
+]
+
+[[package]]
+name = "tuneperfect_pitch"
+version = "0.1.0"
+dependencies = [
+ "dywapitchtrack",
 ]
 
 [[package]]

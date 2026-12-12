@@ -37,7 +37,8 @@ const en = {
     partyDescription: "Battle it out with your friends in one of the different party game modes!",
     lobbyDescription: "Manage the party you are in and invite your friends.",
     settingsDescription: "Change your settings or add your songs and microphones.",
-    microphoneRequired: "You have no microphones configured. Go to settings to add one.",
+    microphoneRequired: "You have no microphones set up. Go to the settings to add a microphone or a phone.",
+    phonesNeedLobby: "Your phone slots need the game online, so players can join with their phones.",
   },
   quit: {
     title: "Quit Game",
@@ -82,6 +83,12 @@ const en = {
     start: "Start",
     selectPlayer: "Select Player",
     micLabel: "Mic {{number}}",
+    phoneLabel: "Phone {{number}}",
+    phoneOffline: "Not connected",
+    noPhonePlayers: "Scan to join the lobby, then choose your name here.",
+    phonesOffline: "Open the app on the missing phones. They can still join after the song starts.",
+    startAnyway: "Start anyway",
+    choosePlayers: "Back to players",
     playerRequired: "Please select at least one player",
   },
   sing: {
@@ -172,6 +179,13 @@ const en = {
     bonus: "Bonus",
   },
   game: {
+    phone: {
+      starting: "Starting mic",
+      "needs-tap": "Tap your phone",
+      denied: "Mic blocked",
+      unavailable: "Check your phone",
+      offline: "Open the app",
+    },
     pause: {
       resume: "Resume",
       restart: "Restart",
@@ -247,6 +261,11 @@ const en = {
         threshold: "Threshold",
         level: "Level",
         noDevice: "Choose a microphone first.",
+        addMicrophone: "Add microphone",
+        addPhone: "Add phone slot",
+        phoneTiming: "Adjust timing on phone",
+        phoneHint:
+          "Scan the QR code on the home screen to join the lobby. Pick a singer for this slot after choosing a song. Their phone becomes the mic when the song starts.",
       },
       localPlayers: {
         title: "Local Players",
@@ -291,12 +310,14 @@ const en = {
     title: "Party",
     versusDescription: "One on one, everyone gets a turn. Win the most rounds to take the crown.",
     ticTacToeDescription: "Two teams sing for the cells of the board. Get a line to win.",
+    needsMicrophone: "{{name}} has no phone in the lobby and needs a microphone.",
+    needMicrophones: "{{names}} have no phone in the lobby and each need a microphone.",
     versus: {
       title: "Versus",
       start: "Start",
       jokers: "Jokers",
       notEnoughPlayers: "Not enough players. You need at least 2 players to start a versus game.",
-      microphoneRequired: "You need at least 2 microphones to start a versus game.",
+      microphoneRequired: "You need 2 microphones or phones to start a versus game. Add them in the settings.",
       noSongs: "No songs available. Add some songs to play Versus.",
       exit: "Exit",
       continue: "Continue",
@@ -341,7 +362,7 @@ const en = {
       boardFull: "Every cell is taken. Run it back?",
       wins: "wins!",
       notEnoughPlayers: "Not enough players. You need at least 2 players to start a Tic Tac Toe game.",
-      microphoneRequired: "You need at least 2 microphones to start a Tic Tac Toe game.",
+      microphoneRequired: "You need 2 microphones or phones to start a Tic Tac Toe game. Add them in the settings.",
       teamNeedsPlayer: "Each team needs at least one player.",
       noSongs: "No songs available. Add some songs to play Tic Tac Toe.",
     },

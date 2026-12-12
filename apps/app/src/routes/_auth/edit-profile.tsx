@@ -7,10 +7,12 @@ import * as v from "valibot";
 import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconDevices from "~icons/ph/devices-bold";
 import IconLockKey from "~icons/ph/lock-key-bold";
+import IconMicrophone from "~icons/ph/microphone-stage-bold";
 import IconPencil from "~icons/ph/pencil-simple-bold";
 import IconSignOut from "~icons/ph/sign-out-bold";
 
 import PageHeader from "~/components/page-header";
+import PhoneTimingSheet from "~/components/phone-timing-sheet";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
@@ -20,6 +22,7 @@ import { useSignOut } from "~/hooks/use-sign-out";
 import { sessionQueryOptions } from "~/lib/auth";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
+import { phoneTiming } from "~/lib/phone-timing";
 import { notify } from "~/lib/toast";
 
 export const Route = createFileRoute("/_auth/edit-profile")({
@@ -31,6 +34,7 @@ function EditProfileComponent() {
   const [fileInputElement, setFileInputElement] = createSignal<HTMLInputElement | null>(null);
   const [file, setFile] = createSignal<File | null>(null);
   const [cropDialogOpen, setCropDialogOpen] = createSignal(false);
+  const [timingOpen, setTimingOpen] = createSignal(false);
   const [tempImageUrl, setTempImageUrl] = createSignal<string | null>(null);
   const sessionQuery = useQuery(() => sessionQueryOptions());
   const signOut = useSignOut();
@@ -204,6 +208,22 @@ function EditProfileComponent() {
           )}
         </form.Subscribe>
       </form>
+
+      <section class="mt-8 flex flex-col gap-2">
+        <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">{t("mic.thisDevice")}</h2>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setTimingOpen(true)}
+          class="flex min-h-14 cursor-pointer items-center gap-3 rounded-[12px] bg-white/7 px-4 text-start font-bold transition-colors hover:bg-white/10"
+        >
+          <IconMicrophone class="text-xl text-white/60" />
+          <span class="grow">{t("mic.settings")}</span>
+          <span class="text-sm text-white/65 tabular-nums">{phoneTiming.delay()} ms</span>
+          <IconCaretRight class="text-white/40" />
+        </button>
+        <PhoneTimingSheet open={timingOpen()} onOpenChange={setTimingOpen} />
+      </section>
 
       <section class="mt-8 flex flex-col gap-2">
         <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">{t("editProfile.account")}</h2>

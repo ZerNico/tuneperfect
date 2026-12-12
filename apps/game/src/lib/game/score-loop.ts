@@ -43,9 +43,22 @@ export function isMeasuredBeat(beat: number, lastFinished: number): boolean {
 export const STREAM_TIMEOUT_MS = 200;
 
 /**
- * Whether a beat ending at `endMs` (song time, shifted by the mic's delay) can be scored: the
- * stream has delivered frames up to its end, or they're overdue.
+ * The same for a phone. Its frames cross WiFi, where a phone saving power holds packets back for
+ * a few hundred ms now and then. Waiting costs nothing while frames keep coming (a beat is scored
+ * as soon as they cover it), but scoring a beat silent too early costs its points, the note's
+ * hit (and the combo) and the phrase bonus. So it only runs out for a phone that stopped sending.
  */
-export function isBeatCovered(endMs: number, latestFrameMs: number | undefined, nowMs: number): boolean {
-  return (latestFrameMs !== undefined && latestFrameMs >= endMs) || nowMs >= endMs + STREAM_TIMEOUT_MS;
+export const PHONE_STREAM_TIMEOUT_MS = 1000;
+
+/**
+ * Whether a beat ending at `endMs` (song time, shifted by the mic's delay) can be scored: the
+ * stream has delivered frames up to its end, or they're `timeoutMs` overdue.
+ */
+export function isBeatCovered(
+  endMs: number,
+  latestFrameMs: number | undefined,
+  nowMs: number,
+  timeoutMs = STREAM_TIMEOUT_MS,
+): boolean {
+  return (latestFrameMs !== undefined && latestFrameMs >= endMs) || nowMs >= endMs + timeoutMs;
 }

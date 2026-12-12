@@ -12,7 +12,7 @@ export interface GridCard {
   id: string;
   label: string;
   subtitle?: string;
-  /** Big picture in the card: an avatar or an icon. Not used by "add" cards. */
+  /** Big picture in the card: an avatar or an icon. "Add" cards show a plus unless they have one. */
   visual?: JSX.Element;
   /** Colour name (e.g. "sky") for the selected card and its stripe; defaults to the settings gradient. */
   accent?: string;
@@ -117,7 +117,7 @@ export default function CardGrid(props: CardGridProps) {
                   style={card.accent ? { background: accent(500) } : undefined}
                 />
                 <div class="flex h-[6cqw] items-center justify-center text-[4.5cqw]">
-                  <Show when={card.loading} fallback={card.add ? <IconPlus /> : card.visual}>
+                  <Show when={card.loading} fallback={card.add ? (card.visual ?? <IconPlus />) : card.visual}>
                     <IconSpinner class="animate-spin" />
                   </Show>
                 </div>

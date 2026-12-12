@@ -43,6 +43,7 @@ import { Route as SettingsMicrophonesIdRouteImport } from './routes/settings/mic
 import { Route as SettingsSongsIndexRouteImport } from './routes/settings/songs/index'
 import { Route as SettingsSongsPathRouteImport } from './routes/settings/songs/$path'
 import { Route as SettingsVolumeIndexRouteImport } from './routes/settings/volume/index'
+import { Route as SettingsMicrophonesPhoneIdRouteImport } from './routes/settings/microphones/phone.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -216,6 +217,12 @@ const SettingsVolumeIndexRoute = SettingsVolumeIndexRouteImport.update({
   path: '/settings/volume/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsMicrophonesPhoneIdRoute =
+  SettingsMicrophonesPhoneIdRouteImport.update({
+    id: '/settings/microphones/phone/$id',
+    path: '/settings/microphones/phone/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -252,6 +259,7 @@ export interface FileRoutesByFullPath {
   '/settings/microphones/': typeof SettingsMicrophonesIndexRoute
   '/settings/songs/': typeof SettingsSongsIndexRoute
   '/settings/volume/': typeof SettingsVolumeIndexRoute
+  '/settings/microphones/phone/$id': typeof SettingsMicrophonesPhoneIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -288,6 +296,7 @@ export interface FileRoutesByTo {
   '/settings/microphones': typeof SettingsMicrophonesIndexRoute
   '/settings/songs': typeof SettingsSongsIndexRoute
   '/settings/volume': typeof SettingsVolumeIndexRoute
+  '/settings/microphones/phone/$id': typeof SettingsMicrophonesPhoneIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -325,6 +334,7 @@ export interface FileRoutesById {
   '/settings/microphones/': typeof SettingsMicrophonesIndexRoute
   '/settings/songs/': typeof SettingsSongsIndexRoute
   '/settings/volume/': typeof SettingsVolumeIndexRoute
+  '/settings/microphones/phone/$id': typeof SettingsMicrophonesPhoneIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -363,6 +373,7 @@ export interface FileRouteTypes {
     | '/settings/microphones/'
     | '/settings/songs/'
     | '/settings/volume/'
+    | '/settings/microphones/phone/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -399,6 +410,7 @@ export interface FileRouteTypes {
     | '/settings/microphones'
     | '/settings/songs'
     | '/settings/volume'
+    | '/settings/microphones/phone/$id'
   id:
     | '__root__'
     | '/'
@@ -435,6 +447,7 @@ export interface FileRouteTypes {
     | '/settings/microphones/'
     | '/settings/songs/'
     | '/settings/volume/'
+    | '/settings/microphones/phone/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -472,6 +485,7 @@ export interface RootRouteChildren {
   SettingsMicrophonesIndexRoute: typeof SettingsMicrophonesIndexRoute
   SettingsSongsIndexRoute: typeof SettingsSongsIndexRoute
   SettingsVolumeIndexRoute: typeof SettingsVolumeIndexRoute
+  SettingsMicrophonesPhoneIdRoute: typeof SettingsMicrophonesPhoneIdRoute
 }
 
 declare module '@tanstack/solid-router' {
@@ -714,6 +728,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof SettingsVolumeIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/microphones/phone/$id': {
+      id: '/settings/microphones/phone/$id'
+      path: '/settings/microphones/phone/$id'
+      fullPath: '/settings/microphones/phone/$id'
+      preLoaderRoute: typeof SettingsMicrophonesPhoneIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -752,6 +773,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsMicrophonesIndexRoute: SettingsMicrophonesIndexRoute,
   SettingsSongsIndexRoute: SettingsSongsIndexRoute,
   SettingsVolumeIndexRoute: SettingsVolumeIndexRoute,
+  SettingsMicrophonesPhoneIdRoute: SettingsMicrophonesPhoneIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

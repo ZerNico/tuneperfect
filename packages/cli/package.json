@@ -6,12 +6,17 @@
   },
   "type": "module",
   "module": "src/index.ts",
+  "scripts": {
+    "test": "bun test"
+  },
   "dependencies": {
     "@clerc/plugin-completions": "^1.3.1",
     "@clerc/plugin-help": "^1.3.1",
     "clerc": "^1.3.1"
   },
-  "devDependencies": {},
+  "devDependencies": {
+    "@types/bun": "^1.4.2"
+  },
   "peerDependencies": {
     "typescript": "^7.0.2"
   }

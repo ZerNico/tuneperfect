@@ -15,6 +15,7 @@ const COLORS = ["sky", "red", "green", "yellow"];
 
 /** Stand-ins when fewer microphones are set up than players: they record nothing. */
 const fakeMicrophone = (index: number): Microphone => ({
+  kind: "wired",
   name: `Playground ${index + 1}`,
   channel: 0,
   color: COLORS[index] ?? "sky",
@@ -58,7 +59,7 @@ export default function PlaygroundScreen() {
     const players: PlayerSelection[] = Array.from({ length: playerCount() }, (_, index) => ({
       player: { id: "guest", username: `Player ${index + 1}`, type: "guest" },
       voice: isDuet(song) ? index % voices : 0,
-      microphone: settingsStore.microphones()[index] ?? fakeMicrophone(index),
+      microphone: settingsStore.microphones().filter((mic) => mic.kind === "wired")[index] ?? fakeMicrophone(index),
     }));
     roundActions.startRound({ songs: [{ song, players, mode: "single", length: "full" }], returnTo: "/" });
   };

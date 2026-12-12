@@ -7,7 +7,9 @@ import {
   setupDataChannelHandlers,
   WEBRTC_CONFIG,
 } from "@tuneperfect/webrtc/utils";
+import { createSignal } from "solid-js";
 
+import { phoneMics } from "../phone-mic";
 import { type GameRouterContext, gameRouter } from "./router";
 
 export interface HostConnectionCallbacks {
@@ -24,6 +26,7 @@ export interface HostConnection {
   addIceCandidate: (candidate: string) => Promise<void>;
   /** Fresh STUN/TURN servers (TURN credentials expire) for the next ICE restart. */
   setIceServers: (iceServers: RTCIceServer[]) => void;
+  micConnected: () => boolean;
   close: () => void;
 }
 
@@ -43,6 +46,10 @@ export function createHostConnection(
 
   const handleDataChannel = (event: RTCDataChannelEvent) => {
     const channel = event.channel;
+    if (channel.label === WEBRTC_CONFIG.channels.gameMic) {
+      serveMic(channel);
+      return;
+    }
     // Older phones also open an unused "app-rpc" channel; it closes with the connection.
     if (!servedLabels.includes(channel.label)) return;
 
@@ -67,6 +74,31 @@ export function createHostConnection(
     });
   };
 
+  const [micConnected, setMicConnected] = createSignal(false);
+  let micChannel: RTCDataChannel | undefined;
+  const updateMic = () => setMicConnected(pc.connectionState === "connected" && micChannel?.readyState === "open");
+
+  /** The phone's pitch frames while it's a microphone: binary messages, no calls. */
+  const serveMic = (channel: RTCDataChannel) => {
+    channel.binaryType = "arraybuffer";
+    micChannel = channel;
+    updateMic();
+    const setup = setupDataChannelHandlers(channel, {
+      onOpen: updateMic,
+      onClose: updateMic,
+      onMessage: (data) => {
+        if (data instanceof ArrayBuffer) phoneMics.receive(userId, data, performance.now());
+      },
+      onError: (event) => {
+        console.error(`[WebRTC] ${channel.label} channel error for user ${userId}:`, event);
+      },
+    });
+    channels.set(channel, () => {
+      setup.cleanup();
+      channel.close();
+    });
+  };
+
   const handleIceCandidate = (event: RTCPeerConnectionIceEvent) => {
     if (event.candidate) {
       callbacks.onIceCandidate(serializeIceCandidate(event.candidate));
@@ -74,6 +106,7 @@ export function createHostConnection(
   };
 
   const handleConnectionStateChange = () => {
+    updateMic();
     callbacks.onConnectionStateChange(pc.connectionState);
   };
 
@@ -126,8 +159,9 @@ export function createHostConnection(
     pc.removeEventListener("connectionstatechange", handleConnectionStateChange);
 
     pc.close();
+    setMicConnected(false);
     iceBuffer.clear();
   };
 
-  return { userId, session, createAnswer, addIceCandidate, setIceServers, close };
+  return { userId, session, createAnswer, addIceCandidate, setIceServers, micConnected, close };
 }

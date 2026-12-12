@@ -25,8 +25,9 @@ const SongSchema = v.object({ hash: v.string(), title: v.string(), artist: v.str
 /** Your duel in versus: your jokers (a joker re-rolls the song) and who you're up against. */
 const VersusPanelSchema = v.object({
   kind: v.literal("versus"),
-  /** Your mic: 0 sings on mic 1. */
+  /** Your side of the duel. Older games always used the first two mics in order. */
   slot: v.picklist([0, 1]),
+  device: v.optional(v.object({ kind: v.picklist(["phone", "wired"]), number: v.number() })),
   /** The mic's colour name (e.g. "sky"), as the game shows it. */
   color: v.string(),
   jokers: v.number(),

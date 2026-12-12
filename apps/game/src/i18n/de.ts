@@ -39,7 +39,9 @@ const de = {
     partyDescription: "Tritt gegen deine Freunde in verschiedenen Party-Spielmodi an!",
     lobbyDescription: "Verwalte deine Party und lade deine Freunde ein.",
     settingsDescription: "Ändere deine Einstellungen oder füge Lieder und Mikrofone hinzu.",
-    microphoneRequired: "Du hast keine Mikrofone konfiguriert. Gehe zu den Einstellungen, um eines hinzuzufügen.",
+    microphoneRequired:
+      "Du hast keine Mikrofone eingerichtet. Füge in den Einstellungen ein Mikrofon oder ein Handy hinzu.",
+    phonesNeedLobby: "Deine Handy-Plätze brauchen das Spiel online, damit Spieler mit dem Handy beitreten können.",
   },
   quit: {
     title: "Spiel beenden",
@@ -84,6 +86,12 @@ const de = {
     start: "Starten",
     selectPlayer: "Spieler auswählen",
     micLabel: "Mikro {{number}}",
+    phoneLabel: "Handy {{number}}",
+    phoneOffline: "Nicht verbunden",
+    noPhonePlayers: "Scanne den Code, tritt der Lobby bei und wähle hier deinen Namen aus.",
+    phonesOffline: "Öffne die App auf den fehlenden Handys. Du kannst sie auch noch während des Lieds verbinden.",
+    startAnyway: "Trotzdem starten",
+    choosePlayers: "Zurück zur Spielerauswahl",
     playerRequired: "Bitte wähle mindestens einen Spieler aus",
   },
   sing: {
@@ -174,6 +182,13 @@ const de = {
     bonus: "Bonus",
   },
   game: {
+    phone: {
+      starting: "Mikro startet",
+      "needs-tap": "Aufs Handy tippen",
+      denied: "Mikro blockiert",
+      unavailable: "Handy prüfen",
+      offline: "App öffnen",
+    },
     pause: {
       resume: "Fortsetzen",
       restart: "Neustart",
@@ -249,6 +264,11 @@ const de = {
         threshold: "Schwellenwert",
         level: "Pegel",
         noDevice: "Wähle zuerst ein Mikrofon aus.",
+        addMicrophone: "Mikrofon hinzufügen",
+        addPhone: "Handyplatz anlegen",
+        phoneTiming: "Timing am Handy einstellen",
+        phoneHint:
+          "Scanne den QR-Code auf dem Startbildschirm, um der Lobby beizutreten. Nach der Liedauswahl legst du fest, wer hier singt. Das Handy wird beim Liedstart zum Mikro.",
       },
       localPlayers: {
         title: "Lokale Spieler",
@@ -293,12 +313,15 @@ const de = {
     title: "Party",
     versusDescription: "Eins gegen eins, jeder ist mal dran. Wer die meisten Runden gewinnt, holt die Krone.",
     ticTacToeDescription: "Zwei Teams singen um die Felder. Wer eine Reihe schafft, gewinnt.",
+    needsMicrophone: "{{name}} hat kein Handy in der Lobby und braucht ein Mikrofon.",
+    needMicrophones: "{{names}} haben kein Handy in der Lobby und brauchen jeweils ein Mikrofon.",
     versus: {
       title: "Versus",
       start: "Start",
       jokers: "Joker",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Versus-Spiels.",
-      microphoneRequired: "Du brauchst 2 Mikrofone zum Starten eines Versus-Spiels.",
+      microphoneRequired:
+        "Du brauchst 2 Mikrofone oder Handys zum Starten eines Versus-Spiels. Füge sie in den Einstellungen hinzu.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Versus zu spielen.",
       exit: "Beenden",
       continue: "Weiter",
@@ -343,7 +366,8 @@ const de = {
       boardFull: "Alle Felder sind belegt. Nochmal?",
       wins: "gewinnt!",
       notEnoughPlayers: "Nicht genug Spieler. Du brauchst mindestens 2 Spieler zum Starten eines Tic-Tac-Toe-Spiels.",
-      microphoneRequired: "Du brauchst mindestens 2 Mikrofone zum Starten eines Tic-Tac-Toe-Spiels.",
+      microphoneRequired:
+        "Du brauchst 2 Mikrofone oder Handys zum Starten eines Tic-Tac-Toe-Spiels. Füge sie in den Einstellungen hinzu.",
       teamNeedsPlayer: "Jedes Team braucht mindestens einen Spieler.",
       noSongs: "Keine Songs verfügbar. Füge Songs hinzu, um Tic Tac Toe zu spielen.",
     },

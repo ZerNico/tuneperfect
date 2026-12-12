@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
+import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
+import IconOffline from "~icons/ph/wifi-slash-bold";
 
 import TagChip from "~/components/fx/tag-chip";
+import JoinPanel from "~/components/join-panel";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { select, type MenuItem } from "~/components/menu";
@@ -12,6 +15,8 @@ import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
 import { t } from "~/lib/i18n";
+import { phoneMics } from "~/lib/phone-mic";
+import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
 import { popup } from "~/lib/popup";
 import { lobbyQueryOptions } from "~/lib/queries";
 import { playSound } from "~/lib/sound";
@@ -26,7 +31,6 @@ import { localStore } from "~/stores/local";
 import { medleyStore } from "~/stores/medley";
 import { type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";
-import { type Microphone, settingsStore } from "~/stores/settings";
 
 const LENGTH_OPTIONS: RoundLength[] = ["full", "medium", "short"];
 
@@ -51,7 +55,6 @@ const [singleLength, setSingleLength] = createSignal<RoundLength>("full");
 const [medleyLength, setMedleyLength] = createSignal<RoundLength>("short");
 
 export default function PlayerSelectionScreen() {
-  const playerSlotLoop = createLoop(settingsStore.microphones().length);
   const roundActions = useRoundActions();
 
   const navigate = useNavigate();
@@ -76,8 +79,10 @@ export default function PlayerSelectionScreen() {
     }
   };
 
+  const spots = createMemo(() => singerSpots());
+
   const initializeSlotSelections = () => {
-    const micCount = settingsStore.microphones().length;
+    const current = spots();
     const song = songs().length === 1 ? songs()[0] : null;
     const maxVoice = song ? voiceCount(song) - 1 : 0;
 
@@ -85,10 +90,12 @@ export default function PlayerSelectionScreen() {
     const localIds = new Set(localStore.players().map((player) => player.id));
 
     setSlotSelections((prev) => {
-      const next: (Selection | undefined)[] = Array.from({ length: micCount }, (_, i) => {
+      const next: (Selection | undefined)[] = current.map((spot, i) => {
         const existing = prev[i];
         if (!existing) return undefined;
         if (isLocalUser(existing.player) && !localIds.has(existing.player.id)) return undefined;
+        // The spot became a phone's (a wired microphone was removed): only lobby members have one.
+        if (spot.kind === "phone" && !canSingOnPhone(existing.player)) return undefined;
 
         const validVoice = Math.min(existing.voice, maxVoice);
         return { ...existing, voice: validVoice };
@@ -99,12 +106,23 @@ export default function PlayerSelectionScreen() {
   };
 
   createEffect(
-    on([songs, () => settingsStore.microphones().length], () => {
-      initializeSlotSelections();
-    }),
+    on(
+      [
+        songs,
+        () =>
+          spots()
+            .map((spot) => spot.kind)
+            .join(),
+      ],
+      () => {
+        initializeSlotSelections();
+      },
+    ),
   );
 
   const getSlotSelection = (index: number) => slotSelections()[index] ?? null;
+
+  const playerSlotLoop = createLoop(() => spots().length);
 
   const setSlotSelection = (index: number, selection: Selection | null) => {
     setSlotSelections((prev) => {
@@ -138,7 +156,7 @@ export default function PlayerSelectionScreen() {
 
   const hasAnyPlayer = createMemo(() => slotSelections().some((selection) => selection !== undefined));
 
-  const startGame = () => {
+  const startGame = async () => {
     if (!hasAnyPlayer()) {
       notify({
         message: t("select.playerRequired"),
@@ -149,10 +167,17 @@ export default function PlayerSelectionScreen() {
 
     const players: PlayerSelection[] = [];
     for (const [index, selection] of slotSelections().entries()) {
-      const microphone = settingsStore.microphones()[index];
-      if (selection && microphone) {
-        players.push({ player: selection.player, voice: selection.voice, microphone });
-      }
+      const spot = spots()[index];
+      const player = selection && spot && spotSelection(spot, selection.player, selection.voice);
+      if (player) players.push(player);
+    }
+
+    const offline = () => players.filter((player) => player.phone && !phoneMics.isConnected(player.phone.userId));
+    if (offline().length) {
+      const confirmed = await popup.show<boolean>({
+        render: (resolve) => <OfflinePhones offline={offline()} onClose={resolve} />,
+      });
+      if (!confirmed) return;
     }
 
     const length = selectedLength();
@@ -240,6 +265,7 @@ export default function PlayerSelectionScreen() {
                   selected={ctx.selected()}
                   song={!isMedley() ? songs()[0] : null}
                   playerSlotLoop={playerSlotLoop}
+                  spots={spots()}
                   getSlotSelection={getSlotSelection}
                   setSlotSelection={setSlotSelection}
                 />
@@ -260,6 +286,46 @@ export default function PlayerSelectionScreen() {
           ]}
         />
       </div>
+    </Layout>
+  );
+}
+
+function OfflinePhones(props: { offline: PlayerSelection[]; onClose: (start: boolean) => void }) {
+  const back = () => props.onClose(false);
+  return (
+    <Layout
+      intent="popup"
+      header={<TitleBar title={t("select.title")} onBack={back} />}
+      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
+    >
+      <Menu
+        layer={1}
+        onBack={back}
+        gradient="gradient-sing"
+        items={[
+          {
+            type: "custom",
+            interactive: false,
+            render: () => (
+              <Show when={props.offline.length}>
+                <div class="flex flex-col items-center gap-3 pb-6 text-center">
+                  <IconOffline class="text-4xl text-yellow-300" />
+                  <span class="max-w-full truncate text-3xl font-black">
+                    {t("select.phoneOffline")}: {props.offline.map((p) => p.player.username).join(", ")}
+                  </span>
+                  <p class="text-xl text-white/80">{t("select.phonesOffline")}</p>
+                </div>
+              </Show>
+            ),
+          },
+          { type: "button", label: t("select.choosePlayers"), action: back },
+          {
+            type: "button",
+            label: props.offline.length ? t("select.startAnyway") : t("select.start"),
+            action: () => props.onClose(true),
+          },
+        ]}
+      />
     </Layout>
   );
 }
@@ -306,6 +372,7 @@ interface PlayerSlotsRowProps {
   selected: boolean;
   song: Song | null | undefined;
   playerSlotLoop: ReturnType<typeof createLoop>;
+  spots: Spot[];
   getSlotSelection: (index: number) => Selection | null;
   setSlotSelection: (index: number, selection: Selection | null) => void;
 }
@@ -322,11 +389,11 @@ function PlayerSlotsRow(props: PlayerSlotsRowProps) {
 
   return (
     <div class="flex items-center justify-center gap-6 py-4">
-      <For each={settingsStore.microphones()}>
-        {(microphone, index) => (
-          <PlayerSlot
+      <For each={props.spots}>
+        {(spot, index) => (
+          <SpotCard
             number={index() + 1}
-            microphone={microphone}
+            spot={spot}
             song={props.song}
             selection={props.getSlotSelection(index())}
             onSelect={(selection) => props.setSlotSelection(index(), selection)}
@@ -339,9 +406,114 @@ function PlayerSlotsRow(props: PlayerSlotsRowProps) {
   );
 }
 
-interface PlayerSlotProps {
+interface SlotCardProps {
+  label: string;
+  /** Before the label, e.g. a phone; a white dot by default. */
+  icon?: JSX.Element;
+  color: string;
+  player: User | null;
+  /** Sings this song: a filled card. Without, it's dashed (no player, or sitting out). */
+  filled: boolean;
+  offline?: boolean;
+  /** Under the name, e.g. the voice. */
+  details?: JSX.Element;
+  /** Shown instead of "Add Player" while there's no player. */
+  emptyLabel?: string;
+  selected?: boolean;
+  onActivate: () => void;
+  onMouseEnter?: () => void;
+}
+
+/** One card in the row of singers: a wired microphone or a phone. */
+function SlotCard(props: SlotCardProps) {
+  const [pressed, setPressed] = createSignal(false);
+
+  useNavigation(() => ({
+    enabled: props.selected,
+    actions: {
+      confirm: {
+        down: () => setPressed(true),
+        up: () => {
+          setPressed(false);
+          props.onActivate();
+        },
+      },
+    },
+  }));
+
+  const color = (shade: 300 | 400 | 500 | 700 | 800) => getColorVar(props.color, shade);
+
+  return (
+    <button
+      type="button"
+      onClick={() => props.onActivate()}
+      onMouseEnter={() => props.onMouseEnter?.()}
+      class="relative flex h-[27cqh] w-48 cursor-pointer flex-col items-center overflow-hidden rounded-[1.4cqw] p-5 transition-[translate,scale,opacity,filter,outline-color] duration-200 ease-out"
+      classList={{
+        "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
+        "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
+        "focus-glow": props.selected && props.filled,
+        "opacity-70 saturate-75": !props.selected && !props.offline,
+        "border-[0.2cqw] border-dashed": !props.filled,
+      }}
+      style={{
+        background: props.offline
+          ? `linear-gradient(180deg, color-mix(in oklch, ${color(700)} 45%, #131525), #171929)`
+          : props.filled
+            ? `linear-gradient(180deg, ${color(400)}, ${color(700)})`
+            : `linear-gradient(180deg, color-mix(in oklch, ${color(500)} 25%, transparent), color-mix(in oklch, ${color(800)} 35%, transparent))`,
+        "border-color": props.filled ? undefined : color(400),
+        "--mode-glow": color(500),
+      }}
+    >
+      <TagChip
+        class="relative self-start text-sm"
+        label={props.label}
+        accent={props.icon ?? <span class="block h-2 w-2 rounded-full bg-white" />}
+        accentColor={color(500)}
+      />
+      <div class="relative flex grow items-center justify-center">
+        <Show
+          when={props.player}
+          fallback={
+            <div
+              class="flex h-20 w-20 items-center justify-center rounded-full text-3xl"
+              style={{ "background-color": `color-mix(in oklch, ${color(400)} 30%, transparent)`, color: color(400) }}
+            >
+              <IconPlus />
+            </div>
+          }
+        >
+          {(player) => (
+            <Avatar
+              user={player()}
+              class="h-20 w-20 text-3xl"
+              classList={{ "opacity-40": props.offline }}
+              fallbackClass="bg-white/20"
+            />
+          )}
+        </Show>
+      </div>
+      <div class="relative flex w-full flex-col items-center gap-1">
+        <Show
+          when={props.player}
+          fallback={<span class="text-sm font-bold opacity-80">{props.emptyLabel ?? t("select.addPlayer")}</span>}
+        >
+          {(player) => (
+            <>
+              <span class="max-w-full truncate text-2xl font-bold">{player().username}</span>
+              {props.details}
+            </>
+          )}
+        </Show>
+      </div>
+    </button>
+  );
+}
+
+interface SpotCardProps {
   number: number;
-  microphone: Microphone;
+  spot: Spot;
   song: Song | null | undefined;
   selection: Selection | null;
   onSelect: (selection: Selection | null) => void;
@@ -349,14 +521,17 @@ interface PlayerSlotProps {
   onMouseEnter?: () => void;
 }
 
-function PlayerSlot(props: PlayerSlotProps) {
-  const [pressed, setPressed] = createSignal(false);
+/** A player spot's card: confirming picks who sings in it, on the wired microphone or their phone. */
+function SpotCard(props: SpotCardProps) {
+  const phone = () => props.spot.kind === "phone";
+  const offline = () => phone() && !!props.selection && !phoneMics.isConnected(props.selection.player.id);
 
   const openSelectPlayerPopup = async () => {
     const result = await popup.show<Selection | null>({
       render: (resolve) => (
         <SelectPlayerPopup
           selection={props.selection}
+          phone={phone()}
           onClose={() => resolve(props.selection)}
           onSelect={(selection) => resolve(selection)}
           onRemove={() => resolve(null)}
@@ -368,84 +543,40 @@ function PlayerSlot(props: PlayerSlotProps) {
     props.onSelect(result);
   };
 
-  useNavigation(() => ({
-    enabled: props.selected,
-    actions: {
-      confirm: {
-        down: () => setPressed(true),
-        up: () => {
-          setPressed(false);
-          openSelectPlayerPopup();
-        },
-      },
-    },
-  }));
-
-  const color = (shade: 400 | 500 | 700 | 800) => getColorVar(props.microphone.color, shade);
-
   return (
-    <button
-      type="button"
-      onClick={openSelectPlayerPopup}
-      onMouseEnter={() => props.onMouseEnter?.()}
-      class="relative flex h-[27cqh] w-48 cursor-pointer flex-col items-center overflow-hidden rounded-[1.4cqw] p-5 transition-[translate,scale,opacity,filter,outline-color] duration-200 ease-out"
-      classList={{
-        "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
-        "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
-        "focus-glow": props.selected && !!props.selection,
-        "opacity-70 saturate-75": !props.selected,
-        "border-[0.2cqw] border-dashed": !props.selection,
-      }}
-      style={{
-        background: props.selection
-          ? `linear-gradient(180deg, ${color(400)}, ${color(700)})`
-          : `linear-gradient(180deg, color-mix(in oklch, ${color(500)} 25%, transparent), color-mix(in oklch, ${color(800)} 35%, transparent))`,
-        "border-color": props.selection ? undefined : color(400),
-        "--mode-glow": color(500),
-      }}
-    >
-      <TagChip
-        class="relative self-start text-xs"
-        label={t("select.micLabel", { number: props.number })}
-        accent={<span class="block h-2 w-2 rounded-full bg-white" />}
-        accentColor={color(500)}
-      />
-      <div class="relative flex grow items-center justify-center">
-        <Show
-          when={props.selection}
-          fallback={
-            <div
-              class="flex h-20 w-20 items-center justify-center rounded-full text-3xl"
-              style={{ "background-color": `color-mix(in oklch, ${color(400)} 30%, transparent)`, color: color(400) }}
-            >
-              <IconPlus />
-            </div>
-          }
-        >
-          {(selection) => <Avatar user={selection().player} class="h-20 w-20 text-3xl" fallbackClass="bg-white/20" />}
-        </Show>
-      </div>
-      <div class="relative flex w-full flex-col items-center gap-1">
-        <Show
-          when={props.selection}
-          fallback={<span class="text-sm font-bold opacity-80">{t("select.addPlayer")}</span>}
-        >
-          {(selection) => (
-            <>
-              <span class="max-w-full truncate text-2xl font-bold">{selection().player.username}</span>
-              <Show when={isDuet(props.song)}>
-                <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />
-              </Show>
-            </>
-          )}
-        </Show>
-      </div>
-    </button>
+    <SlotCard
+      label={
+        phone() ? t("select.phoneLabel", { number: props.number }) : t("select.micLabel", { number: props.number })
+      }
+      icon={phone() ? <IconPhone class="text-[1.2em]" /> : undefined}
+      offline={offline()}
+      color={props.spot.color}
+      player={props.selection?.player ?? null}
+      filled={!!props.selection}
+      details={
+        <div class="flex flex-wrap justify-center gap-1">
+          <Show when={isDuet(props.song) && props.selection}>
+            {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
+          </Show>
+          <Show when={offline()}>
+            <span class="flex w-full items-center justify-center gap-1 text-base font-black text-yellow-300">
+              <IconOffline class="shrink-0 text-lg" />
+              {t("select.phoneOffline")}
+            </span>
+          </Show>
+        </div>
+      }
+      selected={props.selected}
+      onActivate={() => void openSelectPlayerPopup()}
+      onMouseEnter={props.onMouseEnter}
+    />
   );
 }
 
 interface SelectPlayerPopupProps {
   selection: Selection | null;
+  /** A phone spot: only lobby members, who sing on their phone. */
+  phone: boolean;
   onClose: () => void;
   onSelect: (selection: Selection) => void;
   onRemove: () => void;
@@ -479,7 +610,9 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
       username: t("common.players.guest"),
       type: "guest",
     };
-    return [guestUser, ...lobbyStore.localPlayersInLobby(), ...(lobbyQuery.data?.users || [])];
+    const lobbyUsers = lobbyQuery.data?.users ?? [];
+    if (props.phone) return lobbyUsers;
+    return [guestUser, ...lobbyStore.localPlayersInLobby(), ...lobbyUsers];
   });
 
   const playerMenuItems = createMemo((): MenuItem[] => {
@@ -504,9 +637,31 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
           <div class="flex items-center gap-4">
             <Avatar user={player} />
             {player.username}
+            <Show when={props.phone && !phoneMics.isConnected(player.id)}>
+              <span class="text-sm font-normal opacity-60">{t("select.phoneOffline")}</span>
+            </Show>
           </div>
         ),
         action: () => handlePlayerSelect(player),
+      });
+    }
+
+    if (props.phone && users().length === 0) {
+      items.push({
+        type: "custom",
+        interactive: false,
+        render: () => (
+          <div class="flex flex-col items-center gap-4 py-3">
+            <Show when={lobbyStore.lobby()} fallback={<p>{t("home.phonesNeedLobby")}</p>}>
+              {(lobby) => (
+                <>
+                  <JoinPanel code={lobby().lobby.id} vertical class="w-[14cqw]" />
+                  <p class="text-xl font-bold">{t("select.noPhonePlayers")}</p>
+                </>
+              )}
+            </Show>
+          </div>
+        ),
       });
     }
 

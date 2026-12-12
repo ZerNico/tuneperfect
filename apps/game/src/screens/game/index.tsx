@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
+import IconPhone from "~icons/ph/device-mobile-fill";
 
 import GameLayout from "~/components/game/game-layout";
 import Lyrics from "~/components/game/lyrics";
@@ -13,8 +14,10 @@ import SongPlayer from "~/components/song-player";
 import { useNavigation } from "~/hooks/navigation";
 import { createGame } from "~/lib/game/game";
 import { t } from "~/lib/i18n";
+import { phoneMics } from "~/lib/phone-mic";
 import { notify } from "~/lib/toast";
 import { isLocalSong, isUsdbSong } from "~/lib/ultrastar/song";
+import { getColorVar } from "~/lib/utils/color";
 import { isPartyRound, roundStore, useRoundActions } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
@@ -84,8 +87,21 @@ export default function GameScreen() {
       : { back: null, skip: null, instrumental: null },
   }));
 
+  const waiting = createMemo(() =>
+    started()
+      ? []
+      : (roundSong()?.players ?? []).flatMap((player) => {
+          const problem = player.phone && phoneMics.problem(player.phone.userId);
+          return problem ? [{ player, problem }] : [];
+        }),
+  );
+  const [waitExpired, setWaitExpired] = createSignal(false);
+  let starting = false;
   createEffect(() => {
-    if (ready() && canPlayThrough() && !untrack(started)) {
+    // Offline singers can join later. Connected phones get a short chance to grant permission.
+    if (!waitExpired() && waiting().some(({ problem }) => problem !== "offline")) return;
+    if (ready() && canPlayThrough() && !starting) {
+      starting = true;
       untrack(start).catch((error: unknown) => {
         console.error("Failed to start the game:", error);
         notify({ message: t("game.microphonesFailed"), intent: "error" });
@@ -101,7 +117,11 @@ export default function GameScreen() {
     const timer = setTimeout(() => {
       setReady(true);
     }, startTimeout);
-    onCleanup(() => clearTimeout(timer));
+    const deadline = setTimeout(() => setWaitExpired(true), startTimeout + 5000);
+    onCleanup(() => {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+    });
   });
 
   // Solid doesn't wait for cleanups; `stop` handles its own errors and an in-flight start.
@@ -283,6 +303,19 @@ export default function GameScreen() {
                 />
               </Show>
 
+              <Show when={ready() && waiting().length}>
+                <div class="absolute inset-x-0 bottom-[7cqh] z-3 flex flex-wrap justify-center gap-3">
+                  <For each={waiting()}>
+                    {({ player, problem }) => (
+                      <div class="flex items-center gap-2 rounded-[0.8cqw] bg-black/75 px-5 py-3 text-xl font-bold">
+                        <IconPhone style={{ color: getColorVar(player.microphone.color, 400) }} />
+                        <span class="max-w-40 truncate">{player.player.username}</span>
+                        <span class="text-white/80">{t(`game.phone.${problem}`)}</span>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
               <SongIntro
                 song={roundSong().song}
                 started={started()}

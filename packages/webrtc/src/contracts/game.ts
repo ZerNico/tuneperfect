@@ -2,8 +2,10 @@ import type { ContractRouterClient, InferContractRouterOutputs } from "@orpc/con
 import { oc } from "@orpc/contract";
 import * as v from "valibot";
 
+import { micContract } from "./mic";
 import { remoteContract } from "./remote";
 
+export * from "./mic";
 export * from "./remote";
 
 /** Games listing this in `ping` also serve their calls on the `game-control` channel (see `WEBRTC_CONFIG.channels`). */
@@ -49,6 +51,8 @@ export const gameContract = {
   },
   /** Only games listing `REMOTE_FEATURE` in `ping` answer these. */
   remote: remoteContract,
+  /** Only games listing `PHONE_MIC_FEATURE` in `ping` answer these. */
+  mic: micContract,
 };
 
 export type GameContract = typeof gameContract;

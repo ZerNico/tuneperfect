@@ -31,7 +31,9 @@ export default function JoinPanel(props: JoinPanelProps) {
         <span class="mt-[0.6cqw] rounded-[0.6cqw] bg-white py-[0.8cqw] pr-[0.7cqw] pl-[1cqw] text-[3.1cqw] font-black tracking-[0.1em] text-slate-900 [text-box:trim-both_cap_alphabetic]">
           {props.code}
         </span>
-        <span class="mt-[0.7cqw] text-[0.9cqw] text-white/60">{appUrl.replace(/^https?:\/\//, "")}/join</span>
+        <span class="mt-[0.7cqw] max-w-full text-[0.9cqw] wrap-anywhere text-white/60">
+          {URL.parse(appUrl)?.host ?? appUrl}/join
+        </span>
       </div>
       <QRCodeView value={`${appUrl}/join/${props.code}`} class={props.vertical ? "aspect-square w-full" : "h-full"} />
     </div>

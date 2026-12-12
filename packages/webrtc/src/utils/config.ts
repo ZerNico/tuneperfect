@@ -33,6 +33,11 @@ export const WEBRTC_CONFIG = {
      * `gameRpc`. Phones only use it once the game lists `CONTROL_CHANNEL_FEATURE` in `ping`.
      */
     gameControl: "game-control",
+    /**
+     * A phone's pitch frames while it's a microphone (see `contracts/mic.ts`), binary, never
+     * behind anything else. Older games ignore it.
+     */
+    gameMic: "game-mic",
   },
 } as const;
 

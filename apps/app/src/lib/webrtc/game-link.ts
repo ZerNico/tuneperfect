@@ -3,7 +3,7 @@ import { CONTROL_CHANNEL_FEATURE } from "@tuneperfect/webrtc/contracts/game";
 import { RPCLink } from "@tuneperfect/webrtc/orpc/client";
 
 /** The calls that take the control channel, by their first path segment. */
-const CONTROL_CALLS = new Set(["ping", "remote"]);
+const CONTROL_CALLS = new Set(["ping", "remote", "mic"]);
 
 /**
  * Calls the game over both of the phone's channels: song lists and covers over the main one, and

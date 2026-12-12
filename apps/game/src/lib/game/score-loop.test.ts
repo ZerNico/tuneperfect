@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { beatsToProcess, isBeatCovered, isMeasuredBeat, lastFinishedBeat, STREAM_TIMEOUT_MS } from "./score-loop";
+import {
+  beatsToProcess,
+  isBeatCovered,
+  isMeasuredBeat,
+  lastFinishedBeat,
+  PHONE_STREAM_TIMEOUT_MS,
+  STREAM_TIMEOUT_MS,
+} from "./score-loop";
 
 describe("beatsToProcess", () => {
   it("returns the single starting beat from the initial -1 state", () => {
@@ -52,5 +59,12 @@ describe("isBeatCovered", () => {
   it("gives up waiting after the timeout", () => {
     expect(isBeatCovered(1000, undefined, 1000 + STREAM_TIMEOUT_MS - 1)).toBe(false);
     expect(isBeatCovered(1000, undefined, 1000 + STREAM_TIMEOUT_MS)).toBe(true);
+  });
+
+  it("waits longer for a phone, whose frames can be held up on WiFi", () => {
+    expect(isBeatCovered(1000, 700, 1000 + STREAM_TIMEOUT_MS, PHONE_STREAM_TIMEOUT_MS)).toBe(false);
+    expect(isBeatCovered(1000, 700, 1000 + PHONE_STREAM_TIMEOUT_MS, PHONE_STREAM_TIMEOUT_MS)).toBe(true);
+    // Frames that arrive are used right away, however long the timeout.
+    expect(isBeatCovered(1000, 1000, 1001, PHONE_STREAM_TIMEOUT_MS)).toBe(true);
   });
 });

@@ -19,6 +19,20 @@ export default defineConfig({
   ],
   server: {
     port: 3001,
+    // Vite otherwise uses the entire workspace as the file-serving root, including local dev data.
+    fs: process.env.VITE_API_URL?.endsWith(".trycloudflare.com")
+      ? {
+          allow: [
+            "index.html",
+            "src",
+            "public",
+            "node_modules",
+            "../../node_modules",
+            "../../packages/pitch/src",
+            "../../packages/webrtc/src",
+          ],
+        }
+      : undefined,
   },
   resolve: { alias: { "~": "/src" } },
 });

@@ -1,0 +1,3 @@
+node_modules
+# Built from rust/ by `bun run build` (turbo runs it before the app needs it).
+src/pitch.wasm

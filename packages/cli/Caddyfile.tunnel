@@ -1,0 +1,27 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	log {
+		level ERROR
+	}
+}
+
+http://:{$TUNNEL_PORT} {
+	bind 127.0.0.1
+
+	route {
+		header {
+			>Cache-Control "private, no-store"
+			>Referrer-Policy "no-referrer"
+		}
+		reverse_proxy /_dev/* 127.0.0.1:{$TUNNEL_CONTROL_PORT}
+		respond /__open-in-editor* 404
+		@api path /rpc/* /v1.0/auth/* /v1.0/users/*/image.webp
+		reverse_proxy @api 127.0.0.1:{$TUNNEL_API_PORT}
+		reverse_proxy 127.0.0.1:{$TUNNEL_APP_PORT} {
+			header_up Host 127.0.0.1:{$TUNNEL_APP_PORT}
+			header_up -Cookie
+		}
+	}
+}

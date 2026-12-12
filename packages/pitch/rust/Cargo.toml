@@ -1,0 +1,20 @@
+[package]
+name = "tuneperfect_pitch"
+version = "0.1.0"
+description = "Tune Perfect's pitch analysis, shared by the game's native addon and the phone app (WebAssembly)"
+edition = "2021"
+publish = false
+
+[lib]
+# The game links it as a Rust library. The phone's WebAssembly module is built from the same crate
+# with `cargo rustc --crate-type cdylib` (see `../scripts/build-wasm.ts`).
+crate-type = ["rlib"]
+
+[dependencies]
+dywapitchtrack = "0.2.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

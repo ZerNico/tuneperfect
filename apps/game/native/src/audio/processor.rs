@@ -7,7 +7,7 @@ use ringbuf::{
     HeapCons, HeapProd, HeapRb,
 };
 
-use super::analysis::{Analyzer, Frame};
+use tuneperfect_pitch::{Analyzer, Frame};
 use super::clock::{now_ns, SampleClock};
 use super::types::MicrophoneOptions;
 

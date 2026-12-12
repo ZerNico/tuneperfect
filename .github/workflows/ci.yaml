@@ -72,6 +72,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -83,6 +85,14 @@ jobs:
       - name: Run native tests
         working-directory: apps/game/native
         run: cargo test
+
+      - name: Run pitch analysis tests (Rust and its WebAssembly build)
+        working-directory: packages/pitch
+        run: (cd rust && cargo test) && bun run build && bun test
+
+      - name: Run companion microphone tests
+        working-directory: apps/app
+        run: bun run test
 
       - name: Check generated TypeScript types are up to date
         run: git diff --exit-code -- apps/game/src/lib/native/types.gen.ts

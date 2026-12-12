@@ -10,7 +10,7 @@ import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { native } from "~/lib/native/client";
 import { notify } from "~/lib/toast";
-import { getColorVar } from "~/lib/utils/color";
+import { getColorVar, MIC_COLORS } from "~/lib/utils/color";
 import { type Microphone, settingsStore } from "~/stores/settings";
 
 const route = getRouteApi("/settings/microphones/$id");
@@ -52,7 +52,8 @@ export default function MicrophoneScreen() {
       >
         <Show when={microphones()}>
           {(microphones) => {
-            const existing = settingsStore.microphones()[id()];
+            const slot = settingsStore.microphones()[id()];
+            const existing = slot?.kind === "wired" ? slot : undefined;
             // Backfill the stable device id for configs saved before IDs existed
             // (or whenever it's missing), so saving without changing the mic still
             // persists the id. Match the stored name against the live devices.
@@ -65,8 +66,9 @@ export default function MicrophoneScreen() {
               : {
                   deviceId: microphones()[0]?.id ?? undefined,
                   name: microphones()[0]?.name || null,
+                  kind: "wired" as const,
                   channel: 0,
-                  color: "sky",
+                  color: settingsStore.freeMicColor(id()),
                   delay: 200,
                   gain: 1,
                   threshold: 2,
@@ -144,7 +146,7 @@ export default function MicrophoneScreen() {
                 onChange: (color: string) => {
                   setMicrophone((prev) => ({ ...prev, color }));
                 },
-                options: ["sky", "red", "blue", "green", "pink", "purple", "yellow", "orange"],
+                options: [...MIC_COLORS],
                 renderValue: (color: string | null) => (
                   <div
                     class="h-8 w-8 rounded-full border-[0.2cqw] border-white"
@@ -224,6 +226,7 @@ export default function MicrophoneScreen() {
 }
 
 type NullablePartial<T> = { [P in keyof T]?: T[P] | null };
-function isValidMicrophone(microphone: NullablePartial<Microphone>): microphone is Microphone {
+type WiredMicrophone = Extract<Microphone, { kind: "wired" }>;
+function isValidMicrophone(microphone: NullablePartial<WiredMicrophone>): microphone is WiredMicrophone {
   return microphone.name !== null && microphone.name !== undefined;
 }

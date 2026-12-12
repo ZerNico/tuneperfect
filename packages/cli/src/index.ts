@@ -6,6 +6,8 @@ import { helpPlugin } from "@clerc/plugin-help";
 import { $ } from "bun";
 import { Clerc } from "clerc";
 
+import { tunnelDev } from "./tunnel";
+
 async function ensureCerts() {
   const certFile = ".tmp/certs/tuneperfect.localhost.pem";
   const keyFile = ".tmp/certs/tuneperfect.localhost-key.pem";
@@ -28,6 +30,10 @@ Clerc.create()
   .version("1.0.0")
   .command("dev", "Start development environment", {
     flags: {
+      tunnel: {
+        type: Boolean,
+        description: "Start the game, API and companion with a temporary Cloudflare phone link",
+      },
       filter: {
         type: [String],
         description: "Filter the apps to start",
@@ -35,6 +41,17 @@ Clerc.create()
     },
   })
   .on("dev", async ({ flags }) => {
+    if (flags.tunnel) {
+      try {
+        if (flags.filter.length)
+          throw new Error("--tunnel starts the game, API and companion together. Omit --filter.");
+        await tunnelDev();
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+      return;
+    }
     await ensureCerts();
 
     const filter = flags.filter.flatMap((f) => ["--filter", `@tuneperfect/${f}`]);
