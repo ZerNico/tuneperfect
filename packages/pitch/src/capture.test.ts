@@ -12,10 +12,20 @@ describe("ContextClock", () => {
     expect(clock.toLocal(2000)).toBe(6004);
   });
 
-  test("starts over when the context stood still (suspended in the background)", () => {
+  test("preserves capture times when 300 ms of worklet messages arrive together", () => {
+    const clock = new ContextClock();
+    clock.observe(0, 1005);
+    for (let sent = 10; sent <= 300; sent += 10) {
+      clock.observe(sent, 1305);
+      expect(clock.toLocal(sent)).toBe(1005 + sent);
+    }
+  });
+
+  test("starts over when the audio context signals a suspension", () => {
     const clock = new ContextClock();
     clock.observe(1000, 5010);
-    // 2 s in the background: context time paused, the page's went on.
+    clock.reset();
+    expect(clock.toLocal(1010)).toBeUndefined();
     clock.observe(1010, 7020);
     expect(clock.toLocal(1010)).toBe(7020);
   });

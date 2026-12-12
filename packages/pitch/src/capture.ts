@@ -31,11 +31,6 @@ export function microphoneConstraints(deviceId?: string): MediaTrackConstraints 
 
 /** How long a fast delivery keeps counting as the reference. */
 const CLOCK_WINDOW_MS = 5000;
-/**
- * A delivery this much slower than the fastest means the clocks moved apart (the context was
- * suspended). A busy page delays the worklet's messages by tens of ms, never this much.
- */
-const STALL_MS = 250;
 
 /**
  * Maps the audio context's time to `performance.now()`. The worklet's messages take a little
@@ -49,9 +44,6 @@ export class ContextClock {
   /** A message sent at context time `sentAtMs` arrived at `receivedAt`. */
   observe(sentAtMs: number, receivedAt: number) {
     const offset = receivedAt - sentAtMs;
-    // Way slower than the fastest: the context stood still meanwhile (suspended in the background,
-    // a call) while the page's clock went on. Its old offsets don't hold anymore.
-    if (this.offset !== undefined && offset - this.offset > STALL_MS) this.reset();
     this.deliveries.push({ receivedAt, offset });
     while (this.deliveries.length > 1 && this.deliveries[0]!.receivedAt < receivedAt - CLOCK_WINDOW_MS) {
       this.deliveries.shift();
@@ -129,7 +121,7 @@ export async function startPitchCapture(options: PitchCaptureOptions): Promise<P
   sink.connect(context.destination);
 
   const clock = new ContextClock();
-  // Suspended and resumed (the background, a call): context time stood still, so start over.
+  // Only reset on a context state change. A busy page can receive a backlog while audio time keeps advancing.
   const onStateChange = () => clock.reset();
   context.addEventListener("statechange", onStateChange);
   node.port.onmessage = (event: MessageEvent<WorkletMessage>) => {

@@ -3,6 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],
       "inputs": ["rust/Cargo.toml", "rust/Cargo.lock", "rust/src/**", "scripts/build-wasm.ts"],
       "outputs": ["src/pitch.wasm"]
     },
