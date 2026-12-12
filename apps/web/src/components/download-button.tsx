@@ -1,5 +1,5 @@
+import { Dynamic } from "@solidjs/web";
 import { Match, Switch } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import IconArrowDown from "~icons/ph/arrow-down-bold";
 import IconDownload from "~icons/ph/download-simple-bold";
 import IconQrCode from "~icons/ph/qr-code-bold";

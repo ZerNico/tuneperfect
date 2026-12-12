@@ -1,6 +1,7 @@
+import type { JSX } from "@solidjs/web";
 import { Link, type LinkProps as TanstackLinkProps } from "@tanstack/solid-router";
+import { cn } from "cn";
 import { cva, type VariantProps } from "cva";
-import type { JSX } from "solid-js";
 
 interface ButtonProps extends BaseProps {
   type?: "button" | "submit" | "reset";
@@ -48,7 +49,7 @@ const button = cva({
 });
 
 export default function Button(props: ButtonProps | InternalLinkProps | LinkProps) {
-  const classes = () => `${button({ intent: props.intent, size: props.size })} ${props.class ?? ""}`;
+  const classes = () => cn(button({ intent: props.intent, size: props.size }), props.class);
 
   // oxlint-disable-next-line solid/components-return-once
   return "to" in props ? (

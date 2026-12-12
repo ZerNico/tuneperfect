@@ -1,4 +1,5 @@
-import { createMemo, createSignal, For, Index, onMount, Show } from "solid-js";
+import { cn } from "cn";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import IconCheckCircle from "~icons/ph/check-circle-fill";
 import IconConfetti from "~icons/ph/confetti-fill";
 import IconGear from "~icons/ph/gear-fill";
@@ -33,7 +34,9 @@ export default function Phone() {
   const inView = useInView(element, "0px");
   const [time, setTime] = createSignal(3600);
   let reduced = true;
-  onMount(() => (reduced = prefersReducedMotion()));
+  onSettled(() => {
+    reduced = prefersReducedMotion();
+  });
   useFrame(
     (elapsed) => setTime(elapsed % CYCLE_MS),
     () => !reduced && inView(),
@@ -122,24 +125,25 @@ export default function Phone() {
                     <span class="text-[9cqw] leading-tight font-bold">Join a game</span>
                     <span class="mt-[1cqw] text-[4.2cqw] text-white/60">Enter the code shown in the game</span>
                     <div class="mt-[7cqw] grid grid-cols-8 gap-[1.6cqw]">
-                      <Index each={CODE.split("")}>
+                      <For each={CODE.split("")} keyed={false}>
                         {(char, index) => (
                           <span
-                            class="flex aspect-[3/4] items-center justify-center rounded-[1.8cqw] text-[5.5cqw] font-bold"
-                            classList={{
-                              "bg-white text-[#101024]": index < typed(),
-                              "bg-white/8": index >= typed(),
-                              "ring-2 ring-white": index === typed(),
-                            }}
+                            class={cn(
+                              "flex aspect-[3/4] items-center justify-center rounded-[1.8cqw] text-[5.5cqw] font-bold",
+                              index < typed() ? "bg-white text-[#101024]" : "bg-white/8",
+                              index === typed() && "ring-2 ring-white",
+                            )}
                           >
                             {index < typed() ? char() : ""}
                           </span>
                         )}
-                      </Index>
+                      </For>
                     </div>
                     <span
-                      class="mt-[7cqw] flex h-[13cqw] items-center justify-center rounded-[3cqw] bg-linear-to-r from-yellow-400 to-orange-500 text-[5cqw] font-bold transition-transform duration-150"
-                      classList={{ "scale-95 brightness-90": pressing() }}
+                      class={cn(
+                        "mt-[7cqw] flex h-[13cqw] items-center justify-center rounded-[3cqw] bg-linear-to-r from-yellow-400 to-orange-500 text-[5cqw] font-bold transition-transform duration-150",
+                        pressing() && "scale-95 brightness-90",
+                      )}
                     >
                       Join
                     </span>

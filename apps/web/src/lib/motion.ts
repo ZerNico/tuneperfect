@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, onCleanup, onMount } from "solid-js";
+import { type Accessor, createSignal, onSettled } from "solid-js";
 
 export const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 export const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
@@ -11,12 +11,12 @@ export function prefersReducedMotion() {
 /** Whether the element is (nearly) on screen; false during SSR and until mounted. */
 export function useInView(element: Accessor<Element | undefined>, rootMargin = "100px") {
   const [inView, setInView] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const target = element();
     if (!target) return;
     const observer = new IntersectionObserver(([entry]) => setInView(!!entry?.isIntersecting), { rootMargin });
     observer.observe(target);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
   return inView;
 }
@@ -26,7 +26,7 @@ export function useInView(element: Accessor<Element | undefined>, rootMargin = "
  * Sections pass their in-view state, so nothing animates off screen.
  */
 export function useFrame(callback: (elapsed: number, now: number) => void, active: Accessor<boolean> = () => true) {
-  onMount(() => {
+  onSettled(() => {
     let start: number | undefined;
     let frame = requestAnimationFrame(function loop(now) {
       if (active()) {
@@ -35,6 +35,6 @@ export function useFrame(callback: (elapsed: number, now: number) => void, activ
       }
       frame = requestAnimationFrame(loop);
     });
-    onCleanup(() => cancelAnimationFrame(frame));
+    return () => cancelAnimationFrame(frame);
   });
 }

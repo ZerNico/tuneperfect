@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
 import Glow, { type Mode } from "~/components/glow";

@@ -1,4 +1,5 @@
-import { createEffect, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
+import { cn } from "cn";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
 import { prefersReducedMotion, useInView } from "~/lib/motion";
 
@@ -47,42 +48,45 @@ export default function TttScreen() {
   const [step, setStep] = createSignal(0);
   const [won, setWon] = createSignal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let running = false;
-  onCleanup(() => clearTimeout(timer));
 
-  onMount(() => {
-    if (!prefersReducedMotion()) return;
-    setBoard(FINAL);
-    setStep(MOVES.length);
-    setWon(true);
+  onSettled(() => {
+    if (prefersReducedMotion()) {
+      setBoard(FINAL);
+      setStep(MOVES.length);
+      setWon(true);
+    }
+    return () => clearTimeout(timer);
   });
 
+  // Signal writes only become readable after a flush, so the next state is worked out in locals.
   const tick = () => {
-    if (!inView()) {
-      running = false;
-      return;
-    }
     if (won()) {
       setBoard(Array(9).fill(null));
       setWon(false);
       setStep(0);
-    } else {
-      const [cell, mark] = MOVES[step()]!;
-      const next = [...board()];
-      next[cell] = mark;
-      setBoard(next);
-      setStep(step() + 1);
-      if (step() === MOVES.length) setWon(true);
+      return STEP_MS;
     }
-    timer = setTimeout(tick, won() ? HOLD_MS : STEP_MS);
+    const [cell, mark] = MOVES[step()]!;
+    const next = step() + 1;
+    setBoard((board) => board.map((value, index) => (index === cell ? mark : value)));
+    setStep(next);
+    const done = next === MOVES.length;
+    setWon(done);
+    return done ? HOLD_MS : STEP_MS;
   };
 
-  createEffect(() => {
-    if (inView() && !running && !prefersReducedMotion()) {
-      running = true;
-      timer = setTimeout(tick, STEP_MS);
-    }
-  });
+  // Play while on screen; leaving it stops the loop until it comes back.
+  createEffect(
+    () => inView() && !prefersReducedMotion(),
+    (playing) => {
+      if (!playing) return;
+      const loop = (delay: number) => {
+        timer = setTimeout(() => loop(tick()), delay);
+      };
+      loop(STEP_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   const turn = (): Mark => (won() ? "x" : (MOVES[step()]?.[1] ?? "x"));
   const song = () => SONGS[(MOVES[Math.min(step(), MOVES.length - 1)]![0] * 3 + 1) % SONGS.length]!;
@@ -95,18 +99,17 @@ export default function TttScreen() {
       <span class="absolute top-[4.5cqw] left-[4cqw] text-[2.6cqw] font-bold">Tic Tac Toe</span>
 
       <div class="absolute top-[11cqw] left-[8cqw] grid w-[36cqw] grid-cols-3 gap-[1.2cqw]">
-        <Index each={board()}>
+        <For each={board()} keyed={false}>
           {(mark, index) => (
             <div class="relative aspect-square overflow-hidden rounded-[1.2cqw]">
               <Cover index={index * 3 + 1} />
               <Show when={mark()}>
                 {(placed) => (
                   <div
-                    class="absolute inset-0 flex animate-[pop_0.25s_ease-out_both] items-center justify-center"
-                    classList={{
-                      "bg-linear-to-br from-sky-600 to-blue-900": placed() === "x",
-                      "bg-linear-to-br from-red-600 to-red-900": placed() === "o",
-                    }}
+                    class={cn(
+                      "absolute inset-0 flex animate-[pop_0.25s_ease-out_both] items-center justify-center bg-linear-to-br",
+                      placed() === "x" ? "from-sky-600 to-blue-900" : "from-red-600 to-red-900",
+                    )}
                   >
                     <Glyph mark={placed()} class="size-[70%]" />
                   </div>
@@ -114,7 +117,7 @@ export default function TttScreen() {
               </Show>
             </div>
           )}
-        </Index>
+        </For>
         <Show when={won()}>
           <svg viewBox="0 0 300 300" class="pointer-events-none absolute inset-0 size-full">
             <line
@@ -134,11 +137,10 @@ export default function TttScreen() {
 
       <div class="absolute top-[14cqw] right-[6cqw] flex w-[40cqw] flex-col gap-[3cqw]">
         <div
-          class="flex items-center gap-[1.6cqw] rounded-[1.6cqw] px-[2cqw] py-[1.6cqw] transition-colors duration-300"
-          classList={{
-            "bg-linear-to-r from-sky-500 to-blue-700": turn() === "x",
-            "bg-linear-to-r from-red-500 to-red-700": turn() === "o",
-          }}
+          class={cn(
+            "flex items-center gap-[1.6cqw] rounded-[1.6cqw] bg-linear-to-r px-[2cqw] py-[1.6cqw] transition-colors duration-300",
+            turn() === "x" ? "from-sky-500 to-blue-700" : "from-red-500 to-red-700",
+          )}
         >
           <Glyph mark={turn()} class="size-[6cqw] shrink-0" />
           <div class="flex flex-col">

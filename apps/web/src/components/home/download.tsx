@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/solid-router";
-import { clsx } from "clsx";
+import { cn } from "cn";
 import { For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import IconDownload from "~icons/ph/download-simple-bold";
 import IconGithub from "~icons/ph/github-logo-fill";
 
@@ -25,12 +24,12 @@ export default function Download(props: { version?: string; githubUrl: string })
               return (
                 <Link
                   to={`/download/${os.id}`}
-                  class={clsx(
+                  class={cn(
                     "flex items-center gap-4 rounded-2xl p-5 text-left text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white md:flex-col md:items-start md:gap-5 md:p-6",
                     selected() ? "gradient-sing hover:brightness-110" : "bg-white/10 hover:bg-white/15",
                   )}
                 >
-                  <Dynamic component={os.icon} class="shrink-0 text-3xl md:text-4xl" />
+                  <os.icon class="shrink-0 text-3xl md:text-4xl" />
                   <div class="flex w-full min-w-0 flex-col gap-1">
                     <span class="flex items-center justify-between text-xl font-black">
                       {os.name} <IconDownload class="text-lg" />

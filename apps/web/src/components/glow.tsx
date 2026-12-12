@@ -1,3 +1,5 @@
+import { cn } from "cn";
+
 export const MODES = {
   sing: ["var(--color-green-400)", "var(--color-teal-600)"],
   party: ["var(--color-pink-500)", "var(--color-purple-600)"],
@@ -15,7 +17,7 @@ export type Mode = keyof typeof MODES;
 export default function Glow(props: { mode: Mode; class?: string; strength?: number }) {
   const strength = () => props.strength ?? 1;
   return (
-    <div class={`pointer-events-none absolute -z-10 ${props.class ?? "inset-0"}`} aria-hidden="true">
+    <div class={cn("pointer-events-none absolute -z-10", props.class ?? "inset-0")} aria-hidden="true">
       <div
         class="absolute top-0 left-[5%] h-[70%] w-[55%] rounded-full blur-[90px]"
         style={{ background: MODES[props.mode][0], opacity: 0.22 * strength() }}

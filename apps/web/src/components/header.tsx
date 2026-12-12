@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/solid-router";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { cn } from "cn";
+import { createSignal, onSettled, Show } from "solid-js";
 import IconGithub from "~icons/ph/github-logo-fill";
 import IconQrCode from "~icons/ph/qr-code-bold";
 
@@ -17,18 +18,20 @@ export default function Header(props: HeaderProps) {
   const platform = usePlatform();
   const [scrolled, setScrolled] = createSignal(false);
   const showJoin = () => !platform.mobile() || location().pathname !== "/" || scrolled();
-  onMount(() => {
+  onSettled(() => {
     const update = () => setScrolled(window.scrollY > 8);
     update();
     window.addEventListener("scroll", update, { passive: true });
-    onCleanup(() => window.removeEventListener("scroll", update));
+    return () => window.removeEventListener("scroll", update);
   });
 
   return (
     <header class="fixed inset-x-0 top-0 z-30">
       <div
-        class="absolute inset-0 bg-black/60 backdrop-blur-xl transition-opacity duration-300"
-        classList={{ "opacity-0": !scrolled() }}
+        class={cn(
+          "absolute inset-0 bg-black/60 backdrop-blur-xl transition-opacity duration-300",
+          !scrolled() && "opacity-0",
+        )}
       />
       <div class="relative mx-auto flex h-16 max-w-6xl items-center px-5">
         <Link to="/" class="flex items-center gap-2 text-lg font-bold">
@@ -41,8 +44,10 @@ export default function Header(props: HeaderProps) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="GitHub"
-            class="flex size-10 items-center justify-center rounded-[10px] text-xl text-white hover:bg-white/8"
-            classList={{ "max-sm:hidden": showJoin() }}
+            class={cn(
+              "flex size-10 items-center justify-center rounded-[10px] text-xl text-white hover:bg-white/8",
+              showJoin() && "max-sm:hidden",
+            )}
           >
             <IconGithub />
           </a>

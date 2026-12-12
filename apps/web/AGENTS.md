@@ -3,7 +3,7 @@
 ## Package Identity
 
 - **`@tuneperfect/web`** — Marketing/landing website with SSR
-- **Stack**: SolidStart (TanStack Start + Nitro + Vite), Tailwind CSS v4, PostHog analytics
+- **Stack**: Solid 2, TanStack Start (+ Nitro + Vite), Tailwind CSS v4, `cn` for class merging, PostHog analytics
 - Lightweight site with download pages, legal pages, and product showcase
 
 ## Setup & Run
@@ -47,6 +47,16 @@ src/
   (`prefersReducedMotion`, plus the global `prefers-reduced-motion` rule in `styles.css`)
 - ✅ **DO**: Use TanStack Start SSR features where applicable
 - ❌ **DON'T**: Add auth/API calls here — this is a static marketing site
+
+### Solid 2
+
+- Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it before writing reactive code
+- Setters are batched: a new value is only readable after the flush, so frame loops and timers work on locals
+  (see `useFrame` in `sing-screen.tsx`)
+- Setup and teardown go in `onSettled` (return the cleanup); effects take `(compute, apply)`
+- Lists of plain numbers use `<Repeat count>`, index-based lists `<For keyed={false}>`
+- Classes: `cn(...)` from `cn` (clsx + tailwind-merge in one), with `props.class` last
+- `vite.config.ts` dedupes the router packages: the root node_modules still holds the game's Solid 1 copies
 
 ### Styling
 

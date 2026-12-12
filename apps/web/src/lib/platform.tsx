@@ -1,4 +1,5 @@
-import { createSignal, type JSX, onMount } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, onSettled } from "solid-js";
 import IconAppleLogo from "~icons/ph/apple-logo-fill";
 import IconLinuxLogo from "~icons/ph/linux-logo-fill";
 import IconWindowsLogo from "~icons/ph/windows-logo-fill";
@@ -31,7 +32,9 @@ function detect(): PlatformId | "mobile" | undefined {
 
 export function usePlatform() {
   const [id, setId] = createSignal<ReturnType<typeof detect>>();
-  onMount(() => setId(detect()));
+  onSettled(() => {
+    setId(detect());
+  });
   return {
     mobile: () => id() === "mobile",
     desktop: () => PLATFORMS.find((platform) => platform.id === id()),
