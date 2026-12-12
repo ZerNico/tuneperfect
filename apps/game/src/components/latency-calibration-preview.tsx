@@ -137,6 +137,7 @@ export default function LatencyCalibrationPreview(props: LatencyCalibrationPrevi
           setPressed(false);
           if (props.selected()) toggle();
         },
+        cancel: () => setPressed(false),
       },
     },
   }));

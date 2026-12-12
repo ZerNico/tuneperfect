@@ -90,20 +90,20 @@ export default function PlayerSelectionScreen() {
     () => {
       const song = songs().length === 1 ? songs()[0] : null;
       return {
-        spots: spots(),
+        phoneSpots: spots().map((spot) => spot.kind === "phone"),
         maxVoice: song ? voiceCount(song) - 1 : 0,
         // Remembered across visits; a local player deleted since then can't sing (or keep scores).
         localIds: new Set(localStore.players().map((player) => player.id)),
       };
     },
-    ({ spots: current, maxVoice, localIds }) => {
+    ({ phoneSpots, maxVoice, localIds }) => {
       setSlotSelections((prev) =>
-        current.map((spot, i) => {
+        phoneSpots.map((phone, i) => {
           const existing = prev[i];
           if (!existing) return undefined;
           if (isLocalUser(existing.player) && !localIds.has(existing.player.id)) return undefined;
           // The spot became a phone's (a wired microphone was removed): only lobby members have one.
-          if (spot.kind === "phone" && !canSingOnPhone(existing.player)) return undefined;
+          if (phone && !canSingOnPhone(existing.player)) return undefined;
 
           const validVoice = Math.min(existing.voice, maxVoice);
           return validVoice === existing.voice ? existing : { ...existing, voice: validVoice };
@@ -429,6 +429,7 @@ function SlotCard(props: SlotCardProps) {
           setPressed(false);
           props.onActivate();
         },
+        cancel: () => setPressed(false),
       },
     },
   }));

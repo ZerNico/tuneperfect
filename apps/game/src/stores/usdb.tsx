@@ -161,7 +161,12 @@ function createUsdbStore() {
     setCredentials("", "");
   };
 
+  // Bumped by clearing the catalog: a sync that started before must not merge its changes into the empty one
+  // (it would save a watermark that skips everything it never had).
+  let generation = 0;
+
   const runSync = async (force: boolean): Promise<boolean> => {
+    const started = generation;
     setSyncing(true);
     setSyncProgress(null);
 
@@ -180,6 +185,7 @@ function createUsdbStore() {
         setSyncProgress,
       );
 
+      if (generation !== started) return false;
       if (!isFullSync && entries.length === 0) return true;
 
       let nextCatalog: UsdbSearchEntry[];
@@ -229,6 +235,7 @@ function createUsdbStore() {
   };
 
   const clearCatalog = async () => {
+    generation += 1;
     publish(EMPTY_CATALOG, buildSearchIndex([]));
     await saveCatalog(EMPTY_CATALOG);
   };

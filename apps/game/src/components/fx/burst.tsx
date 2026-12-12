@@ -1,6 +1,6 @@
 import { createMemo, For } from "solid-js";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled, randomBetween } from "~/lib/fx";
 
 const MAX_PARTICLES = 16;
@@ -18,7 +18,7 @@ interface BurstProps {
   /** Particle size in cqw. */
   size?: number;
   shape?: "dot" | "star";
-  class?: string;
+  class?: ClassValue;
 }
 
 /**
@@ -53,7 +53,7 @@ export default function Burst(props: BurstProps) {
   });
 
   return (
-    <div class={`pointer-events-none absolute h-0 w-0 ${props.class ?? ""}`} aria-hidden="true">
+    <div class={cn("pointer-events-none absolute h-0 w-0", props.class)} aria-hidden="true">
       <For each={particles()}>
         {(particle) => (
           <div

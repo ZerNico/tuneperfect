@@ -9,12 +9,29 @@ interface CreateVoiceTrackerOptions {
   voiceIndex: number | undefined;
 }
 
+type PhraseBounds = readonly Pick<Phrase, "disappearBeat">[];
+
+/** Per phrase list: whether the phrases disappear in order. Files don't promise it, so it's checked once. */
+const inOrder = new WeakMap<PhraseBounds, boolean>();
+const disappearInOrder = (phrases: PhraseBounds) => {
+  let known = inOrder.get(phrases);
+  if (known === undefined) {
+    known = phrases.every((phrase, i) => i === 0 || phrases[i - 1]!.disappearBeat <= phrase.disappearBeat);
+    inOrder.set(phrases, known);
+  }
+  return known;
+};
+
 /**
  * The phrase being sung at `beat`: the first one that hasn't disappeared yet (`phrases.length`
- * once all have). Phrases disappear in order, so this is a binary search, and a seek either way
- * lands on the right phrase.
+ * once all have). Phrases normally disappear in order, so this is a binary search, and a seek either way
+ * lands on the right phrase. A song whose phrases don't is searched from the start.
  */
-export function phraseIndexAt(phrases: readonly Pick<Phrase, "disappearBeat">[], beat: number): number {
+export function phraseIndexAt(phrases: PhraseBounds, beat: number): number {
+  if (!disappearInOrder(phrases)) {
+    const index = phrases.findIndex((phrase) => phrase.disappearBeat > beat);
+    return index === -1 ? phrases.length : index;
+  }
   let low = 0;
   let high = phrases.length;
   while (low < high) {

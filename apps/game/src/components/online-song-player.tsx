@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onSettled, type Ref, untrack } from "solid-js";
 
 import type { SongPlayerRef } from "~/components/song-player";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { PlaybackClock } from "~/lib/media/playback-clock";
 import { native } from "~/lib/native/client";
 import { createRefContent } from "~/lib/utils/ref";
@@ -12,7 +12,7 @@ interface OnlineSongPlayerProps {
   videoYoutubeId?: string | null;
   playing?: boolean;
   volume?: number;
-  class?: string;
+  class?: ClassValue;
   onCanPlayThrough?: () => void;
   onEnded?: () => void;
   onError?: () => void;

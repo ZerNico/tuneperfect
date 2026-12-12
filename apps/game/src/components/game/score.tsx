@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import { cn } from "~/lib/cn";
-import { effectsEnabled } from "~/lib/fx";
+import { type ClassValue, cn } from "~/lib/cn";
+import { effectsEnabledNow } from "~/lib/fx";
 import { useGame } from "~/lib/game/game-context";
 import { usePlayer } from "~/lib/game/player-context";
 import { formatNumber } from "~/lib/i18n";
@@ -21,10 +21,7 @@ const POP_OPTIONS: KeyframeAnimationOptions = { duration: 200, easing: "ease-out
 const RUSH_OPTIONS: KeyframeAnimationOptions = { duration: 300, easing: "ease-out" };
 
 interface ScoreProps {
-  class?: string;
-  classList?: {
-    [k: string]: boolean | undefined;
-  };
+  class?: ClassValue;
 }
 
 export default function Score(props: ScoreProps) {
@@ -52,7 +49,7 @@ export default function Score(props: ScoreProps) {
   const pop = () => {
     // Restarts a running pop.
     popAnimation?.cancel();
-    popAnimation = effectsEnabled()
+    popAnimation = effectsEnabledNow()
       ? scoreRef?.animate(RUSH_KEYFRAMES, RUSH_OPTIONS)
       : scoreRef?.animate(POP_KEYFRAMES, POP_OPTIONS);
   };
@@ -96,7 +93,7 @@ export default function Score(props: ScoreProps) {
   const isCompact = () => game.playerCount() > 2;
 
   return (
-    <div class={cn(props.class, props.classList)}>
+    <div class={cn(props.class)}>
       <p
         ref={scoreRef}
         class={cn("font-black tracking-[-0.01em] tabular-nums", {

@@ -117,6 +117,8 @@ export const contract = {
      */
     read: base.input(v.object({ file: v.string() })).output(type<Record<string, unknown> | null>()),
     write: base.input(v.object({ file: v.string(), data: v.record(v.string(), v.unknown()) })),
+    /** Writes the file right away and resolves once it's on disk (`write` is debounced); fails if it couldn't. */
+    writeNow: base.input(v.object({ file: v.string(), data: v.record(v.string(), v.unknown()) })),
   },
   dialog: {
     /** Lets the user pick a song folder and grants the app access to it. */

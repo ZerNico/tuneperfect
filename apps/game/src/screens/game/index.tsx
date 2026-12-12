@@ -61,7 +61,6 @@ export default function GameScreen() {
   const {
     GameProvider,
     start,
-    stop,
     finish,
     result,
     pause,
@@ -126,9 +125,6 @@ export default function GameScreen() {
     };
   });
 
-  // Solid doesn't wait for cleanups; `stop` handles its own errors and an in-flight start.
-  onCleanup(() => void stop());
-
   // The round ends once, however it ends: the song finishing waits a moment for its last notes,
   // and exiting or skipping during that moment must not record it a second time.
   let roundOver = false;
@@ -180,10 +176,11 @@ export default function GameScreen() {
     navigate({ to: "/game/restart", replace: true });
   };
 
-  const handleError = () => {
-    notify({ message: t("game.songFailed"), intent: "error" });
-    roundActions.failRound();
-  };
+  const handleError = () =>
+    endOnce(() => {
+      notify({ message: t("game.songFailed"), intent: "error" });
+      roundActions.failRound();
+    });
 
   const players = createMemo(() => roundSong()?.players || []);
   const playerCount = createMemo(() => players().length);

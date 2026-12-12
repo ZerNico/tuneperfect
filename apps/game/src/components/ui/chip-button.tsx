@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
 import { type Component, Show } from "solid-js";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 
 interface ChipButtonProps {
   icon?: Component<{ class?: string }>;
@@ -12,7 +12,7 @@ interface ChipButtonProps {
   /** Leading key glyph. */
   leadingHint?: JSX.Element;
   onClick?: () => void;
-  class?: string;
+  class?: ClassValue;
   label?: string;
   /** Render as static text instead of a button. */
   static?: boolean;

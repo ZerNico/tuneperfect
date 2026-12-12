@@ -94,7 +94,8 @@ export function createPersistentStore<T extends object>(options: PersistentStore
       console.warn(`${filename} is invalid, starting with defaults:`, stored.issues);
       try {
         const backup = backupFilename(filename);
-        await native.store.write({ file: backup, data });
+        // Awaited to disk: only then may the defaults replace the original.
+        await native.store.writeNow({ file: backup, data });
         console.warn(`Backed up ${filename} to ${backup}`);
       } catch (error) {
         console.error(`Couldn't back up ${filename}, changes won't be saved:`, error);

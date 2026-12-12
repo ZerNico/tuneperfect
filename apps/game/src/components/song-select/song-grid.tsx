@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { type Accessor, createEffect, createMemo, createSignal, For, onSettled, untrack } from "solid-js";
 
 import { useNavigation } from "~/hooks/navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { createElementVirtualizer } from "~/lib/virtual";
 
 const COLUMNS = 5;
@@ -22,7 +22,7 @@ interface SongGridProps<T> {
   /** A move to another item (keys or pointer); the selection follows through `selectedIndex`. */
   onSelect: (index: number) => void;
   onConfirm?: (item: T) => void;
-  class?: string;
+  class?: ClassValue;
 }
 
 type ScrollMode = "smooth" | "instant" | "none";

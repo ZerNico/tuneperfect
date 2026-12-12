@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import IconDuet from "~icons/ph/users-fill";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 
@@ -30,7 +30,7 @@ const EXIT_MS = 100;
 interface SongTitleProps {
   song: SongInfo | null | undefined;
   /** Tailwind max-width class for the title. */
-  maxWidthClass?: string;
+  maxWidthClass?: ClassValue;
 }
 
 interface Layer {
@@ -107,7 +107,7 @@ export function SongTitle(props: SongTitleProps) {
             >
               {layer().song.artist}
             </p>
-            <div class={props.maxWidthClass ?? "max-w-full"}>
+            <div class={cn("max-w-full", props.maxWidthClass)}>
               <span
                 class={cn(
                   "mt-[0.3cqw] line-clamp-2 pb-[0.1em] text-[3.8cqw] leading-[1.05] font-black tracking-tight",
@@ -123,11 +123,11 @@ export function SongTitle(props: SongTitleProps) {
               })}
             >
               <Show when={layer().song.isNew}>
-                <span class={`gradient-sing bg-linear-to-r ${CHIP}`}>{t("sing.badge.new")}</span>
+                <span class={["gradient-sing bg-linear-to-r", CHIP]}>{t("sing.badge.new")}</span>
               </Show>
-              <For each={layer().song.meta}>{(value) => <span class={`bg-white/15 ${CHIP}`}>{value}</span>}</For>
+              <For each={layer().song.meta}>{(value) => <span class={["bg-white/15", CHIP]}>{value}</span>}</For>
               <Show when={layer().song.duet}>
-                <span class={`bg-white/15 ${CHIP}`}>
+                <span class={["bg-white/15", CHIP]}>
                   <IconDuet />
                   {t("sing.badge.duet")}
                 </span>

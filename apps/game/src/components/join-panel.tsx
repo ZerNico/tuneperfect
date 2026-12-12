@@ -1,4 +1,4 @@
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import QRCodeView from "./qr-code";
@@ -7,7 +7,7 @@ interface JoinPanelProps {
   code: string;
   /** QR code above the code (side columns) instead of next to it. */
   vertical?: boolean;
-  class?: string;
+  class?: ClassValue;
 }
 
 /** How to join the lobby from a phone: the code in a white tag, the URL and a QR code, straight on the background. */

@@ -37,6 +37,16 @@ describe("json stores", () => {
     await expect(new JsonStores(dir).read("settings.json")).rejects.toThrow();
   });
 
+  it("writes a backup right away and reports when it can't", async () => {
+    const stores = new JsonStores(dir);
+    await stores.writeNow("local_backup_1.json", { scores: [1] });
+    expect(readFile("local_backup_1.json")).toEqual({ scores: [1] });
+
+    // A directory where the file should be: the rename fails.
+    fs.mkdirSync(path.join(dir, "local_backup_2.json"));
+    await expect(stores.writeNow("local_backup_2.json", { scores: [2] })).rejects.toThrow();
+  });
+
   it("flushes the latest version after writes that are still running", async () => {
     const stores = new JsonStores(dir);
     stores.write("settings.json", { version: 1 });
@@ -50,11 +60,27 @@ describe("json stores", () => {
   it("doesn't let a running write replace what the sync flush wrote", async () => {
     const stores = new JsonStores(dir);
     stores.write("settings.json", { version: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 105));
+    // Starts writing version 1 (not awaited). Not a timer race: one that is already renaming can't be stopped.
+    const running = stores.flush();
     stores.write("settings.json", { version: 2 });
     stores.flushSync();
+    await running;
     await stores.flush();
     expect(readFile("settings.json")).toEqual({ version: 2 });
+    expect(fs.readdirSync(dir).filter((file) => file.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("sync flush also writes a version an async write is still busy with", async () => {
+    const stores = new JsonStores(dir);
+    stores.write("local.json", { version: 1 });
+    // The delayed write has started (no timer pending anymore) but may not have landed yet.
+    await new Promise((resolve) => setTimeout(resolve, 105));
+    stores.flushSync();
+    expect(readFile("local.json")).toEqual({ version: 1 });
+    // Writes after closing never reach the disk.
+    stores.write("local.json", { version: 2 });
+    await stores.flush();
+    expect(readFile("local.json")).toEqual({ version: 1 });
     expect(fs.readdirSync(dir).filter((file) => file.endsWith(".tmp"))).toEqual([]);
   });
 });

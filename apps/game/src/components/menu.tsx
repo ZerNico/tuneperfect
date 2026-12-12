@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
 
 import { createListNavigation } from "~/hooks/list-navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { playSound } from "~/lib/sound";
 
 import Button from "./ui/button";
@@ -66,7 +66,7 @@ export interface MenuProps {
   onBack?: () => void;
   gradient?: "gradient-settings" | "gradient-lobby" | "gradient-sing" | "gradient-party";
   layer?: number;
-  class?: string;
+  class?: ClassValue;
   /** Item to start on (e.g. the current choice). Applied once it exists, since items may load later. */
   initialIndex?: number;
 }
@@ -269,7 +269,7 @@ export default function Menu(props: MenuProps) {
               >
                 {/* Jumps with the selection and fades in there; sliding made it trail behind fast moves. */}
                 <Show when={selectedIndex() + 1} keyed>
-                  <div class={`size-full animate-glow-in bg-linear-to-r ${props.gradient || "gradient-settings"}`} />
+                  <div class={["size-full animate-glow-in bg-linear-to-r", props.gradient || "gradient-settings"]} />
                 </Show>
               </div>
             )}

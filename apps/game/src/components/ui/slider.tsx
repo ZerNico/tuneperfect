@@ -4,7 +4,7 @@ import IconCaretLeft from "~icons/ph/caret-left-fill";
 import IconCaretRight from "~icons/ph/caret-right-fill";
 
 import { useNavigation } from "~/hooks/navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { clamp } from "~/lib/utils/math";
 
 import MenuRow from "./menu-row";
@@ -12,7 +12,7 @@ import MenuRow from "./menu-row";
 interface SliderProps {
   selected?: boolean;
   gradient?: string;
-  class?: string;
+  class?: ClassValue;
   label: string;
   min: number;
   max: number;

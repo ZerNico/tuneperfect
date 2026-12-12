@@ -1,6 +1,8 @@
 import QRCode from "qrcode";
 import { createMemo, For } from "solid-js";
 
+import { type ClassValue, cn } from "~/lib/cn";
+
 const FINDER_SIZE = 7;
 /** White margin around the code, as a share of its width in modules (about 9% of the card per side). */
 const MARGIN = 0.11;
@@ -9,7 +11,7 @@ const RADIUS = 0.07;
 
 interface QRCodeProps {
   value: string;
-  class?: string;
+  class?: ClassValue;
 }
 
 /** A scannable QR code drawn as rounded dots with rounded finder "eyes". */
@@ -49,7 +51,7 @@ export default function QRCodeView(props: QRCodeProps) {
   const total = () => matrix().size + 2 * margin();
 
   return (
-    <div class={`aspect-square ${props.class ?? ""}`}>
+    <div class={cn("aspect-square", props.class)}>
       <svg viewBox={`${-margin()} ${-margin()} ${total()} ${total()}`} class="block h-full w-full" aria-hidden="true">
         <rect x={-margin()} y={-margin()} width={total()} height={total()} rx={total() * RADIUS} fill="white" />
         <g fill="black">

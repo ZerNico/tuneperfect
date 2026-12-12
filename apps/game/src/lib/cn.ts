@@ -12,3 +12,6 @@ export const cn = createCn({
     },
   },
 });
+
+/** What `cn` takes: a string, a `{ class: condition }` object, or an array of those. */
+export type ClassValue = Parameters<typeof cn>[number];

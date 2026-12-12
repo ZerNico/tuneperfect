@@ -25,6 +25,8 @@ export class JsonStores {
   readonly #version = new Map<string, number>();
   readonly #written = new Map<string, number>();
   #tmpCounter = 0;
+  /** Set by `flushSync`: the process is ending, async writes must not touch the files anymore. */
+  #closed = false;
 
   constructor(dir: string) {
     this.#dir = dir;
@@ -73,6 +75,28 @@ export class JsonStores {
     );
   }
 
+  /**
+   * Writes the file now and resolves once it's on disk; fails if it couldn't be written. For data that must be safe
+   * before anything else happens (a backup of a file about to be replaced).
+   */
+  async writeNow(file: string, data: StoreData): Promise<void> {
+    this.write(file, data);
+    clearTimeout(this.#pendingWrites.get(file));
+    this.#pendingWrites.delete(file);
+    // Behind a running write, whatever became of it; this one reports its own error.
+    const previous = this.#writing.get(file) ?? Promise.resolve();
+    const writing = previous.then(() => this.#writeLatest(file));
+    const settled = writing.catch(() => {});
+    this.#writing.set(file, settled);
+    void settled.then(() => {
+      if (this.#writing.get(file) === settled) this.#writing.delete(file);
+    });
+    await writing;
+    if ((this.#written.get(file) ?? 0) < (this.#version.get(file) ?? 0)) {
+      throw new Error(`Store ${file} wasn't written (the app is closing)`);
+    }
+  }
+
   /** Writes every file with unsaved changes now and waits for every write still running. */
   async flush(): Promise<void> {
     for (const [file, timer] of this.#pendingWrites) {
@@ -84,23 +108,25 @@ export class JsonStores {
   }
 
   /**
-   * Writes every file with unsaved changes. Synchronous, for when the process ends before an
-   * async flush could finish; writes still running afterwards see the newer version on disk and
-   * don't replace it.
+   * Writes every file with unsaved changes, including ones an async write is still busy with, then closes the
+   * store. Synchronous, for when the process ends before an async flush could finish. Async writes still running
+   * check again right before renaming and give up, so they can't replace the newer file. (Only a rename the OS had
+   * already started in that very moment could still land.)
    */
   flushSync(): void {
-    for (const [file, timer] of this.#pendingWrites) {
-      clearTimeout(timer);
+    for (const timer of this.#pendingWrites.values()) clearTimeout(timer);
+    this.#pendingWrites.clear();
+    this.#closed = true;
+    for (const [file, version] of this.#version) {
       const data = this.#cache.get(file);
-      if (!data) continue;
+      if (!data || version <= (this.#written.get(file) ?? 0)) continue;
       const filePath = this.#path(file);
       fs.mkdirSync(this.#dir, { recursive: true });
       const tmp = this.#tmpPath(filePath);
       fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
       fs.renameSync(tmp, filePath);
-      this.#written.set(file, this.#version.get(file) ?? 0);
+      this.#written.set(file, version);
     }
-    this.#pendingWrites.clear();
   }
 
   /** Queues a write of the file's latest data behind the one running. */
@@ -125,8 +151,8 @@ export class JsonStores {
     await fsp.mkdir(this.#dir, { recursive: true });
     const tmp = this.#tmpPath(filePath);
     await fsp.writeFile(tmp, JSON.stringify(data, null, 2));
-    // A quit flush may have written a newer version meanwhile.
-    if (version <= (this.#written.get(file) ?? 0)) {
+    // A quit flush may have written a newer version meanwhile, or closed the store.
+    if (this.#closed || version <= (this.#written.get(file) ?? 0)) {
       await fsp.rm(tmp, { force: true });
       return;
     }

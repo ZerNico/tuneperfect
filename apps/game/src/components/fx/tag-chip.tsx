@@ -1,8 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import type { ClassValue } from "~/components/ui/panel";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 
 interface TagChipProps {
   label: JSX.Element;

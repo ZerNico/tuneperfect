@@ -55,7 +55,8 @@ export const highscoreQueryOptions = (
 
       const [error, data] = await safe(client.highscore.getHighscores.call({ hash, difficulty }));
 
-      if (error) return null;
+      // Like the lobby: a failed refetch keeps the scores shown instead of emptying the list.
+      if (error) throw error;
 
       return data;
     },

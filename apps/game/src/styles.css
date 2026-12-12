@@ -506,6 +506,16 @@
     }
   }
 
+  /* Fades out (or in, reversed). Used in arbitrary animate-[…] values: the combo counter, cover fades. */
+  @keyframes hide {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
   /* No --animate-* for this one: the combo counter combines it with hide in an arbitrary animate-[…]. */
   @keyframes shake {
     0%, 100% {

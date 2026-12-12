@@ -1,5 +1,6 @@
 import { createMemo, For } from "solid-js";
 
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled, randomBetween } from "~/lib/fx";
 
 const MAX_PIECES = 60;
@@ -9,7 +10,7 @@ interface ConfettiProps {
   trigger: number | undefined;
   colors: string[];
   count?: number;
-  class?: string;
+  class?: ClassValue;
 }
 
 /** Confetti falling across the parent. The parent should be relative and clip overflow. */
@@ -37,7 +38,7 @@ export default function Confetti(props: ConfettiProps) {
   });
 
   return (
-    <div class={`pointer-events-none absolute inset-0 overflow-hidden ${props.class ?? ""}`} aria-hidden="true">
+    <div class={cn("pointer-events-none absolute inset-0 overflow-hidden", props.class)} aria-hidden="true">
       <For each={pieces()}>
         {(piece) => (
           <div

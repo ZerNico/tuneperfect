@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
 import { differenceInDays } from "date-fns";
@@ -61,10 +62,17 @@ export default function IndexScreen() {
     try {
       await queryClient.fetchQuery({ ...client.lobby.currentLobby.queryOptions(), networkMode: "always" });
       goToLoading();
-    } catch {
+    } catch (error) {
       if (left) return;
-      lobbyStore.clearLobby();
-      createLobby();
+      // Only a lobby the API turned down (expired, deleted) is gone. A server that's down or unreachable keeps it:
+      // scores are saved locally meanwhile, and the lobby works again once the API is back.
+      if (error instanceof ORPCError && error.status >= 400 && error.status < 500) {
+        lobbyStore.clearLobby();
+        createLobby();
+        return;
+      }
+      console.warn("Couldn't check the lobby, keeping it:", error);
+      goToLoading();
     }
   };
 

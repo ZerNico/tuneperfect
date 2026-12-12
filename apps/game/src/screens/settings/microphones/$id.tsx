@@ -133,6 +133,16 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
   };
 
   /**
+   * The draft's channel on the device it shows: after a refresh that may be another device with fewer channels.
+   * Unknown devices (disconnected) keep it.
+   */
+  const channel = () => {
+    const device = selectedDevice();
+    const wanted = draft().channel;
+    return device ? Math.min(wanted, Math.max(device.channels, 1) - 1) : wanted;
+  };
+
+  /**
    * The draft as saved: a new microphone takes the device it shows, and configs saved before device ids existed get
    * the id of the device with their name, so saving without changing the mic still stores it.
    */
@@ -141,7 +151,7 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
     const device = selectedDevice();
     const name = mic.name ?? device?.name ?? null;
     if (name === null) return null;
-    return { ...mic, name, deviceId: mic.deviceId ?? device?.id ?? undefined };
+    return { ...mic, name, channel: channel(), deviceId: mic.deviceId ?? device?.id ?? undefined };
   };
 
   const deleteMicrophone = () => {
@@ -193,7 +203,7 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
     },
     select({
       label: t("settings.sections.microphones.channel"),
-      value: () => draft().channel,
+      value: channel,
       onChange: (channel: number) => {
         setDraft((prev) => ({ ...prev, channel }));
       },
@@ -255,7 +265,7 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
         <MicLevelMeter
           deviceId={() => toMicrophone()?.deviceId}
           name={() => toMicrophone()?.name ?? null}
-          channel={() => draft().channel}
+          channel={channel}
           gain={() => draft().gain}
           threshold={() => draft().threshold}
         />

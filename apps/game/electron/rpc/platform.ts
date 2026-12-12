@@ -30,6 +30,7 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
       write: os.store.write.handler(({ input }) => stores.write(input.file, input.data)),
+      writeNow: os.store.writeNow.handler(({ input }) => stores.writeNow(input.file, input.data)),
     },
     dialog: {
       pickFolder: os.dialog.pickFolder.handler(async ({ context }) => {

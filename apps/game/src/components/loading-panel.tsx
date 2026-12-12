@@ -44,7 +44,10 @@ export default function LoadingPanel(props: LoadingPanelProps) {
             }
           >
             <span
-              class={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ${props.fill ?? "bg-white"}`}
+              class={[
+                "absolute inset-y-0 left-0 rounded-full transition-[width] duration-300",
+                props.fill ?? "bg-white",
+              ]}
               style={{ width: `${Math.max(props.progress ?? 0, 2)}%` }}
             />
           </Show>

@@ -2,10 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
 import { omit, type Ref } from "solid-js";
 
-import { cn } from "~/lib/cn";
-
-/** What `cn` takes: a string, a `{ class: condition }` object, or an array of those. */
-export type ClassValue = Parameters<typeof cn>[number];
+import { type ClassValue, cn } from "~/lib/cn";
 
 export interface PanelProps {
   as?: "div" | "span" | "button";

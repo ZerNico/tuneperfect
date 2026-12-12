@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { getColorVar } from "~/lib/utils/color";
 import type { Mark } from "~/stores/party/tic-tac-toe";
 
@@ -9,8 +9,7 @@ interface MarkGlyphProps {
   mark: Mark;
   /** Team colour name, e.g. "sky". */
   color: string;
-  class?: string;
-  classList?: Record<string, boolean | undefined>;
+  class?: ClassValue;
   style?: JSX.CSSProperties;
 }
 
@@ -20,12 +19,7 @@ export default function MarkGlyph(props: MarkGlyphProps) {
 
   return (
     // overflow-visible: the shadow spreads past the viewBox, and SVG clips it there by default (a hard square).
-    <svg
-      viewBox="0 0 100 100"
-      class={cn("overflow-visible", props.class, props.classList)}
-      style={props.style}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 100 100" class={cn("overflow-visible", props.class)} style={props.style} aria-hidden="true">
       <g class="drop-shadow-[0_0.3cqw_0.6cqw_rgb(0_0_0/0.4)]">
         <Show
           when={props.mark === "x"}

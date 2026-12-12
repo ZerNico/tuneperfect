@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { getColorVar } from "~/lib/utils/color";
@@ -27,7 +27,7 @@ interface BoardProps {
   onSelect: (index: number) => void;
   onHover: (index: number) => void;
   /** Sets the board width through `--board`, e.g. `[--board:min(40cqw,64cqh)]`. */
-  class?: string;
+  class?: ClassValue;
 }
 
 /**

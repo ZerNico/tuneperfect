@@ -2,7 +2,7 @@ import { Dynamic } from "@solidjs/web";
 import { type Component, createSignal, For, Show } from "solid-js";
 
 import { createListNavigation } from "~/hooks/list-navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { playSound } from "~/lib/sound";
 
@@ -17,7 +17,7 @@ export interface ModeCardItem {
 interface ModeCardRowProps {
   cards: ModeCardItem[];
   onBack: () => void;
-  class?: string;
+  class?: ClassValue;
 }
 
 /**

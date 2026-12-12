@@ -31,13 +31,13 @@ const ZERO_SCORE = { normal: 0, golden: 0, bonus: 0 };
 
 /**
  * One player's lane state: the phrase they're on and what their scoring (owned by the round, see
- * `createPlayerSession`) publishes for drawing.
+ * `RoundSession`) publishes for drawing.
  */
 export function createPlayer(options: Accessor<CreatePlayerOptions>) {
   const game = useGame();
   const roundSong = () => roundStore.settings()?.songs[0];
   const index = createMemo(() => options().index);
-  const session = createMemo(() => game.session(index()));
+  const scoring = createMemo(() => game.player(index()));
 
   const { voice, phrase } = createVoiceTracker(() => ({
     voiceIndex: roundSong()?.players[index()]?.voice,
@@ -57,7 +57,7 @@ export function createPlayer(options: Accessor<CreatePlayerOptions>) {
     if (!song) {
       return 0;
     }
-    return game.beat() - msToBeatWithoutGap(song, game.micDelay?.(index()) ?? 0);
+    return game.beat() - msToBeatWithoutGap(song, game.micDelay(index()));
   });
 
   const player = () => roundSong()?.players[index()]?.player ?? null;
@@ -69,14 +69,14 @@ export function createPlayer(options: Accessor<CreatePlayerOptions>) {
     microphone,
     micColor,
     delayedBeat,
-    processedBeat: (beat) => session()?.processedBeat(beat),
-    scoredBeat: () => session()?.scoredBeat() ?? null,
+    processedBeat: (beat) => scoring()?.processedBeat(beat),
+    scoredBeat: () => scoring()?.scoredBeat() ?? null,
     maxScore,
     player,
     score: () => game.scores[index()] ?? ZERO_SCORE,
-    phraseRating: () => session()?.phraseRating() ?? null,
-    combo: () => session()?.combo() ?? 0,
-    noteEvent: () => session()?.noteEvent() ?? null,
+    phraseRating: () => scoring()?.phraseRating() ?? null,
+    combo: () => scoring()?.combo() ?? 0,
+    noteEvent: () => scoring()?.noteEvent() ?? null,
   };
 
   const Provider = (props: { children: JSX.Element }) => <PlayerContext value={values}>{props.children}</PlayerContext>;

@@ -1,10 +1,7 @@
-import { createORPCClient } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
-import type { Client } from "@tuneperfect/api";
 import { createSignal, snapshot, untrack } from "solid-js";
-import { joinURL } from "ufo";
 import * as v from "valibot";
 
+import { orpcAs } from "~/lib/orpc-as";
 import { createPersistentStore } from "~/lib/utils/store";
 
 import { localStore } from "./local";
@@ -41,14 +38,7 @@ const lobbyStoreInstance = createPersistentStore({
   defaults: defaultLobbySettings,
 });
 
-const deleteLobby = (token: string) => {
-  const link = new RPCLink({
-    url: joinURL(import.meta.env.VITE_API_URL ?? "", "/rpc"),
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const api: Client = createORPCClient(link);
-  return api.lobby.deleteLobby();
-};
+const deleteLobby = (token: string) => orpcAs(token).lobby.deleteLobby();
 
 function createLobbyStore() {
   const state = lobbyStoreInstance.state;
@@ -86,13 +76,18 @@ function createLobbyStore() {
   // then deletes the old lobby in the background with its own token (the shared client reads the token lazily).
   const clearLobby = () => {
     // Read from the draft: it already holds a lobby set earlier in the same tick.
+    // Without an online lobby there's nothing to leave: offline play keeps its local players.
+    let cleared = false;
     let token: string | undefined;
     setState((draft) => {
-      token = draft.data?.token;
+      if (!draft.data) return;
+      cleared = true;
+      token = draft.data.token;
       draft.data = null;
       draft.localPlayerIds = [];
       draft.remoteControlIds = [];
     });
+    if (!cleared) return;
     setSelectedClubId(null);
     if (token) deleteLobby(token).catch((error: unknown) => console.warn("Couldn't delete the old lobby:", error));
   };

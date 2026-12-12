@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal } from "solid-js";
 
 import type { Difficulty } from "~/lib/game/pitch";
-import { client } from "~/lib/orpc";
+import { orpcAs } from "~/lib/orpc-as";
 import { highscoreQueryKeyRoot, highscoreQueryOptions } from "~/lib/queries";
 import type { User } from "~/lib/types";
 import { getMaxScore, getRelativeScore, getTier, MAX_POSSIBLE_SCORE, type TierId } from "~/lib/utils/score";
@@ -104,8 +104,9 @@ export function useRoundResults() {
     return { ...options, enabled: onlineEnabled() };
   });
   // Reading a disabled (medley) or loading query's data would wait for it; the list shows the
-  // local scores until the online ones are in.
-  const onlineScores = () => (onlineEnabled() && onlineHighscores.isSuccess ? onlineHighscores.data : null);
+  // local scores until the online ones are in (and keeps the last ones when a refetch fails).
+  const onlineScores = () =>
+    onlineEnabled() && !onlineHighscores.isPending && !onlineHighscores.isLoadingError ? onlineHighscores.data : null;
 
   /** Online and local highscores plus this round's scores (the list de-duplicates per player). */
   const highscores = () => {
@@ -164,11 +165,13 @@ export function useRoundResults() {
       if (isLocalUser(result.player)) localStore.addScore(result.player.id, hash, level, result.total);
     }
 
-    // API users can only be saved with a lobby connection.
-    const online = lobbyStore.lobby() ? scored.filter((result) => !isLocalUser(result.player)) : [];
-    if (online.length === 0) return;
+    // API users can only be saved with a lobby connection: the one they sang in, even if it's replaced meanwhile.
+    const token = lobbyStore.lobbyNow()?.token;
+    const online = token ? scored.filter((result) => !isLocalUser(result.player)) : [];
+    if (!token || online.length === 0) return;
 
     void uploadOnline(
+      token,
       hash,
       level,
       online.map((result) => ({ userId: result.player.id.toString(), score: result.total })),
@@ -176,6 +179,7 @@ export function useRoundResults() {
   };
 
   const uploadOnline = async (
+    token: string,
     hash: string,
     level: Difficulty,
     scores: readonly { userId: string; score: number }[],
@@ -190,9 +194,10 @@ export function useRoundResults() {
     if (previous) rememberBest(previous);
 
     // One failed upload (someone left the lobby, the API is down) mustn't skip the others.
+    const api = orpcAs(token);
     const outcomes = await Promise.allSettled(
       scores.map(({ userId, score }) =>
-        client.highscore.setHighscore.call(
+        api.highscore.setHighscore(
           { hash, userId, score, difficulty: level },
           { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) },
         ),

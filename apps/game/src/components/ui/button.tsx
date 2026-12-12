@@ -3,7 +3,7 @@ import { createEffect, createSignal, type Ref, Show } from "solid-js";
 import IconSpinner from "~icons/ph/spinner-gap-bold";
 
 import { useNavigation } from "~/hooks/navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 
 import Plate from "./plate";
 
@@ -11,7 +11,7 @@ interface ButtonProps {
   selected?: boolean;
   gradient?: string;
   children?: JSX.Element;
-  class?: string;
+  class?: ClassValue;
   onClick?: () => void;
   onMouseEnter?: () => void;
   loading?: boolean;
@@ -59,7 +59,10 @@ export default function Button(props: ButtonProps) {
       disabled={props.loading}
       onClick={() => props.onClick?.()}
       onMouseEnter={() => props.onMouseEnter?.()}
-      contentClass={`flex items-center justify-center gap-3 text-center font-bold ${props.size === "sm" ? "text-base" : "text-xl"}`}
+      contentClass={[
+        "flex items-center justify-center gap-3 text-center font-bold",
+        props.size === "sm" ? "text-base" : "text-xl",
+      ]}
     >
       <Show when={!props.loading} fallback={<IconSpinner class="animate-spin text-2xl" />}>
         {props.children}

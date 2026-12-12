@@ -178,6 +178,7 @@ const en = {
       splus: "Tune Perfect",
     },
     bonus: "Bonus",
+    highscoresFailed: "Couldn't show the highscores",
   },
   game: {
     phone: {

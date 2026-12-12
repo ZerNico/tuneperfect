@@ -225,7 +225,7 @@ export default function ScrollingLane() {
     // The voice, drawn when the mic heard it, so the trail always ends at the cursor on the line.
     // Scoring shifts it back by the mic's delay instead; drawn that way, the trail would end the
     // delay behind the line and leap to the cursor whenever singing starts.
-    pitch: game.pitchTimeline?.(player.index()),
+    pitch: game.pitchTimeline(player.index()),
   });
   createRenderEffect(frameInputs, ({ now, lane, geo, pitch }) => {
     const plan = lane?.camera;

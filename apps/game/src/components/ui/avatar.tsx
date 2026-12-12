@@ -1,9 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { joinURL } from "ufo";
 
-import { cn } from "~/lib/cn";
-
-import type { ClassValue } from "./panel";
+import { type ClassValue, cn } from "~/lib/cn";
 
 interface AvatarProps {
   user: {
@@ -12,7 +10,7 @@ interface AvatarProps {
   };
   class?: ClassValue;
   /** CSS classes for the fallback circle (when no image). Defaults to a per-player colour. */
-  fallbackClass?: string;
+  fallbackClass?: ClassValue;
 }
 
 const AVATAR_COLORS = ["sky", "red", "blue", "green", "pink", "purple", "yellow", "orange"];

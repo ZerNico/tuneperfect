@@ -24,4 +24,11 @@ describe("phraseIndexAt", () => {
     expect(phraseIndexAt(phrases, 11)).toBe(1);
     expect(phraseIndexAt(phrases, 0)).toBe(0);
   });
+
+  it("finds the first phrase still shown when a file's phrases don't disappear in order", () => {
+    const unordered = [{ disappearBeat: 100 }, { disappearBeat: 80 }, { disappearBeat: 200 }];
+    expect(phraseIndexAt(unordered, 90)).toBe(0);
+    expect(phraseIndexAt(unordered, 150)).toBe(2);
+    expect(phraseIndexAt(unordered, 250)).toBe(3);
+  });
 });

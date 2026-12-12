@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const files = new Map<string, Record<string, unknown>>();
 const unreadable = new Set<string>();
 const writes: { file: string; data: Record<string, unknown> }[] = [];
+let failBackups = false;
 
 vi.mock("~/lib/native/client", () => ({
   native: {
@@ -14,6 +15,11 @@ vi.mock("~/lib/native/client", () => ({
         return files.get(file) ?? null;
       },
       write: async ({ file, data }: { file: string; data: Record<string, unknown> }) => {
+        writes.push({ file, data: structuredClone(data) });
+        files.set(file, data);
+      },
+      writeNow: async ({ file, data }: { file: string; data: Record<string, unknown> }) => {
+        if (failBackups) throw new Error("ENOSPC");
         writes.push({ file, data: structuredClone(data) });
         files.set(file, data);
       },
@@ -51,6 +57,7 @@ const writesTo = (file: string) => writes.filter((write) => write.file === file)
 
 beforeEach(() => {
   writes.length = 0;
+  failBackups = false;
 });
 
 describe("persistent store", () => {
@@ -100,6 +107,18 @@ describe("persistent store", () => {
     expect(backup?.data).toEqual({ version: "3", list: "nope" });
     expect(store.state.nested.name).toBe("default");
     expect(store.status()).toBe("ready");
+  });
+
+  it("keeps an invalid file when its backup fails", async () => {
+    const { filename, store } = create({ version: "3", list: "nope" });
+    failBackups = true;
+    await store.initialize();
+    store.setState((draft) => {
+      draft.list.push(1);
+    });
+    await settle();
+    expect(store.status()).toBe("readonly");
+    expect(writesTo(filename)).toEqual([]);
   });
 
   it("never overwrites a file it couldn't read", async () => {

@@ -20,8 +20,8 @@ import Button from "~/components/ui/button";
 import KeyGlyph from "~/components/ui/key-glyph";
 import Panel from "~/components/ui/panel";
 import { useNavigation } from "~/hooks/navigation";
-import { cn } from "~/lib/cn";
-import { effectsEnabled } from "~/lib/fx";
+import { type ClassValue, cn } from "~/lib/cn";
+import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { formatNumber, t } from "~/lib/i18n";
 import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
 import { duelSpots, singerSpots } from "~/lib/phone-mic/spots";
@@ -118,9 +118,11 @@ export default function VersusScreen() {
   // matchup, as the failed one is never picked again.
   const initialSong = untrack(() => randomUnplayedSong());
   const [strip, setStrip] = createSignal<ReelSlot[]>(
-    initialSong
-      ? Array.from({ length: STRIP_LENGTH }, (_, index) => slot(index, index === 0 ? initialSong : randomSong()!))
-      : [],
+    untrack(() =>
+      initialSong
+        ? Array.from({ length: STRIP_LENGTH }, (_, index) => slot(index, index === 0 ? initialSong : randomSong()!))
+        : [],
+    ),
   );
   const [currentSong, setCurrentSong] = createSignal<LocalSong | null>(initialSong);
   const [centredIndex, setCentredIndex] = createSignal(0);
@@ -139,15 +141,20 @@ export default function VersusScreen() {
   // Free re-rolls in a row after a preview failed; reset once a preview plays or a joker is used.
   let autoRerolls = 0;
 
+  // The lock for a spin, set right away: `spinning` (for the UI) only reads true after the flush, so two re-rolls
+  // in one tick (both shoulder buttons in the same gamepad frame) would both get past it.
+  let rolling = false;
+
   /** The song a re-roll would land on, or null when there's nothing (else) to spin to right now. */
   const nextSong = () => {
-    if (spinning() || !matchup()) return null;
+    if (rolling || !matchup()) return null;
     const next = randomUnplayedSong(currentSong());
     return next && next.hash !== currentSong()?.hash ? next : null;
   };
 
   const spinTo = async (next: LocalSong) => {
-    if (!scroller) return;
+    if (!scroller || rolling) return;
+    rolling = true;
 
     // Refill everything off screen with fresh songs and put the pick a set distance ahead.
     const steps = SPIN_STEPS + Math.floor(Math.random() * SPIN_VARIANCE);
@@ -163,9 +170,13 @@ export default function VersusScreen() {
     if (next.coverUrl) new Image().src = next.coverUrl;
 
     setSpinning(true);
-    await scroller.spinBy(steps, effectsEnabled() ? SPIN_MS : 1);
-    setCurrentSong(next);
-    setSpinning(false);
+    try {
+      await scroller.spinBy(steps, effectsEnabledNow() ? SPIN_MS : 1);
+      setCurrentSong(next);
+    } finally {
+      rolling = false;
+      setSpinning(false);
+    }
   };
 
   const reroll = async (player: 0 | 1) => {
@@ -198,7 +209,7 @@ export default function VersusScreen() {
   const startRound = () => {
     const song = currentSong();
     const pair = matchup();
-    if (!song || !pair || spinning()) return;
+    if (!song || !pair || rolling) return;
 
     const players = buildDuelPlayers(pair[0], pair[1], "versus");
     if (!players) return;
@@ -488,9 +499,9 @@ function Jokers(props: { count: number; max: number; hint: JSX.Element; mirrored
 }
 
 /** Full standings: rank, player, per-round form, wins/played and total score. */
-function Scoreboard(props: { standings: Standing[]; highlight: string[]; class?: string }) {
+function Scoreboard(props: { standings: Standing[]; highlight: string[]; class?: ClassValue }) {
   return (
-    <div class={`flex max-h-full min-h-0 flex-col gap-1.5 ${props.class ?? ""}`}>
+    <div class={cn("flex max-h-full min-h-0 flex-col gap-1.5", props.class)}>
       <div class="flex items-center gap-2.5 px-5 pb-1 text-xs font-bold tracking-[0.15em] text-white/50 uppercase">
         <span class="grow">{t("party.versus.standings")}</span>
         <span class="w-[3.5cqw] shrink-0 text-center">{t("party.versus.winsColumn")}</span>

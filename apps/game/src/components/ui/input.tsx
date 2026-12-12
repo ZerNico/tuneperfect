@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, type Ref, Show } from "solid-js";
 
 import { keyMode, NavigationGate, useNavigation } from "~/hooks/navigation";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { createPresence } from "~/lib/presence";
 import { useRemoteExtras } from "~/lib/remote";
@@ -16,7 +16,7 @@ interface InputProps {
   onValue?: (value: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  class?: string;
+  class?: ClassValue;
   ref?: Ref<HTMLInputElement>;
   selected?: boolean;
   layer?: number;

@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createSignal, Errored, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import Confetti from "~/components/fx/confetti";
 import HighscoreList from "~/components/highscore-list";
@@ -8,7 +8,7 @@ import ScoreLane, { type LaneSize } from "~/components/score/score-lane";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
 import { cn } from "~/lib/cn";
-import { effectsEnabled } from "~/lib/fx";
+import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
 import { t } from "~/lib/i18n";
 import { playSound, type SoundName } from "~/lib/sound";
@@ -58,7 +58,7 @@ export default function ScoreScreen() {
   const [statsShown, setStatsShown] = createSignal(false);
   const [done, setDone] = createSignal(false);
   // Without effects the reveal is instant from the start; read once, the reveal doesn't restart.
-  const [instant, setInstant] = createSignal(untrack(() => !effectsEnabled()));
+  const [instant, setInstant] = createSignal(!effectsEnabledNow());
   const [confetti, setConfetti] = createSignal<number>();
   const [flash, setFlash] = createSignal<number>();
 
@@ -100,7 +100,7 @@ export default function ScoreScreen() {
     setStatsShown(false);
     setDone(false);
 
-    if (!effectsEnabled()) {
+    if (!effectsEnabledNow()) {
       finish();
       return;
     }
@@ -209,7 +209,19 @@ export default function ScoreScreen() {
               "opacity-0": !done(),
             })}
           >
-            <HighscoreList scores={round.highscores()} class="h-[40cqh] w-full" />
+            {/* Its own boundary: the lanes never wait for the leaderboard or go down with it. The online
+                scores join the local ones once they're in (useRoundResults doesn't wait for them either). */}
+            <Errored
+              fallback={
+                <p class="flex h-[40cqh] items-center justify-center text-center text-lg text-white/50">
+                  {t("score.highscoresFailed")}
+                </p>
+              }
+            >
+              <Loading fallback={<div class="h-[40cqh]" />}>
+                <HighscoreList scores={round.highscores()} class="h-[40cqh] w-full" />
+              </Loading>
+            </Errored>
           </div>
         </Show>
       </div>

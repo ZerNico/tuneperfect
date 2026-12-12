@@ -4,11 +4,21 @@ import type { PitchTimeline } from "~/lib/audio/pitch-timeline";
 import type { Song } from "~/lib/ultrastar/song";
 import type { Score } from "~/stores/round";
 
-import type { PlayerSession } from "./player-session";
+import type { NoteEvent, ProcessedBeat } from "./player-context";
+import type { PhraseRatingEvent } from "./player-session";
+
+/** What a player slot's scoring publishes for drawing (see `RoundSession`). */
+export interface PlayerPresentation {
+  /** Not reactive: read the beats up to `scoredBeat()` after subscribing to it. */
+  processedBeat: (beat: number) => ProcessedBeat | undefined;
+  scoredBeat: Accessor<number | null>;
+  combo: Accessor<number>;
+  noteEvent: Accessor<NoteEvent | null>;
+  phraseRating: Accessor<PhraseRatingEvent | null>;
+}
 
 export interface GameContextValue {
   start: () => Promise<boolean>;
-  stop: () => void;
   pause: () => void;
   resume: () => void;
   skip: () => void;
@@ -21,17 +31,17 @@ export interface GameContextValue {
   duration: Accessor<number>;
   /** Each player slot's score, reactive per player. */
   scores: Store<readonly Score[]>;
-  /** The scoring of a player slot (none for an empty slot). */
-  session: (index: number) => PlayerSession | undefined;
+  /** What a player slot's scoring publishes (none for an empty slot). */
+  player: (index: number) => PlayerPresentation | undefined;
   preferInstrumental: Accessor<boolean>;
   setPreferInstrumental: Setter<boolean>;
   playerCount: Accessor<number>;
-  /** Current scoring offset in milliseconds for this player. */
-  micDelay?: (index: number) => number;
+  /** Current scoring offset in milliseconds for this player, reactive (a phone's moves). */
+  micDelay: (index: number) => number;
   /** The live pitch of a mic (by player slot) in song time, in the scrolling view. */
-  pitchTimeline?: (mic: number) => PitchTimeline | undefined;
+  pitchTimeline: (mic: number) => PitchTimeline | undefined;
   /** How long past a beat's end scoring waits for a player's frames; longer for phones. */
-  streamTimeout?: (mic: number) => number;
+  streamTimeout: (mic: number) => number;
 }
 
 export const GameContext = createContext<GameContextValue>();

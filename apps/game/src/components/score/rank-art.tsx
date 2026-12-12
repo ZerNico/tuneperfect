@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 
+import { type ClassValue, cn } from "~/lib/cn";
 import type { TierId } from "~/lib/utils/score";
 
 const INK = "#1b1b3a";
@@ -36,7 +37,7 @@ interface RankArtProps {
   tier: TierId;
   /** Play the rank's idle animation (drops falling, bulbs chasing, …). */
   animated?: boolean;
-  class?: string;
+  class?: ClassValue;
 }
 
 /**
@@ -51,7 +52,7 @@ export default function RankArt(props: RankArtProps) {
   return (
     <svg
       viewBox="0 0 120 120"
-      class={`overflow-visible ${props.class ?? ""}`}
+      class={cn("overflow-visible", props.class)}
       style={{ filter: STICKER_FILTER }}
       aria-hidden="true"
     >

@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { type Ref, Show } from "solid-js";
 import IconCaretRight from "~icons/ph/caret-right-fill";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 
 import Panel from "./panel";
 
@@ -14,9 +14,9 @@ export interface PlateProps {
   pressed?: boolean;
   /** "sm" for compact rows inside popups and panels (no side marker). */
   size?: "md" | "sm";
-  class?: string;
+  class?: ClassValue;
   /** Classes for the content wrapper. */
-  contentClass?: string;
+  contentClass?: ClassValue;
   as?: "div" | "button";
   ref?: Ref<HTMLElement>;
   children?: JSX.Element;
@@ -47,14 +47,16 @@ export default function Plate(props: PlateProps) {
         props.size === "sm" ? "h-11 text-sm" : "h-16",
         // Mouse press; a held confirm key presses via `pressed`.
         props.as === "button" && "active:scale-95",
-        props.class,
         { "scale-[1.015]": props.selected && !props.pressed, "scale-95": props.pressed },
+        props.class,
       )}
-      surface={`${rounding()} bg-white/6`}
+      surface={[rounding(), "bg-white/6"]}
       surfaceContent={
         <span
           class={cn(
-            `absolute inset-0 ${rounding()} bg-linear-to-r transition-opacity duration-150 ${props.gradient ?? "gradient-settings"}`,
+            "absolute inset-0 bg-linear-to-r transition-opacity duration-150",
+            rounding(),
+            props.gradient ?? "gradient-settings",
             { "opacity-0": !props.selected },
           )}
         />
@@ -63,7 +65,8 @@ export default function Plate(props: PlateProps) {
       <span
         aria-hidden="true"
         class={cn(
-          `plate-glow pointer-events-none absolute inset-x-[6%] inset-y-[15%] -z-20 bg-linear-to-r opacity-0 blur-[1cqw] transition-opacity duration-200 ${props.gradient ?? "gradient-settings"}`,
+          "plate-glow pointer-events-none absolute inset-x-[6%] inset-y-[15%] -z-20 bg-linear-to-r opacity-0 blur-[1cqw] transition-opacity duration-200",
+          props.gradient ?? "gradient-settings",
           { "opacity-30": props.selected },
         )}
       />

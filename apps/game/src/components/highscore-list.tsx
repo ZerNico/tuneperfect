@@ -1,7 +1,7 @@
 import { createMemo, For, onSettled, Show } from "solid-js";
 import IconCrown from "~icons/ph/crown-fill";
 
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { formatNumber } from "~/lib/i18n";
 import type { User } from "~/lib/types";
@@ -29,7 +29,7 @@ interface RankedHighscore extends Highscore {
 
 interface HighscoreListProps {
   scores: Highscore[];
-  class?: string;
+  class?: ClassValue;
 }
 
 export default function HighscoreList(props: HighscoreListProps) {
