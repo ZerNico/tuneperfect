@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/solid-router";
 import Download from "~/components/home/download";
 import Features from "~/components/home/features";
 import Hero from "~/components/home/hero";
-import Phone from "~/components/home/phone";
 import { githubUrl } from "~/lib/config";
 
 export const Route = createFileRoute("/")({
@@ -13,14 +12,13 @@ export const Route = createFileRoute("/")({
 function HomeComponent() {
   const context = Route.useRouteContext();
   const config = () => context().config;
-  const github = () => githubUrl(config().GITHUB_REPO);
+  const appUrl = () => config().VITE_APP_URL ?? "";
 
   return (
     <>
-      <Hero githubUrl={github()} />
-      <Features />
-      <Phone appUrl={config().VITE_APP_URL ?? ""} />
-      <Download version={config().DOWNLOAD_VERSION?.replace(/^v/, "")} githubUrl={github()} />
+      <Hero appUrl={appUrl()} />
+      <Features appUrl={appUrl()} />
+      <Download version={config().DOWNLOAD_VERSION?.replace(/^v/, "")} githubUrl={githubUrl(config().GITHUB_REPO)} />
     </>
   );
 }

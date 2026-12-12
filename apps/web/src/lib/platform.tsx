@@ -18,16 +18,22 @@ export const PLATFORMS: Platform[] = [
   { id: "linux", name: "Linux", detail: "AppImage, .deb & .rpm", icon: IconLinuxLogo },
 ];
 
-function detect(): PlatformId {
+function detect(): PlatformId | "mobile" | undefined {
   const agent = navigator.userAgent;
-  if (/Mac/.test(agent) && !/iPhone|iPad/.test(agent)) return "macos";
-  if (/Linux|X11/.test(agent) && !/Android/.test(agent)) return "linux";
-  return "windows";
+  // iPadOS can request desktop sites with a Macintosh user agent.
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) {
+    return "mobile";
+  }
+  if (/Windows NT/.test(agent)) return "windows";
+  if (/Macintosh/.test(agent)) return "macos";
+  if (/Linux/.test(agent)) return "linux";
 }
 
-/** The visitor's platform; macOS during SSR, corrected once mounted. */
 export function usePlatform() {
-  const [id, setId] = createSignal<PlatformId>("macos");
+  const [id, setId] = createSignal<ReturnType<typeof detect>>();
   onMount(() => setId(detect()));
-  return () => PLATFORMS.find((platform) => platform.id === id())!;
+  return {
+    mobile: () => id() === "mobile",
+    desktop: () => PLATFORMS.find((platform) => platform.id === id()),
+  };
 }

@@ -27,7 +27,7 @@ export const Route = createRootRoute({
         {
           name: "description",
           content:
-            "A karaoke game for macOS, Windows and Linux. Sing your own UltraStar songs with up to four microphones, play party modes and let friends join from their phone.",
+            "An open-source karaoke game for Windows, macOS and Linux. Sing your own UltraStar songs with friends using phones or microphones.",
         },
         {
           name: "theme-color",

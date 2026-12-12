@@ -223,7 +223,7 @@ export default function SingScreen() {
       <img
         src={SHOTS.singGroup}
         alt=""
-        loading="lazy"
+        fetchpriority="high"
         class="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-[1.4cqw]"
       />
       <div class="absolute inset-0 bg-[rgb(16_16_36/0.35)]" />
@@ -255,7 +255,7 @@ export default function SingScreen() {
                           }}
                         >
                           <div
-                            class="size-full rounded-full border-[0.22cqw] shadow-[0_0.15cqw_0_rgb(0_0_0/0.3)]"
+                            class="size-full rounded-full border-[0.22cqw]"
                             classList={{
                               "border-yellow-300 bg-yellow-300/25": note().golden,
                               "border-white bg-black/35": !note().golden,
@@ -284,7 +284,7 @@ export default function SingScreen() {
                   classList={{ "top-[29%]": top(), "top-[69%]": !top() }}
                 >
                   <span
-                    class="animate-[pop_0.25s_ease-out_both] rounded-[0.8cqw] px-[1.4cqw] py-[0.3cqw] text-[1.9cqw] font-black shadow-[0_0.15cqw_0_rgb(0_0_0/0.3)] [text-shadow:0_0.06em_0_rgb(0_0_0/0.3)]"
+                    class="animate-[pop_0.25s_ease-out_both] rounded-[0.8cqw] px-[1.4cqw] py-[0.3cqw] text-[1.9cqw] font-black"
                     classList={{ "scale-110": take(lane.singer).tier === "perfect" }}
                     style={{
                       "background-color":
@@ -340,7 +340,7 @@ export default function SingScreen() {
                     )}
                   </Show>
                   <span
-                    class="text-[3cqw] font-black tracking-[-0.01em] tabular-nums [text-shadow:0_0.15cqw_0_rgb(0_0_0/0.35)]"
+                    class="text-[3cqw] font-black tracking-[-0.01em] tabular-nums"
                     style={{ color: mic(lane.singer) }}
                   >
                     {lane.score().toLocaleString("en-US")}

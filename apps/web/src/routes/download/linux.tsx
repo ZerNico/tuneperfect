@@ -77,7 +77,11 @@ function RouteComponent() {
 
       <InfoPanel title="System requirements">
         <Requirements
-          items={["2 GB RAM minimum, 4 GB recommended", "A microphone to sing with", "Your own UltraStar songs"]}
+          items={[
+            "2 GB RAM minimum, 4 GB recommended",
+            "A phone or microphone to sing with",
+            "Your own UltraStar songs",
+          ]}
         />
       </InfoPanel>
     </PlatformPage>

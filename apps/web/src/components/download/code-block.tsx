@@ -22,7 +22,7 @@ export default function CodeBlock(props: { label?: string; code: string }) {
           type="button"
           onClick={() => void copy()}
           aria-label={copied() ? "Copied" : "Copy command"}
-          class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-white/60 hover:bg-white/10 hover:text-white"
+          class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-white hover:bg-white/10"
         >
           <Show when={copied()} fallback={<IconCopy />}>
             <IconCheck class="text-green-400" />
