@@ -44,10 +44,14 @@ export class PitchProcessor {
       return Math.round(detectedMidiNote);
     }
 
-    const diff = Math.abs(detectedMidiNote - targetNote.midiNote) % 12;
-    const distance = diff > 6 ? 12 - diff : diff;
+    // How far off the nearest octave of the note, signed: -6 (below) to 6 (above).
+    const offset = ((((detectedMidiNote - targetNote.midiNote) % 12) + 18) % 12) - 6;
+    if (Math.abs(offset) <= this.gapTolerance) return targetNote.midiNote;
 
-    return distance <= this.gapTolerance ? targetNote.midiNote : Math.round(detectedMidiNote);
+    // A wrong pitch is drawn where it rounds to, so it must round to something outside the tolerance too: 2.3
+    // semitones off on easy (tolerance 2) would round to 2 and be drawn touching the note, as if nearly right.
+    const rounded = Math.round(detectedMidiNote);
+    return Math.abs(Math.round(offset)) <= this.gapTolerance ? rounded + Math.sign(offset) : rounded;
   }
 
   private applyJoker(detectedMidiNote: number, targetNote: Note) {
