@@ -61,7 +61,8 @@ export function createEmptyStats(): PlayerStats {
   };
 }
 
-interface Result {
+/** One song of a finished round: its scores and stats per player slot. */
+export interface RoundSongResult {
   scores: Score[];
   stats: PlayerStats[];
   song: QueuedSong;
@@ -75,7 +76,7 @@ export interface RoundSettings {
 
 function createRoundStore() {
   const [settings, setSettings] = createSignal<RoundSettings>();
-  const [results, setResults] = createSignal<Result[]>([]);
+  const [results, setResults] = createSignal<RoundSongResult[]>([]);
 
   const reset = () => {
     setSettings(undefined);

@@ -50,10 +50,11 @@ describe("json stores", () => {
   it("flushes the latest version after writes that are still running", async () => {
     const stores = new JsonStores(dir);
     stores.write("settings.json", { version: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    // The first write may still be running; a newer version comes in.
+    // Starts writing version 1 (not awaited): a newer version comes in while it runs.
+    const running = stores.flush();
     stores.write("settings.json", { version: 2 });
     await stores.flush();
+    await running;
     expect(readFile("settings.json")).toEqual({ version: 2 });
   });
 
@@ -73,9 +74,10 @@ describe("json stores", () => {
   it("sync flush also writes a version an async write is still busy with", async () => {
     const stores = new JsonStores(dir);
     stores.write("local.json", { version: 1 });
-    // The delayed write has started (no timer pending anymore) but may not have landed yet.
-    await new Promise((resolve) => setTimeout(resolve, 105));
+    // The write has started (no timer pending anymore) but hasn't landed yet.
+    const running = stores.flush();
     stores.flushSync();
+    await running;
     expect(readFile("local.json")).toEqual({ version: 1 });
     // Writes after closing never reach the disk.
     stores.write("local.json", { version: 2 });
