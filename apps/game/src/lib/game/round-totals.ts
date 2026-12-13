@@ -1,6 +1,6 @@
 import type { User } from "~/lib/types";
-import { getMaxScore, getRelativeScore, getTier, MAX_POSSIBLE_SCORE, type TierId } from "~/lib/utils/score";
-import { createEmptyStats, type PlayerStats, type RoundSongResult, type Score } from "~/stores/round";
+import { getMaxScore, getSongScore, getTier, MAX_POSSIBLE_SCORE, type TierId } from "~/lib/utils/score";
+import { createEmptyStats, type PlayerStats, type RoundSongResult } from "~/stores/round";
 
 export interface PlayerResult {
   player: User;
@@ -36,7 +36,8 @@ export function calculatePlayerResults(results: readonly RoundSongResult[]): Pla
     (selection, index) => {
       if (!selection) return [];
 
-      const score: Score = { normal: 0, golden: 0, bonus: 0 };
+      // Each song's share is exact for an integer result, so equal raw totals always give equal totals.
+      let score = 0;
       const stats = createEmptyStats();
 
       for (const result of results) {
@@ -55,16 +56,10 @@ export function calculatePlayerResults(results: readonly RoundSongResult[]): Pla
         const voice = voiceIndex === undefined ? undefined : result.song.song.voices[voiceIndex];
         if (!voice) continue;
 
-        const relative = getRelativeScore(
-          result.scores[index] ?? { normal: 0, golden: 0, bonus: 0 },
-          getMaxScore(voice),
-        );
-        score.normal += relative.normal;
-        score.golden += relative.golden;
-        score.bonus += relative.bonus;
+        score += getSongScore(result.scores[index] ?? { normal: 0, golden: 0, bonus: 0 }, getMaxScore(voice));
       }
 
-      const total = Math.floor(score.normal + score.golden + score.bonus);
+      const total = Math.floor(score);
       return [
         {
           player: selection.player,

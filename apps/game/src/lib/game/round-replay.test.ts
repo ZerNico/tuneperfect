@@ -191,6 +191,38 @@ describe("round replay", () => {
     expect(result.scores[0]).toEqual(getMaxScore(long.voices[0]!));
   });
 
+  it("scores the song's last moments with output latency (they're heard after the media ends)", async () => {
+    // The practice song ends right after a golden note: with 500 ms of latency the media ends while it's still
+    // being heard, and sung.
+    const result = await replay({ song: practiceSong, singers: [perfect], outputLatencyMs: 500 });
+    expect(result.scores[0]).toEqual(maxPractice);
+    expect(result.stats[0]).toMatchObject({ goldenNotesHit: 1, perfectPhrases: 3 });
+  });
+
+  it("only skips once the note before the gap is scored", async () => {
+    // A golden note ending at 1 s, then nothing until 20 s. The mic is 300 ms late.
+    const gapped = song({ bpm: 120, voices: [voice([golden(0, 8, 64)], [note(160, 8, 62)])] });
+    const round = createTestRound({ song: gapped, singers: [{ sings: singsVoice(gapped), delay: 300 }] });
+    await round.start();
+    round.play(1000);
+    // Its last beats still wait for the mic's frames: skipping now would drop them.
+    expect(round.session.skipTarget(1000)).toBe(15);
+    expect(round.session.scoredUpTo(round.session.ms)).toBe(false);
+
+    let waitedMs = 0;
+    while (!round.session.scoredUpTo(round.session.ms)) {
+      round.play(round.clock + 10);
+      waitedMs += 10;
+    }
+    // The mic delay, a beat (125 ms) and the stream timeout at most.
+    expect(waitedMs).toBeLessThanOrEqual(300 + 125 + 200);
+    round.seek(15_000);
+    round.play(songEndMs(gapped));
+    const result = await round.finish();
+
+    expect(result?.scores[0]).toEqual(getMaxScore(gapped.voices[0]!));
+  });
+
   it("has no rounding drift with a fractional tempo and gap", async () => {
     const odd = song({
       bpm: 87.53,

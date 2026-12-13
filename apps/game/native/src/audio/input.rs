@@ -120,12 +120,7 @@ impl InputStreamManager {
                 // the next frame's samples: take its last channel instead.
                 let channel = (option.channel as usize).min(channels.saturating_sub(1));
                 channel_buffer.clear();
-                channel_buffer.extend(
-                    data.iter()
-                        .skip(channel)
-                        .step_by(channels)
-                        .copied(),
-                );
+                channel_buffer.extend(data.iter().skip(channel).step_by(channels).copied());
 
                 if let Some(input) = inputs.get_mut(&index) {
                     input.push_audio_data(&channel_buffer);

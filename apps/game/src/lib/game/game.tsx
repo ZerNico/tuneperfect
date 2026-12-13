@@ -178,9 +178,14 @@ export function createGame(options: Accessor<CreateGameOptions>) {
    * Ends the round once the song is over: resolves with the final result once the mics' delay
    * tail is scored, or `undefined` if the screen was left in the meantime.
    */
-  const finish = (): Promise<RoundResult | undefined> => session?.finish() ?? Promise.resolve(result());
+  const finish = (): Promise<RoundResult | undefined> => {
+    // Where the media ended: the heard clock (behind it by the output latency) still has to get there.
+    const endTime = options().songPlayerRef?.getCurrentTime();
+    return session?.finish({ endMs: endTime === undefined ? undefined : endTime * 1000 }) ?? Promise.resolve(result());
+  };
 
   const pause = () => {
+    skipWanted = false;
     if (session?.pause()) pauseFrames();
     setPlaying(false);
   };
@@ -190,11 +195,28 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     setPlaying(true);
   };
 
-  const skip = () => {
+  // A skip asked for while the last note before the gap is still being scored (its frames arrive a mic's delay
+  // late, and the seek would drop them) happens once it's scored, from the game loop.
+  let skipWanted = false;
+  const trySkip = () => {
     const playerRef = options().songPlayerRef;
-    if (!session || !playerRef) return;
-    const target = session.skipTarget(playerRef.getCurrentTime() * 1000);
-    if (target !== undefined) playerRef.setCurrentTime(target);
+    if (!session || !playerRef) {
+      skipWanted = false;
+      return;
+    }
+    const nowMs = playerRef.getCurrentTime() * 1000;
+    const target = session.skipTarget(nowMs);
+    if (target === undefined) {
+      skipWanted = false;
+      return;
+    }
+    if (!session.scoredUpTo(session.ms)) return;
+    skipWanted = false;
+    playerRef.setCurrentTime(target);
+  };
+  const skip = () => {
+    skipWanted = true;
+    trySkip();
   };
 
   // The game loop: reads the song's clock, advances the round, then publishes the clock.
@@ -210,6 +232,7 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       const songMs = time * 1000 - settingsStore.general().outputLatency;
       recordClock(songMs);
       session.tick({ perfMs: performance.now(), songMs });
+      if (skipWanted) trySkip();
       setMs(session.ms);
       setBeat(session.beat);
       setCurrentTime(time);

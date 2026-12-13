@@ -13,6 +13,7 @@ import type { SongPlayerRef } from "~/components/song-player";
 import SongPlayer from "~/components/song-player";
 import { useNavigation } from "~/hooks/navigation";
 import { cn } from "~/lib/cn";
+import { bottomLyricsPlayer as pickBottomLyricsPlayer } from "~/lib/game/duet";
 import { createGame } from "~/lib/game/game";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
@@ -198,9 +199,9 @@ export default function GameScreen() {
     return players().slice(topPlayerCount(), topPlayerCount() + bottomPlayerCount());
   });
 
-  // Each lyrics bar follows the first player of its half; with nobody below, it mirrors the top.
+  // The top lyrics bar follows the first player of the top half, the bottom one the duet's other part if sung.
   const topLyricsPlayer = () => topPlayers()[0];
-  const bottomLyricsPlayer = () => bottomPlayers()[0] ?? topLyricsPlayer();
+  const bottomLyricsPlayer = () => pickBottomLyricsPlayer(topLyricsPlayer(), bottomPlayers(), players());
 
   return (
     <GameLayout>

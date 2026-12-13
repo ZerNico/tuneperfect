@@ -1,4 +1,4 @@
-import { beatToMs } from "./bpm";
+import { beatToMs, msToBeat } from "./bpm";
 import type { Phrase } from "./phrase";
 import type { LocalSong } from "./song";
 
@@ -14,8 +14,6 @@ export function getMedleySong(song: LocalSong, targetDurationMs: number = DEFAUL
   }
 
   const { startBeat, endBeat } = medleyBeats;
-  const medleyStartMs = beatToMs(song, startBeat);
-  const medleyEndMs = beatToMs(song, endBeat);
 
   // Filter phrases to only include those within the medley beat range
   const filteredVoices = song.voices.map((voice) => {
@@ -35,34 +33,45 @@ export function getMedleySong(song: LocalSong, targetDurationMs: number = DEFAUL
     };
   });
 
+  // Whole phrases are kept, so playback must cover all of their notes too (in every voice): a note that never
+  // plays would still count towards the best possible score.
+  const kept = filteredVoices.flatMap((voice) => voice.phrases.flatMap((phrase) => phrase.notes));
+  const firstBeat = Math.min(startBeat, ...kept.map((note) => note.startBeat));
+  const lastBeat = Math.max(endBeat, ...kept.map((note) => note.startBeat + note.length));
+
   return {
     ...song,
-    start: medleyStartMs - MEDLEY_BUFFER_MS,
-    end: medleyEndMs + MEDLEY_BUFFER_MS,
+    start: beatToMs(song, firstBeat) - MEDLEY_BUFFER_MS,
+    end: beatToMs(song, lastBeat) + MEDLEY_BUFFER_MS,
     voices: filteredVoices,
   };
 }
 
-function getMedleyBeats(song: LocalSong, targetDurationMs: number) {
-  // If medley beats are explicitly set, use them
+/** The section the song's author marked for medleys: in beats, or (newer files) in ms of song time. */
+function explicitMedleyBeats(song: LocalSong) {
   if (song.medleyStartBeat !== null && song.medleyEndBeat !== null) {
-    const medleyStartMs = beatToMs(song, song.medleyStartBeat);
-    const medleyEndMs = beatToMs(song, song.medleyEndBeat);
-    const explicitDuration = medleyEndMs - medleyStartMs;
+    return { startBeat: song.medleyStartBeat, endBeat: song.medleyEndBeat };
+  }
+  if (song.medleyStart !== null && song.medleyEnd !== null && song.medleyEnd > song.medleyStart) {
+    return { startBeat: msToBeat(song, song.medleyStart), endBeat: msToBeat(song, song.medleyEnd) };
+  }
+  return null;
+}
+
+function getMedleyBeats(song: LocalSong, targetDurationMs: number) {
+  // If the medley is marked in the file, use it
+  const explicit = explicitMedleyBeats(song);
+  if (explicit) {
+    const explicitDuration = beatToMs(song, explicit.endBeat) - beatToMs(song, explicit.startBeat);
 
     // If the explicit window is already long enough, use it as-is
-    if (explicitDuration >= targetDurationMs) {
-      return {
-        startBeat: song.medleyStartBeat,
-        endBeat: song.medleyEndBeat,
-      };
-    }
+    if (explicitDuration >= targetDurationMs) return explicit;
 
     // Otherwise extend it to meet the target
     const phrases = getAllPhrases(song);
     return {
-      startBeat: song.medleyStartBeat,
-      endBeat: extendToMinimumDuration(song, phrases, song.medleyStartBeat, song.medleyEndBeat, targetDurationMs),
+      startBeat: explicit.startBeat,
+      endBeat: extendToMinimumDuration(song, phrases, explicit.startBeat, explicit.endBeat, targetDurationMs),
     };
   }
 
@@ -103,18 +112,15 @@ function getMedleyBeats(song: LocalSong, targetDurationMs: number) {
   }
 
   const firstNote = startPhrase.notes[0];
-  const lastNoteStart = startPhrase.notes[startPhrase.notes.length - 1];
-  const lastNoteEnd = endPhrase.notes[endPhrase.notes.length - 1];
+  const lastNote = endPhrase.notes[endPhrase.notes.length - 1];
 
-  if (!firstNote || !lastNoteStart || !lastNoteEnd) {
+  if (!firstNote || !lastNote) {
     return getFallbackMedleyBeats(song, phrases, targetDurationMs);
   }
 
-  // Medley Start Beat: timestamp of the first note in the start line
+  // From the first note of the start line to the end of the last note of the end line.
   const medleyStartBeat = firstNote.startBeat;
-
-  // Medley End Beat: timestamp of the last note in the start line plus the duration of the last note in the end line
-  let medleyEndBeat = lastNoteStart.startBeat + lastNoteEnd.length;
+  let medleyEndBeat = lastNote.startBeat + lastNote.length;
 
   // Validate minimum duration - extend if needed
   const medleyStartMs = beatToMs(song, medleyStartBeat);
@@ -131,24 +137,36 @@ function getMedleyBeats(song: LocalSong, targetDurationMs: number) {
   };
 }
 
+/**
+ * Without a repeated chorus: from the phrase that starts nearest the middle of the song, for the target duration.
+ * Anchored on a phrase so the window always has something to sing (the plain middle may be an instrumental).
+ */
 function getFallbackMedleyBeats(song: LocalSong, phrases: Phrase[], targetDurationMs: number) {
   const lastPhrase = phrases[phrases.length - 1];
   const lastNote = lastPhrase?.notes[lastPhrase.notes.length - 1];
+  if (!lastNote) return null;
 
-  if (!lastNote) {
-    return null;
-  }
-
-  const songEndBeat = lastNote.startBeat + lastNote.length;
-  const middleBeat = songEndBeat / 2;
+  const middleBeat = (lastNote.startBeat + lastNote.length) / 2;
+  const start = phrases.reduce((best, phrase) =>
+    Math.abs(phrase.notes[0]!.startBeat - middleBeat) < Math.abs(best.notes[0]!.startBeat - middleBeat) ? phrase : best,
+  );
+  const startBeat = start.notes[0]!.startBeat;
+  const startPhraseEnd = start.notes.at(-1)!;
+  // At least the target duration, also near the end of a song where no later phrase reaches that far.
   const bpm = (song.bpm ?? 0) * 4;
-  const medleyMinBeats = (targetDurationMs * bpm) / (1000 * 60);
-  const endBeat = middleBeat + medleyMinBeats;
+  const minEndBeat = startBeat + (targetDurationMs * bpm) / (1000 * 60);
+  const endBeat = Math.max(
+    minEndBeat,
+    extendToMinimumDuration(
+      song,
+      phrases,
+      startBeat,
+      startPhraseEnd.startBeat + startPhraseEnd.length,
+      targetDurationMs,
+    ),
+  );
 
-  return {
-    startBeat: middleBeat,
-    endBeat,
-  };
+  return { startBeat, endBeat };
 }
 
 /**

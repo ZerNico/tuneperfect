@@ -73,6 +73,11 @@ export interface TestRoundOptions {
   /** One per player slot; `undefined` leaves the slot empty. */
   singers: readonly (TestSinger | undefined)[];
   difficulty?: Difficulty;
+  /**
+   * The game's output latency: the round's clock (what singers hear) is this far behind the media's. `clock`,
+   * `play`, `seek` and `finish` all go by the media's time, like the song player's.
+   */
+  outputLatencyMs?: number;
 }
 
 export function createTestRound(options: TestRoundOptions) {
@@ -136,10 +141,11 @@ export function createTestRound(options: TestRoundOptions) {
     });
   };
 
-  const tick = (songMs: number) => {
-    clock = songMs;
-    deliver(songMs);
-    session.tick({ perfMs: songMs, songMs });
+  const latency = options.outputLatencyMs ?? 0;
+  const tick = (mediaMs: number) => {
+    clock = mediaMs;
+    deliver(mediaMs - latency);
+    session.tick({ perfMs: mediaMs, songMs: mediaMs - latency });
   };
 
   return {
@@ -165,7 +171,7 @@ export function createTestRound(options: TestRoundOptions) {
     },
     /** Jumps to `toMs` (a skip): nothing is sung or delivered for the time in between. */
     seek(toMs: number) {
-      nextFrame.fill(toMs);
+      nextFrame.fill(toMs - latency);
       tick(toMs);
     },
     pause: () => session.pause(clock),
@@ -176,13 +182,14 @@ export function createTestRound(options: TestRoundOptions) {
      */
     async finish(): Promise<RoundResult | undefined> {
       const state = { settled: false };
-      const finishing = session.finish().finally(() => {
+      // The media stopped at `clock`; the game keeps reporting that (minus the latency) while the round finishes.
+      const finishing = session.finish({ endMs: clock }).finally(() => {
         state.settled = true;
       });
       for (let waited = 0; waited < 10_000; waited += FRAME_MS) {
         if (state.settled) break;
-        deliver(clock + waited);
-        session.tick({ perfMs: clock + waited, songMs: clock });
+        deliver(clock - latency + waited);
+        session.tick({ perfMs: clock + waited, songMs: clock - latency });
         await vi.advanceTimersByTimeAsync(FRAME_MS);
       }
       return finishing;

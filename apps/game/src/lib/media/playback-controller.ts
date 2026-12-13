@@ -155,12 +155,18 @@ export class PlaybackController {
 
     if (previous.audioUrl !== next.audioUrl) {
       this.held = false;
-      const switching = !newSong && !!previous.audioUrl && !!next.audioUrl;
-      const time = this.preservedTime ?? this.audio.currentTime;
+      // The song's position from what played it: the audio, or a video carrying the soundtrack (a video-only song
+      // with an instrumental file).
+      const time = this.preservedTime ?? (previous.audioUrl ? this.audio.currentTime : this.video.currentTime);
       this.preservedTime = undefined;
       this.loaded = { ...this.loaded, audio: undefined };
       this.load(this.audio, next.audioUrl);
-      if (switching) this.restoreAfterLoad(time, signal);
+      if (!newSong && next.audioUrl) {
+        this.restoreAfterLoad(time, signal);
+      } else if (!newSong && this.isVideoActive) {
+        // Back to the video's own sound: the video is the song's clock again.
+        this.video.currentTime = time;
+      }
     } else if (newSong) {
       // The same file for another song: it's loaded already, and was just rewound.
       this.preservedTime = undefined;
@@ -215,7 +221,14 @@ export class PlaybackController {
     this.clock.seek(time);
 
     const video = this.isVideoActive;
-    if (this.source.audioUrl) {
+    if (this.source.audioUrl && video && this.session) {
+      // Synced again from the new position: a video starting later than the audio (negative video gap) waits for
+      // its start from there, and one that should already run starts now. Restarting drops the old delayed start.
+      this.stop();
+      this.audio.currentTime = time;
+      this.video.currentTime = Math.max(0, time + this.videoOffset());
+      this.update();
+    } else if (this.source.audioUrl) {
       this.audio.currentTime = time;
       if (video) this.video.currentTime = time + this.videoOffset();
     } else if (video) {

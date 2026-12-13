@@ -432,6 +432,65 @@ describe("PlaybackController with a video", () => {
     expect(video.play).not.toHaveBeenCalled();
   });
 
+  it("starts a late video right away after a seek past its start", async () => {
+    const { audio, video, controller, show } = setup();
+    show(fakeSong({ videoUrl: "v.mp4", videoGap: -10_000 }));
+    audio.emit("canplaythrough");
+    video.emit("canplaythrough");
+    controller.setPlaying(true);
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    audio.currentTime = 1;
+
+    // A skip to 20 s: the video should be at 10 s and running, not waiting out the first start's 9 s left.
+    controller.seek(20);
+    await settle();
+    expect(audio.currentTime).toBe(20);
+    expect(video.currentTime).toBe(10);
+    expect(video.paused).toBe(false);
+    expect(controller.isPlaying).toBe(true);
+  });
+
+  it("still waits for a late video after a seek before its start", async () => {
+    const { audio, video, controller, show } = setup();
+    show(fakeSong({ videoUrl: "v.mp4", videoGap: -10_000 }));
+    audio.emit("canplaythrough");
+    video.emit("canplaythrough");
+    controller.setPlaying(true);
+    await settle();
+
+    controller.seek(4);
+    await settle();
+    expect(video.play).not.toHaveBeenCalled();
+    // Starts 6 s later, from the new position (not 10 s after the first start).
+    await vi.advanceTimersByTimeAsync(5900);
+    expect(video.play).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(video.play).toHaveBeenCalled();
+  });
+
+  it("keeps the position of a video-only song switching to its instrumental and back", async () => {
+    const { audio, video, controller, show } = setup();
+    const song = fakeSong({ audioUrl: null, videoUrl: "v.mp4", instrumentalUrl: "inst.mp3" });
+    show(song);
+    video.emit("canplaythrough");
+    controller.setPlaying(true);
+    await settle();
+    video.currentTime = 60;
+
+    show(song, { instrumental: true });
+    expect(controller.currentTime()).toBe(60);
+    audio.emit("canplaythrough");
+    await settle();
+    expect(audio.currentTime).toBe(60);
+    expect(controller.isPlaying).toBe(true);
+
+    audio.currentTime = 75;
+    show(song);
+    expect(video.currentTime).toBe(75);
+    expect(controller.currentTime()).toBe(75);
+  });
+
   it("resyncs a video that fell behind", async () => {
     const { audio, video, controller, show } = setup();
     show(fakeSong({ videoUrl: "v.mp4" }));

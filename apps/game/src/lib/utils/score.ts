@@ -44,19 +44,26 @@ export function getRelativeScore(score: Score, maxScore: Score) {
   return relativeScore;
 }
 
+/**
+ * A song's score out of `MAX_POSSIBLE_SCORE`, unrounded. Computed from the raw total in one division: normalizing
+ * normal, golden and bonus points separately and adding them up gives float errors that depend on how the points
+ * were earned (30 normal points and 10 normal + 20 golden could floor to 25,000 and 24,999).
+ */
+export function getSongScore(score: Score, maxScore: Score): number {
+  const max = maxScore.normal + maxScore.golden + maxScore.bonus;
+  const raw = score.normal + score.golden + score.bonus;
+  return max > 0 ? (raw * MAX_POSSIBLE_SCORE) / max : 0;
+}
+
 /** Floored, comparable total for one player's raw score against a voice. */
 export function getRoundTotalScore(score: Score, voice: Voice): number {
-  const relative = getRelativeScore(score, getMaxScore(voice));
-  return Math.floor(relative.normal + relative.golden + relative.bonus);
+  return Math.floor(getSongScore(score, getMaxScore(voice)));
 }
 
 /** Floored totals for every player's score in a single-voice round. */
 export function getRoundTotalScores(scores: Score[], voice: Voice): number[] {
   const maxScore = getMaxScore(voice);
-  return scores.map((score) => {
-    const relative = getRelativeScore(score, maxScore);
-    return Math.floor(relative.normal + relative.golden + relative.bonus);
-  });
+  return scores.map((score) => Math.floor(getSongScore(score, maxScore)));
 }
 
 export function getNoteScore(note: Note) {

@@ -129,6 +129,9 @@ export class RoundSession {
   #state: RoundState = "idle";
   #paused = false;
   #ms = 0;
+  #perfMs = 0;
+  /** Set by `finish`: where the song ends, and the clock then (the heard clock runs on to that end). */
+  #ending: { endMs: number; perfMs: number; songMs: number } | undefined;
   #beat = 0;
   readonly #options: RoundSessionOptions;
   readonly #delays: readonly number[];
@@ -254,11 +257,19 @@ export class RoundSession {
   /** Advances the clock, the live pitch and every player's scoring to `frame`. */
   tick(frame: PlaybackFrame) {
     if (!this.#live()) return;
-    const beat = msToBeat(this.song, frame.songMs);
-    this.#ms = frame.songMs;
+    let songMs = frame.songMs;
+    if (this.#ending) {
+      // The media has ended, but with output latency its last moments are still on their way to the singers'
+      // ears: the heard clock runs on in real time up to the end.
+      const { endMs, perfMs, songMs: at } = this.#ending;
+      songMs = Math.max(songMs, Math.min(endMs, at + (frame.perfMs - perfMs)));
+    }
+    const beat = msToBeat(this.song, songMs);
+    this.#ms = songMs;
+    this.#perfMs = frame.perfMs;
     this.#beat = beat;
-    this.#livePitch.frame(frame.perfMs, frame.songMs, true);
-    for (const session of this.#sessions) session?.advance(frame.songMs, beat);
+    this.#livePitch.frame(frame.perfMs, songMs, true);
+    for (const session of this.#sessions) session?.advance(songMs, beat);
     if (this.#options.legacyPitches) this.#compareTick(beat);
   }
 
@@ -292,21 +303,27 @@ export class RoundSession {
    * player. Resolves with the final result, all scoring done; `undefined` if the round was
    * disposed in the meantime. Calling it again returns the same promise.
    */
-  finish(): Promise<RoundResult | undefined> {
-    this.#finishing ??= this.#finish();
+  finish(options: { endMs?: number } = {}): Promise<RoundResult | undefined> {
+    this.#finishing ??= this.#finish(options.endMs);
     return this.#finishing;
   }
 
-  async #finish(): Promise<RoundResult | undefined> {
+  /**
+   * `endMs`: where the media ended, in song time. The round's clock is the heard one, `outputLatency` behind the
+   * media, so it stopped short of the end: the rest is still sung and scored.
+   */
+  async #finish(endMs: number | undefined): Promise<RoundResult | undefined> {
     if (this.#state === "disposed") return undefined;
     if (this.#state !== "running") return this.result();
     this.#state = "finishing";
+    const unheardMs = endMs === undefined ? 0 : Math.max(0, endMs - this.#ms);
+    if (unheardMs > 0) this.#ending = { endMs: endMs!, perfMs: this.#perfMs, songMs: this.#ms };
 
     const indices = [...this.players.keys()];
     // The stream's frames arrive a little after they were sung, so that's waited for too.
     const timeout = Math.max(0, ...indices.map((index) => this.streamTimeout(index)));
     const delay = Math.max(0, ...indices.map((index) => this.micDelay(index)));
-    const tailMs = delay + beatToMsWithoutGap(this.song, 1) + timeout;
+    const tailMs = unheardMs + delay + beatToMsWithoutGap(this.song, 1) + timeout;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tail = await this.#unlessDisposed(
       new Promise<void>((resolve) => {
@@ -323,6 +340,11 @@ export class RoundSession {
       : undefined;
     if (pitches === DISPOSED || this.state === "disposed") return undefined;
 
+    // Whatever the last frames said: the song is over at its end.
+    if (this.#ending) {
+      this.#ms = Math.max(this.#ms, this.#ending.endMs);
+      this.#beat = msToBeat(this.song, this.#ms);
+    }
     for (const session of this.#sessions) {
       if (!session) continue;
       session.advance(this.#ms, this.#beat, true);
@@ -382,6 +404,27 @@ export class RoundSession {
       },
       (error: unknown) => console.error("Failed to get pitches:", error),
     );
+  }
+
+  /**
+   * Whether every note that ended by `ms` (song time) is scored for every player. A seek drops the frames still on
+   * their way from the mics (they belong to the old position), so a skip waits for this: the last note before the
+   * gap would lose its end, its bonus and its combo.
+   */
+  scoredUpTo(ms: number): boolean {
+    return this.players.every((player, index) => {
+      const scoring = this.#sessions[index];
+      const voice = player ? this.song.voices[player.voice] : undefined;
+      if (!scoring || !voice) return true;
+      let lastBeat: number | undefined;
+      for (const phrase of voice.phrases) {
+        for (const note of phrase.notes) {
+          const end = note.startBeat + note.length;
+          if (beatToMs(this.song, end) <= ms && (lastBeat === undefined || end - 1 > lastBeat)) lastBeat = end - 1;
+        }
+      }
+      return lastBeat === undefined || (scoring.scoredBeat() ?? -Infinity) >= lastBeat;
+    });
   }
 
   /**

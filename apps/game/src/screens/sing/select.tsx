@@ -16,6 +16,7 @@ import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
 import { cn } from "~/lib/cn";
+import { defaultVoice } from "~/lib/game/duet";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
 import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
@@ -91,7 +92,8 @@ export default function PlayerSelectionScreen() {
       const song = songs().length === 1 ? songs()[0] : null;
       return {
         phoneSpots: spots().map((spot) => spot.kind === "phone"),
-        maxVoice: song ? voiceCount(song) - 1 : 0,
+        // At least voice 0: a song without voices (which shouldn't get here) must not move a remembered one below it.
+        maxVoice: song ? Math.max(0, voiceCount(song) - 1) : 0,
         // Remembered across visits; a local player deleted since then can't sing (or keep scores).
         localIds: new Set(localStore.players().map((player) => player.id)),
       };
@@ -105,7 +107,7 @@ export default function PlayerSelectionScreen() {
           // The spot became a phone's (a wired microphone was removed): only lobby members have one.
           if (phone && !canSingOnPhone(existing.player)) return undefined;
 
-          const validVoice = Math.min(existing.voice, maxVoice);
+          const validVoice = Math.max(0, Math.min(existing.voice, maxVoice));
           return validVoice === existing.voice ? existing : { ...existing, voice: validVoice };
         }),
       );
@@ -176,10 +178,9 @@ export default function PlayerSelectionScreen() {
 
     if (isMedley()) {
       const queuedSongs = songs().map((song) => {
-        const voices = voiceCount(song);
         const medleyPlayers = players.map((p, i) => ({
           ...p,
-          voice: i % voices,
+          voice: defaultVoice(i, players.length, voiceCount(song)),
         }));
         return { song, players: medleyPlayers, mode: "medley" as const, length };
       });

@@ -19,6 +19,8 @@ function makeSong(partial: Partial<LocalSong> & { voices: Voice[] }): LocalSong 
     gap: 0,
     medleyStartBeat: null,
     medleyEndBeat: null,
+    medleyStart: null,
+    medleyEnd: null,
     ...partial,
   } as unknown as LocalSong;
 }
@@ -57,7 +59,7 @@ describe("getMedleySong", () => {
     expect(result).not.toBe(song);
   });
 
-  it("falls back to a mid-song window when no explicit medley and no repeated sections", () => {
+  it("falls back to a window from the phrase nearest the middle when nothing repeats", () => {
     // Distinct phrase texts -> findRepeatedSections finds nothing -> fallback.
     const phrases = [
       makePhrase([makeNote(0, 4, "alpha")]),
@@ -69,12 +71,62 @@ describe("getMedleySong", () => {
 
     const result = getMedleySong(song);
 
-    // Fallback: lastNote startBeat=100 length=4 -> songEndBeat=104, middleBeat=52.
-    // bpm*4 = 480, medleyMinBeats = 30000 * 480 / 60000 = 240, endBeat = 52 + 240 = 292.
-    // start = beatToMs(52) - 3000 = 6500 - 3000 = 3500
-    // end   = beatToMs(292) + 3000 = 36500 + 3000 = 39500
-    expect(result.start).toBe(3500);
-    expect(result.end).toBe(39500);
-    expect(result).not.toBe(song);
+    // Song ends at beat 104, middle 52: "gamma" (40) starts nearest. 30 s at 480 beats a minute is 240 beats.
+    // start = beatToMs(40) - 3000 = 5000 - 3000 = 2000, end = beatToMs(280) + 3000 = 35000 + 3000 = 38000
+    expect(result.start).toBe(2000);
+    expect(result.end).toBe(38000);
+    expect(result.voices[0]?.phrases.map((p) => p.notes[0]?.text)).toEqual(["gamma", "delta"]);
+  });
+
+  it("never falls back to a window without anything to sing", () => {
+    // 60 bars a minute (240 beats, 250 ms each): the plain middle of the song (beat 202) is an instrumental.
+    const phrases = [
+      makePhrase([makeNote(0, 12, "one")]),
+      makePhrase([makeNote(160, 8, "two")]),
+      makePhrase([makeNote(400, 4, "three")]),
+    ];
+    const result = getMedleySong(makeSong({ bpm: 60, voices: [{ phrases }] }));
+    expect(result.voices[0]?.phrases.length).toBeGreaterThan(0);
+  });
+
+  it("plays every note of the phrases it keeps", () => {
+    // 60 bars a minute: a phrase overlapping the window's edge is kept whole, so playback must reach its end.
+    const phrases = [
+      makePhrase([makeNote(0, 12, "a")]),
+      makePhrase([makeNote(180, 24, "b")]),
+      makePhrase([makeNote(232, 12, "c")]),
+      makePhrase([makeNote(316, 24, "d")]),
+      makePhrase([makeNote(396, 4, "e")]),
+    ];
+    const song = makeSong({ bpm: 60, voices: [{ phrases }] });
+    const result = getMedleySong(song);
+
+    const kept = result.voices[0]!.phrases.flatMap((p) => p.notes);
+    expect(kept.length).toBeGreaterThan(0);
+    for (const note of kept) {
+      expect(note.startBeat * 250).toBeGreaterThanOrEqual(result.start!);
+      expect((note.startBeat + note.length) * 250).toBeLessThanOrEqual(result.end!);
+    }
+  });
+
+  it("uses medley markers given in ms when there are none in beats", () => {
+    // 60 bars a minute: beat = 250 ms. Marked 10 to 40 s, long enough on its own.
+    const phrases = [makePhrase([makeNote(40, 4)]), makePhrase([makeNote(140, 4)]), makePhrase([makeNote(400, 4)])];
+    const song = makeSong({ bpm: 60, medleyStart: 10_000, medleyEnd: 40_000, voices: [{ phrases }] } as never);
+    const result = getMedleySong(song);
+    expect(result.start).toBe(7000);
+    expect(result.end).toBe(43_000);
+    expect(result.voices[0]?.phrases.map((p) => p.notes[0]?.startBeat)).toEqual([40, 140]);
+  });
+
+  it("ends a repeated chorus where its last line ends", () => {
+    // Six distinct lines, sung twice, each 28 beats long and 32 apart, from beat 40. 60 bars a minute.
+    const lines = ["one", "two", "three", "four", "five", "six"];
+    const phrases = [...lines, ...lines].map((text, i) => makePhrase([makeNote(40 + i * 32, 28, text)]));
+    const result = getMedleySong(makeSong({ bpm: 60, voices: [{ phrases }] }));
+    // From beat 40 (10 s) to the end of the sixth line, beat 40 + 5 * 32 + 28 = 228 (57 s).
+    expect(result.start).toBe(10_000 - 3000);
+    expect(result.end).toBe(57_000 + 3000);
+    expect(result.voices[0]?.phrases.map((p) => p.notes[0]?.text)).toEqual(lines);
   });
 });

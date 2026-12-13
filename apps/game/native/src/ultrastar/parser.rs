@@ -85,6 +85,33 @@ fn parse_time_value(value: &str, property: &str, uses_milliseconds: bool) -> Res
     })
 }
 
+/// Splits a note line (`: 0 4 3 text`) into its tag, start, length, pitch and text. Lines with single spaces are
+/// read as always (so songs keep their hash); other whitespace between the numbers, such as tabs, is accepted too.
+/// The text is everything after the one separator following the pitch, leading spaces included (they're part of
+/// the syllable). `None` without all five parts.
+fn split_note_line(line: &str) -> Option<[&str; 5]> {
+    let parts: Vec<&str> = line.splitn(5, ' ').collect();
+    if parts.len() >= 5 && parts[1..4].iter().all(|part| part.parse::<i32>().is_ok()) {
+        return Some([parts[0], parts[1], parts[2], parts[3], parts[4]]);
+    }
+
+    let tag_len = line.chars().next()?.len_utf8();
+    let (tag, mut rest) = line.split_at(tag_len);
+    let mut numbers = [""; 3];
+    for number in numbers.iter_mut() {
+        rest = rest.trim_start_matches([' ', '\t']);
+        let end = rest.find([' ', '\t']).unwrap_or(rest.len());
+        if end == 0 {
+            return None;
+        }
+        (*number, rest) = rest.split_at(end);
+    }
+    // The separator before the text.
+    let separator = rest.chars().next().filter(|c| *c == ' ' || *c == '\t')?;
+    let text = &rest[separator.len_utf8()..];
+    Some([tag, numbers[0], numbers[1], numbers[2], text])
+}
+
 pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
     let content = content.strip_prefix('\u{FEFF}').unwrap_or(content);
 
@@ -125,6 +152,9 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
     let mut phrases: Vec<Phrase> = Vec::new();
     let mut voices: Vec<Voice> = Vec::new();
     let mut md5_context = md5::Context::new();
+    // `#RELATIVE:YES`: beats count from the start of the current line, which each line break moves on. The rest of
+    // the game only knows absolute beats, so they're added up here (per voice).
+    let mut line_offset: i32 = 0;
 
     let lines: Vec<&str> = content.lines().collect();
 
@@ -242,13 +272,17 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
             .contains(&line.chars().next().unwrap_or(' ').to_string().as_str())
         {
             // Parse note
-            let parts: Vec<&str> = line.splitn(5, ' ').collect();
-            if parts.len() >= 5 {
+            if let Some(parts) = split_note_line(line) {
                 let tag = parts[0];
-                let start_beat = parse_us_int(parts[1], "start_beat")?;
+                let relative_offset = if song.relative == Some(true) {
+                    line_offset
+                } else {
+                    0
+                };
+                let start_beat = parse_us_int(parts[1], "start_beat")? + relative_offset;
                 let length = parse_us_int(parts[2], "length")?;
                 let txt_pitch = parse_us_int(parts[3], "txt_pitch")?;
-                let text = parts[4..].join(" ");
+                let text = parts[4].to_string();
 
                 let note = Note {
                     note_type: tag_to_note_type(tag),
@@ -264,8 +298,18 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
             }
         } else if line.starts_with('-') {
             // Line break
-            if let Some(disappear_beat_str) = line[1..].trim().split_whitespace().next() {
-                let disappear_beat = parse_us_int(disappear_beat_str, "disappear_beat")?;
+            let mut values = line[1..].split_whitespace();
+            if let Some(disappear_beat_str) = values.next() {
+                let mut disappear_beat = parse_us_int(disappear_beat_str, "disappear_beat")?;
+                if song.relative == Some(true) {
+                    // `- disappear [next line start]`, both counted from the current line's start.
+                    let next_start = match values.next() {
+                        Some(value) => parse_us_int(value, "line_start")?,
+                        None => disappear_beat,
+                    };
+                    disappear_beat += line_offset;
+                    line_offset += next_start;
+                }
                 let phrase = Phrase {
                     disappear_beat,
                     notes: std::mem::take(&mut notes),
@@ -289,6 +333,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                 };
                 voices.push(voice);
             }
+            line_offset = 0;
             md5_context.consume(b"P");
         } else if line.starts_with('E') {
             // End
@@ -331,6 +376,14 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
         return Err(AppError::UltrastarError(
             "Song must have either audio or video file".to_string(),
         ));
+    }
+    // Nothing to sing (e.g. notes it couldn't read): the game would start it without lyrics or scoring.
+    let has_notes = song
+        .voices
+        .iter()
+        .any(|voice| voice.phrases.iter().any(|phrase| !phrase.notes.is_empty()));
+    if !has_notes {
+        return Err(AppError::UltrastarError("Song has no notes".to_string()));
     }
 
     Ok(song)
@@ -454,4 +507,95 @@ pub fn parse_local_txt_file(
         replay_gain_track_peak: replay_gain.as_ref().and_then(|rg| rg.track_peak),
         created_at,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "#TITLE:Song\n#ARTIST:Artist\n#BPM:120\n#MP3:song.mp3\n";
+
+    fn parse(body: &str) -> Result<Song, AppError> {
+        parse_ultrastar_txt(&format!("{HEADER}{body}"))
+    }
+
+    fn starts(song: &Song) -> Vec<Vec<(i32, i32, &str)>> {
+        song.voices[0]
+            .phrases
+            .iter()
+            .map(|phrase| {
+                phrase
+                    .notes
+                    .iter()
+                    .map(|n| (n.start_beat, n.txt_pitch, n.text.as_str()))
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_space_before_a_syllable() {
+        let song = parse(": 0 4 0 Hel\n: 4 2 2  lo\nE\n").unwrap();
+        assert_eq!(starts(&song), vec![vec![(0, 0, "Hel"), (4, 2, " lo")]]);
+    }
+
+    #[test]
+    fn reads_notes_separated_by_tabs() {
+        let song = parse(":\t0\t4\t0\tOne\n- 8\n*\t10 2\t3\tTwo\nE\n").unwrap();
+        assert_eq!(
+            starts(&song),
+            vec![vec![(0, 0, "One")], vec![(10, 3, "Two")]]
+        );
+        assert!(matches!(
+            song.voices[0].phrases[1].notes[0].note_type,
+            NoteType::Golden
+        ));
+    }
+
+    #[test]
+    fn hashes_space_separated_notes_as_before() {
+        // The hash keys the saved scores: it's made from the tag and the three numbers as written.
+        let song = parse(": 0 4 0 One\nE\n").unwrap();
+        let mut md5 = md5::Context::new();
+        md5.consume(": 0 4 0");
+        md5.consume("Song");
+        md5.consume("Artist");
+        assert_eq!(song.hash, format!("{:x}", md5.finalize()));
+    }
+
+    #[test]
+    fn turns_relative_beats_into_absolute_ones() {
+        let song =
+            parse("#RELATIVE:YES\n: 0 4 0 One\n- 8\n: 0 4 3 Two\n- 6 10\n: 2 2 5 Three\nE\n")
+                .unwrap();
+        assert_eq!(
+            starts(&song),
+            vec![
+                vec![(0, 0, "One")],
+                vec![(8, 3, "Two")],
+                vec![(20, 5, "Three")]
+            ]
+        );
+        let disappear: Vec<i32> = song.voices[0]
+            .phrases
+            .iter()
+            .map(|p| p.disappear_beat)
+            .collect();
+        assert_eq!(&disappear[..2], &[8, 14]);
+    }
+
+    #[test]
+    fn starts_each_relative_voice_from_zero() {
+        let song = parse("#RELATIVE:YES\nP1\n: 0 4 0 One\n- 8\n: 0 4 0 Two\nP2\n: 0 4 0 Uno\nE\n")
+            .unwrap();
+        assert_eq!(song.voices[1].phrases[0].notes[0].start_beat, 0);
+        assert_eq!(song.voices[0].phrases[1].notes[0].start_beat, 8);
+    }
+
+    #[test]
+    fn rejects_a_song_without_notes() {
+        assert!(parse("E\n").is_err());
+        // Notes it can't read leave nothing to sing either.
+        assert!(parse(": 0\nE\n").is_err());
+    }
 }
