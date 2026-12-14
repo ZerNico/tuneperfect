@@ -1,4 +1,4 @@
-import { createMemo, createRenderEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
@@ -26,6 +26,7 @@ import { frequencyToMidi } from "~/lib/utils/midi";
 import { settingsStore } from "~/stores/settings";
 
 import NoteBar from "./note-bar";
+import { createNoteParticles } from "./note-particles";
 import SungFill from "./sung-fill";
 
 /** How far ahead of the now-line notes show, and how long they stay behind it. */
@@ -42,11 +43,6 @@ const CURSOR_TIMEOUT_MS = 150;
 const CURSOR_SPRING_MS = 22;
 /** The cursor follows the median of this many of the newest points, which drops stray frames. */
 const CURSOR_POINTS = 5;
-/** Sparkles drift off the cursor while on the note: how many at most, how long each lives, and
- *  how often a new one starts (all in song time). */
-const SPARKLES = 24;
-const SPARKLE_LIFE_MS = 550;
-const SPARKLE_EVERY_MS = 30;
 /** The trail fades in this many steps, one path each. */
 const TRAIL_STEPS = 6;
 
@@ -212,25 +208,31 @@ export default function ScrollingLane() {
   let cursorPitch: Spring | undefined;
   let cursorAt = 0;
   let shownState = "";
-  const sparkleElements: HTMLDivElement[] = [];
-  const sparkles = Array.from({ length: SPARKLES }, () => ({ bornAt: -Infinity, x: 0, y: 0, drift: 0 }));
-  let nextSparkle = 0;
-  let sparkleAt = -Infinity;
+  const trailId = createUniqueId();
+  let trailLight: SVGLinearGradientElement | undefined;
   const effects = untrack(effectsEnabled);
+  const particles = effects ? createNoteParticles() : undefined;
+  const finishedNote = createMemo(() => {
+    const group = fills().at(-1);
+    if (!group || group.beat + group.length - 1 !== player.scoredBeat()) return;
+    const target = laneNoteOf().get(group.note);
+    return target && { group, target };
+  });
   // The reactive inputs are read here; the frame's DOM work below only uses what they returned.
   const frameInputs = () => ({
     now: game.ms(),
     lane: timeline(),
     geo: geometry(),
+    finished: particles && finishedNote(),
     // The voice, drawn when the mic heard it, so the trail always ends at the cursor on the line.
     // Scoring shifts it back by the mic's delay instead; drawn that way, the trail would end the
     // delay behind the line and leap to the cursor whenever singing starts.
     pitch: game.pitchTimeline(player.index()),
   });
-  createRenderEffect(frameInputs, ({ now, lane, geo, pitch }) => {
+  createRenderEffect(frameInputs, ({ now, lane, geo, pitch, finished }) => {
     const plan = lane?.camera;
     if (!plan || geo.width === 0) return;
-    const { pxPerMs, rowHeight, nowX, barHeight } = geo;
+    const { pxPerMs, rowHeight, nowX } = geo;
     const pitchY = (midi: number) => -midi * rowHeight;
 
     const camera = cameraAt(plan, now);
@@ -308,30 +310,34 @@ export default function ScrollingLane() {
       shownState = state;
       area.dataset.voice = state;
     }
-    // Sparkles start at the cursor and stay where they started on the track, so they trail off
-    // with the notes while they fade.
-    if (effects) {
-      if (state === "on" && (now - sparkleAt >= SPARKLE_EVERY_MS || now < sparkleAt)) {
-        sparkleAt = now;
-        const sparkle = sparkles[nextSparkle]!;
-        nextSparkle = (nextSparkle + 1) % SPARKLES;
-        sparkle.bornAt = now;
-        sparkle.x = now * pxPerMs;
-        sparkle.y = pitchY(cursorPitch.value) + (Math.random() - 0.5) * barHeight * 0.6;
-        // Up or down, a row or two over its life.
-        sparkle.drift = ((Math.random() - 0.5) * rowHeight * 3) / SPARKLE_LIFE_MS;
-      }
-      for (const [index, sparkle] of sparkles.entries()) {
-        const element = sparkleElements[index]!;
-        const age = now - sparkle.bornAt;
-        if (age < 0 || age > SPARKLE_LIFE_MS) {
-          if (element.style.opacity !== "0") element.style.opacity = "0";
-          continue;
+    // The live trail covers the scored fill near the cursor. Put the wide edge on that
+    // trail instead, in track coordinates so it stays at the end of the sung pitch.
+    if (particles) {
+      const head = now * pxPerMs;
+      trailLight?.setAttribute("gradientTransform", `translate(${head} 0)`);
+      if (state === "on") {
+        const target = noteNear(notes, now);
+        if (target.on && target.note && !target.note.freestyle) {
+          particles.trail(now, target.note.note, head, pitchY(cursorPitch.value), geo.barHeight);
         }
-        const life = 1 - age / SPARKLE_LIFE_MS;
-        element.style.opacity = `${life}`;
-        element.style.transform = `translate(${sparkle.x}px, ${sparkle.y + sparkle.drift * age}px) scale(${0.4 + 0.6 * life})`;
       }
+      if (finished) {
+        // Score confirmation can lag the cursor. Only scatter over the visible tail of a long hold.
+        const { target, group } = finished;
+        const start = Math.max(target.startMs, now - BEHIND_MS * 0.85);
+        particles.finish(
+          now,
+          {
+            x: start * pxPerMs,
+            y: pitchY(target.displayMidi),
+            width: (target.endMs - start) * pxPerMs,
+            height: geo.barHeight,
+          },
+          group,
+          target.endMs - target.startMs,
+        );
+      }
+      particles.draw(now);
     }
 
     cursor.style.opacity = live ? "1" : "0.5";
@@ -414,6 +420,7 @@ export default function ScrollingLane() {
                       }}
                     >
                       <SungFill
+                        liveTrail
                         note={group().note}
                         length={group().length}
                         delayedBeat={player.delayedBeat()}
@@ -429,6 +436,24 @@ export default function ScrollingLane() {
           </For>
 
           <svg class="pointer-events-none absolute top-0 left-0 overflow-visible" aria-hidden="true">
+            <Show when={effects}>
+              <defs>
+                <linearGradient
+                  ref={trailLight}
+                  id={trailId}
+                  gradientUnits="userSpaceOnUse"
+                  x1={-barHeight() * 2.45}
+                  x2="0"
+                  y1="0"
+                  y2="0"
+                >
+                  <stop stop-color={player.micColor(500)} />
+                  <stop offset="0.36" stop-color={player.micColor(400)} />
+                  <stop offset="0.87" stop-color={player.micColor(200)} />
+                  <stop offset="1" stop-color="white" />
+                </linearGradient>
+              </defs>
+            </Show>
             {Array.from({ length: TRAIL_STEPS * 2 }, (_, index) => {
               const on = index >= TRAIL_STEPS;
               const step = index % TRAIL_STEPS;
@@ -439,7 +464,7 @@ export default function ScrollingLane() {
                     trailPaths[index] = path;
                   }}
                   fill="none"
-                  stroke={player.micColor(500)}
+                  stroke={effects && on ? `url(#${trailId})` : player.micColor(500)}
                   // Round ends only on the newest part: semi-transparent caps overlapping the
                   // next part would show as beads.
                   stroke-linecap={step === TRAIL_STEPS - 1 ? "round" : "butt"}
@@ -452,19 +477,7 @@ export default function ScrollingLane() {
             })}
           </svg>
 
-          <Show when={effects}>
-            {Array.from({ length: SPARKLES }, (_, index) => (
-              <div
-                ref={(element) => {
-                  sparkleElements[index] = element;
-                }}
-                class="absolute top-0 left-0 -mt-[0.25cqw] -ml-[0.25cqw] size-[0.5cqw] rounded-full opacity-0"
-                style={{
-                  background: `radial-gradient(circle, white 20%, ${player.micColor(300)} 60%, transparent 70%)`,
-                }}
-              />
-            ))}
-          </Show>
+          {particles?.layer}
         </div>
 
         {/* The now-line with a soft wash behind it while singing, and the voice's cursor on it. */}

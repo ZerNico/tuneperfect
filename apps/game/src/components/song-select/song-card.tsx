@@ -1,18 +1,27 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import IconMusic from "~icons/ph/music-notes-fill";
 
 import { cn } from "~/lib/cn";
+import { coverTransition } from "~/lib/round-transition";
 
 interface CoverProps {
   coverUrl: string | null;
   title: string;
   /** Delay loading the image briefly, so fast scrolling doesn't fetch every cover (remote catalogues). */
   lazy?: boolean;
+  selected?: boolean;
 }
 
+// Move the entire selected sleeve, not just the image: the black backing and selection
+// outline must leave the browser snapshot too, in both directions.
+const artwork = (props: CoverProps) => (props.selected ? coverTransition(props.coverUrl) : "none");
+
 function Cover(props: CoverProps) {
-  // Lazy covers wait a moment before loading, the timer restarting if the card stays mounted for another song.
-  const [ready, setReady] = createSignal(() => !props.lazy);
+  // On return the selected art needs to be in the first snapshot. Don't bypass the delay while scrolling.
+  const returning = untrack(
+    () => props.lazy && props.selected && document.documentElement.matches(":active-view-transition-type(artwork)"),
+  );
+  const [ready, setReady] = createSignal(() => !props.lazy || returning);
   createEffect(
     () => props.lazy,
     (lazy) => {
@@ -32,7 +41,13 @@ function Cover(props: CoverProps) {
       }
     >
       {(url) => (
-        <img class="h-full w-full object-cover" src={url()} alt={props.title} draggable={false} decoding="async" />
+        <img
+          class="h-full w-full rounded-[1cqw] object-cover"
+          src={url()}
+          alt={props.title}
+          draggable={false}
+          decoding="async"
+        />
       )}
     </Show>
   );
@@ -59,9 +74,12 @@ export function SongCard(props: SongCardProps) {
     >
       {/* Emphasis changes every frame while scrolling, so it only moves and fades layers: a dark
           overlay instead of a brightness filter, a separate outline instead of recolouring one. */}
-      <div class="relative h-full w-full" style={{ transform: `translateY(${-emphasis() * 0.6}cqw)` }}>
+      <div
+        class="song-art relative h-full w-full"
+        style={{ "--art": artwork(props), transform: `translateY(${-emphasis() * 0.6}cqw)` }}
+      >
         <div class="relative h-full w-full overflow-hidden rounded-[1cqw] bg-black">
-          <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} />
+          <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
           <div class="absolute inset-0 bg-black" style={{ opacity: 0.4 * (1 - emphasis()) }} />
         </div>
         {/* The centred cover gets a white outline, fading in as it arrives; no glow around images. */}
@@ -82,15 +100,16 @@ interface SongGridCardProps extends CoverProps {
 export function SongGridCard(props: SongGridCardProps) {
   return (
     <div
+      style={{ "--art": artwork(props) }}
       class={cn(
-        "relative aspect-square w-full cursor-pointer overflow-hidden rounded-[1cqw] bg-black transition-[translate,scale,filter] duration-200 ease-out active:scale-95",
+        "song-art relative aspect-square w-full cursor-pointer overflow-hidden rounded-[1cqw] bg-black transition-[translate,scale,filter] duration-200 ease-out active:scale-95",
         {
           "-translate-y-[0.4cqw] scale-106 outline-[0.22cqw] outline-white": props.selected,
           "brightness-65": !props.selected,
         },
       )}
     >
-      <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} />
+      <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
     </div>
   );
 }

@@ -1,15 +1,15 @@
 import { createMemo, Show, untrack } from "solid-js";
 
+import { effectsEnabled } from "~/lib/fx";
 import { getGapTolerance } from "~/lib/game/pitch";
 import { t } from "~/lib/i18n";
 import { isRap, type Note } from "~/lib/ultrastar/note";
 import { clamp } from "~/lib/utils/math";
 import { settingsStore } from "~/stores/settings";
 
-/** Clip for a completely filled bar. */
-const FULL_FILL = "none";
-
 interface SungFillProps {
+  /** The scrolling view draws the leading light on its live trail. */
+  liveTrail?: boolean;
   note: Note;
   /** Beats sung so far, which grows while the note is sung. */
   length: number;
@@ -31,24 +31,18 @@ export default function SungFill(props: SungFillProps) {
   // grows with a flat edge, then the rounded end follows. A full bar stops following the beat
   // until it grows by another beat.
   let fillLength = 0;
-  const fillClip = createMemo((previous: string = "") => {
+  const progress = createMemo((previous: number = 0) => {
     const length = props.length;
-    if (previous === FULL_FILL && length === fillLength) {
-      return previous;
-    }
+    if (previous === 100 && length === fillLength) return previous;
     fillLength = length;
-
     const elapsed = props.delayedBeat - firstBeat;
     const filled = clamp((elapsed / length) * 100, 0, 100);
-
-    if (elapsed <= 1) {
-      // One beat's width, revealed by the share filled so far.
-      const visible = filled / length;
-      return visible >= 100 ? FULL_FILL : `inset(0 ${100 - visible}% 0 0)`;
-    }
-
-    return filled >= 100 ? FULL_FILL : `inset(0 ${100 - filled}% 0 0 round 9999px)`;
+    return elapsed <= 1 ? filled / length : filled;
   });
+  const fillClip = () => {
+    if (progress() >= 100) return "none";
+    return `inset(0 ${100 - progress()}% 0 0${props.delayedBeat - firstBeat <= 1 ? "" : " round 9999px"})`;
+  };
 
   const calculateAccuracyPosition = (rawMidi: number, targetMidi: number): number => {
     const tolerance = getGapTolerance(settingsStore.general().difficulty);
@@ -125,6 +119,15 @@ export default function SungFill(props: SungFillProps) {
           }}
           class="relative h-full w-full overflow-hidden rounded-full"
         >
+          {/* The soft leading edge shares the clip's position, not a separate playhead. */}
+          <Show when={!props.liveTrail && effectsEnabled()}>
+            <div
+              class={["absolute inset-0", { "opacity-0 transition-opacity duration-240 ease-out": progress() >= 100 }]}
+              style={{ transform: `translateX(${progress() - 100}%)` }}
+            >
+              <div class="absolute right-0 aspect-[3.5] h-full bg-[linear-gradient(to_left,#fffffff7,#ffffff91_13%,#ffffff40_33%,#ffffff11_64%,transparent)]" />
+            </div>
+          </Show>
           <Show when={accuracyLine()}>
             {(accuracyLine) => (
               <svg
