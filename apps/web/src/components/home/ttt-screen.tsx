@@ -65,13 +65,21 @@ export default function TttScreen() {
   };
 
   // Play while on screen; leaving it stops the loop until it comes back. Keeping still shows the finished game.
+  // `reduced` is true until mounted, so the finished game is cleared again as soon as motion turns out to be fine.
+  let showingStill = false;
   createEffect(
     () => ({ inView: inView(), reduced: reduced() }),
     (state) => {
       if (state.reduced) {
         setBoard(FINAL);
         setStep(MOVES.length);
+        showingStill = true;
         return;
+      }
+      if (showingStill) {
+        showingStill = false;
+        setBoard(Array(9).fill(null));
+        setStep(0);
       }
       if (!state.inView) return;
       const loop = (delay: number) => {

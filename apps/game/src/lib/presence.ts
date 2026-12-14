@@ -48,10 +48,11 @@ export function createPresenceList<T>(
     const present = new Set(current.map(key));
     const expired = gone();
     const next: PresenceRow<T>[] = current.map((item) => ({ item, leaving: false }));
-    // Leaving rows keep their place: after the row that was before them.
+    // Leaving rows keep their place: after the row that was before them. Only a row already leaving can have
+    // expired: keys come back (a medley song removed, added and removed again), and `gone` may still hold one.
     previous.forEach((row, index) => {
       const id = key(row.item);
-      if (present.has(id) || expired.has(id)) return;
+      if (present.has(id) || (row.leaving && expired.has(id))) return;
       const before = index > 0 ? key(previous[index - 1]!.item) : undefined;
       const at = before === undefined ? 0 : next.findIndex((other) => key(other.item) === before) + 1;
       next.splice(at, 0, { item: row.item, leaving: true });
