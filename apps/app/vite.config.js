@@ -1,9 +1,9 @@
 import importMetaEnv from "@import-meta-env/unplugin";
+import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import icons from "unplugin-icons/vite";
 import { defineConfig } from "vite";
-import solidPlugin from "vite-plugin-solid";
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -35,4 +35,7 @@ export default defineConfig({
       : undefined,
   },
   resolve: { alias: { "~": "/src" } },
+  // Only scan the app itself: local scratch pages (like the gitignored *.local folders) aren't part of it.
+  // ui-sdk's components and the core entries the app imports must share one copy of the core.
+  optimizeDeps: { entries: ["index.html"], exclude: ["@ui-sdk/core"] },
 });

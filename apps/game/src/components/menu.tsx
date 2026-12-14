@@ -1,21 +1,8 @@
-import {
-  createEffect,
-  createMemo,
-  createSelector,
-  createSignal,
-  Index,
-  type JSX,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
-import { twMerge } from "tailwind-merge";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
 
 import { createListNavigation } from "~/hooks/list-navigation";
+import { type ClassValue, cn } from "~/lib/cn";
 import { playSound } from "~/lib/sound";
 
 import Button from "./ui/button";
@@ -79,7 +66,7 @@ export interface MenuProps {
   onBack?: () => void;
   gradient?: "gradient-settings" | "gradient-lobby" | "gradient-sing" | "gradient-party";
   layer?: number;
-  class?: string;
+  class?: ClassValue;
   /** Item to start on (e.g. the current choice). Applied once it exists, since items may load later. */
   initialIndex?: number;
 }
@@ -117,8 +104,7 @@ export default function Menu(props: MenuProps) {
     },
   });
 
-  const selectedIndex = () => interactiveIndices()[list.position()] ?? 0;
-  const isSelected = createSelector(selectedIndex);
+  const selectedIndex = createMemo(() => interactiveIndices()[list.position()] ?? 0);
 
   // One glow behind all rows that follows the selection, so it lights up from behind the
   // neighbouring rows instead of lying on top of some of them (the plates' own glow is hidden).
@@ -130,25 +116,36 @@ export default function Menu(props: MenuProps) {
     if (!item || item.type === "custom" || !row) return setGlowBox(undefined);
     setGlowBox({ top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight });
   };
-  createEffect(on([selectedIndex, () => props.items], () => queueMicrotask(placeGlow)));
-  onMount(() => {
+  // After the update: the rows have to be in place to be measured.
+  createEffect(
+    () => [selectedIndex(), props.items],
+    () => {
+      queueMicrotask(placeGlow);
+    },
+  );
+  onSettled(() => {
     const observer = new ResizeObserver(placeGlow);
     if (rows) observer.observe(rows);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
   const select = (index: number) => list.set(Math.max(0, positionOf(index)));
 
   // Jump to the initial item once, as soon as it's there (items may arrive after a query).
   let startApplied = false;
-  createEffect(() => {
-    const start = props.initialIndex;
-    if (startApplied || start === undefined || start >= props.items.length) return;
-    startApplied = true;
-    untrack(() => select(start));
-  });
+  createEffect(
+    () => {
+      const start = props.initialIndex;
+      return start !== undefined && start < props.items.length ? start : undefined;
+    },
+    (start) => {
+      if (startApplied || start === undefined) return;
+      startApplied = true;
+      select(start);
+    },
+  );
 
   return (
-    <div class={twMerge("flex h-full max-h-full w-full grow flex-col", props.class)}>
+    <div class={cn("flex h-full max-h-full w-full grow flex-col", props.class)}>
       <div class="styled-scrollbars flex min-h-0 grow flex-col overflow-y-auto">
         {/* Side padding leaves room for the selection marker. */}
         <div
@@ -157,103 +154,107 @@ export default function Menu(props: MenuProps) {
         >
           {/* By position, not identity: menus that rebuild their items on every change keep their rows
               (and their state and animations) instead of recreating them. */}
-          <Index each={props.items}>
-            {(item, index) => (
-              <Switch>
-                <Match when={ofType(item(), "button")}>
-                  {(item) => (
-                    <Button
-                      ref={list.itemRef(() => positionOf(index))}
-                      class="shrink-0"
-                      layer={props.layer}
-                      gradient={props.gradient || "gradient-settings"}
-                      selected={isSelected(index)}
-                      onClick={() => {
-                        item().action?.();
-                        playSound("confirm");
-                      }}
-                      onMouseEnter={() => select(index)}
-                    >
-                      {item().label}
-                    </Button>
-                  )}
-                </Match>
-                <Match when={ofType(item(), "input")}>
-                  {(item) => (
-                    <Input
-                      ref={list.itemRef(() => positionOf(index))}
-                      class="shrink-0"
-                      layer={props.layer}
-                      gradient={props.gradient || "gradient-settings"}
-                      label={item().label}
-                      value={item().value()}
-                      placeholder={item().placeholder}
-                      onValue={(value) => item().onInput(value)}
-                      selected={isSelected(index)}
-                      onMouseEnter={() => select(index)}
-                      maxLength={item().maxLength}
-                      type={item().inputType}
-                    />
-                  )}
-                </Match>
-                <Match when={ofType(item(), "select")}>
-                  {(item) => (
-                    <Select
-                      ref={list.itemRef(() => positionOf(index))}
-                      class="shrink-0"
-                      layer={props.layer}
-                      gradient={props.gradient || "gradient-settings"}
-                      label={item().label}
-                      value={item().value()}
-                      onChange={(value) => {
-                        item().onChange(value);
-                        playSound("select");
-                      }}
-                      options={resolveOptions(item().options)}
-                      selected={isSelected(index)}
-                      onMouseEnter={() => select(index)}
-                      renderValue={item().renderValue}
-                    />
-                  )}
-                </Match>
-                <Match when={ofType(item(), "slider")}>
-                  {(item) => (
-                    <Slider
-                      ref={list.itemRef(() => positionOf(index))}
-                      class="shrink-0"
-                      layer={props.layer}
-                      gradient={props.gradient || "gradient-settings"}
-                      label={item().label}
-                      value={item().value()}
-                      min={item().min}
-                      max={item().max}
-                      step={item().step}
-                      onInput={(value) => {
-                        item().onInput(value);
-                      }}
-                      selected={isSelected(index)}
-                      onMouseEnter={() => select(index)}
-                      renderValue={item().renderValue}
-                    />
-                  )}
-                </Match>
-                <Match when={ofType(item(), "custom")}>
-                  {(item) => (
-                    <div
-                      ref={list.itemRef(() => positionOf(index))}
-                      class="shrink-0"
-                      onMouseEnter={() => (item().interactive !== false ? select(index) : undefined)}
-                    >
-                      {item().render({
-                        selected: () => isSelected(index),
-                        gradient: () => props.gradient || "gradient-settings",
-                      })}
-                    </div>
-                  )}
-                </Match>
-              </Switch>
-            )}
-          </Index>
+          <For keyed={false} each={props.items}>
+            {(item, index) => {
+              // One memo per row instead of comparing every row's index on each move.
+              const selected = createMemo(() => selectedIndex() === index);
+              return (
+                <Switch>
+                  <Match when={ofType(item(), "button")}>
+                    {(item) => (
+                      <Button
+                        ref={list.itemRef(() => positionOf(index))}
+                        class="shrink-0"
+                        layer={props.layer}
+                        gradient={props.gradient || "gradient-settings"}
+                        selected={selected()}
+                        onClick={() => {
+                          item().action?.();
+                          playSound("confirm");
+                        }}
+                        onMouseEnter={() => select(index)}
+                      >
+                        {item().label}
+                      </Button>
+                    )}
+                  </Match>
+                  <Match when={ofType(item(), "input")}>
+                    {(item) => (
+                      <Input
+                        ref={list.itemRef(() => positionOf(index))}
+                        class="shrink-0"
+                        layer={props.layer}
+                        gradient={props.gradient || "gradient-settings"}
+                        label={item().label}
+                        value={item().value()}
+                        placeholder={item().placeholder}
+                        onValue={(value) => item().onInput(value)}
+                        selected={selected()}
+                        onMouseEnter={() => select(index)}
+                        maxLength={item().maxLength}
+                        type={item().inputType}
+                      />
+                    )}
+                  </Match>
+                  <Match when={ofType(item(), "select")}>
+                    {(item) => (
+                      <Select
+                        ref={list.itemRef(() => positionOf(index))}
+                        class="shrink-0"
+                        layer={props.layer}
+                        gradient={props.gradient || "gradient-settings"}
+                        label={item().label}
+                        value={item().value()}
+                        onChange={(value) => {
+                          item().onChange(value);
+                          playSound("select");
+                        }}
+                        options={resolveOptions(item().options)}
+                        selected={selected()}
+                        onMouseEnter={() => select(index)}
+                        renderValue={item().renderValue}
+                      />
+                    )}
+                  </Match>
+                  <Match when={ofType(item(), "slider")}>
+                    {(item) => (
+                      <Slider
+                        ref={list.itemRef(() => positionOf(index))}
+                        class="shrink-0"
+                        layer={props.layer}
+                        gradient={props.gradient || "gradient-settings"}
+                        label={item().label}
+                        value={item().value()}
+                        min={item().min}
+                        max={item().max}
+                        step={item().step}
+                        onInput={(value) => {
+                          item().onInput(value);
+                        }}
+                        selected={selected()}
+                        onMouseEnter={() => select(index)}
+                        renderValue={item().renderValue}
+                      />
+                    )}
+                  </Match>
+                  <Match when={ofType(item(), "custom")}>
+                    {(item) => (
+                      <div
+                        ref={list.itemRef(() => positionOf(index))}
+                        class="shrink-0"
+                        onMouseEnter={() => (item().interactive !== false ? select(index) : undefined)}
+                      >
+                        {item().render({
+                          selected,
+                          gradient: () => props.gradient || "gradient-settings",
+                        })}
+                      </div>
+                    )}
+                  </Match>
+                </Switch>
+              );
+            }}
+          </For>
           <Show when={glowBox()}>
             {(box) => (
               <div
@@ -268,7 +269,7 @@ export default function Menu(props: MenuProps) {
               >
                 {/* Jumps with the selection and fades in there; sliding made it trail behind fast moves. */}
                 <Show when={selectedIndex() + 1} keyed>
-                  <div class={`size-full animate-glow-in bg-linear-to-r ${props.gradient || "gradient-settings"}`} />
+                  <div class={["size-full animate-glow-in bg-linear-to-r", props.gradient || "gradient-settings"]} />
                 </Show>
               </div>
             )}

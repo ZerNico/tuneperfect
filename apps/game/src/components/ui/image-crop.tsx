@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onMount } from "solid-js";
+import { createEffect, createSignal, onSettled } from "solid-js";
 import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
 import IconF6Key from "~icons/sing/f6-key";
@@ -99,13 +99,11 @@ export default function ImageCrop(props: ImageCropProps) {
     });
   };
 
-  const drawImage = () => {
+  const drawImage = (state: CropState, size: number) => {
     if (!canvasRef || !imageRef) return;
     const ctx = canvasRef.getContext("2d");
     if (!ctx) return;
 
-    const state = cropState();
-    const size = canvasSize();
     ctx.clearRect(0, 0, size, size);
     ctx.drawImage(
       imageRef,
@@ -185,15 +183,16 @@ export default function ImageCrop(props: ImageCropProps) {
     },
   }));
 
-  onMount(() => {
+  onSettled(() => {
     imageRef = new Image();
     loadImage();
   });
 
   createEffect(
-    on(cropState, () => {
-      if (imageRef?.complete) drawImage();
-    }),
+    () => ({ state: cropState(), size: canvasSize() }),
+    ({ state, size }) => {
+      if (imageRef?.complete) drawImage(state, size);
+    },
   );
 
   let isDragging = false;

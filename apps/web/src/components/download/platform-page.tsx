@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
-import { For, type JSX } from "solid-js";
+import { For } from "solid-js";
 import IconCaretLeft from "~icons/ph/caret-left-bold";
 
 import Glow from "~/components/glow";

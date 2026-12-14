@@ -1,9 +1,9 @@
 import { debounce } from "@solid-primitives/scheduled";
-import { createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createSignal, onSettled } from "solid-js";
 
 import { subscribePitchStream } from "~/lib/audio/pitch-stream";
+import { type RecordingLease, recorder } from "~/lib/audio/recorder";
 import { t } from "~/lib/i18n";
-import { native } from "~/lib/native/client";
 
 interface MicLevelMeterProps {
   /** Stable device ID. Preferred over `name` for selecting the device. */
@@ -18,87 +18,44 @@ export default function MicLevelMeter(props: MicLevelMeterProps) {
   const [level, setLevel] = createSignal(0);
   const [active, setActive] = createSignal(false);
 
-  let restarting = false;
-  // A device/channel/gain change while a start is in flight: run start once more afterwards so it isn't dropped.
-  let pendingRestart = false;
+  // The recorder is shared with the game: it serializes starts and stops, and only the newest
+  // owner's release stops it, so a quick device change or leaving the screen can't stop the wrong one.
+  let lease: RecordingLease | undefined;
   // Set on unmount: an in-flight start must not leave the microphone recording.
   let disposed = false;
 
   const startPreview = async () => {
     if (disposed) return;
-    if (restarting) {
-      pendingRestart = true;
-      return;
-    }
-    restarting = true;
+    const name = props.name();
+    if (!name) return;
 
-    try {
-      const name = props.name();
-      if (!name) return;
-
-      // Prefer the stable device id; the backend falls back to name matching
-      // when no id is set (and name is always sent for that fallback).
-      const deviceId = props.deviceId();
-
-      await native.recording.stop().catch(() => {});
-      if (disposed) return;
-
-      const started = await native.recording
-        .start({
-          microphones: [{ deviceId, name, channel: props.channel(), gain: props.gain(), threshold: 0, delay: 0 }],
-          playbackEnabled: false,
-          playbackVolume: 0,
-        })
-        .then(
-          () => true,
-          () => false,
-        );
-
-      if (disposed) {
-        if (started) await native.recording.stop().catch(() => {});
-        return;
-      }
-
-      if (started) {
-        setActive(true);
-      }
-    } finally {
-      restarting = false;
-      if (pendingRestart && !disposed) {
-        pendingRestart = false;
-        void startPreview();
-      }
-    }
+    // Prefer the stable device id; the backend falls back to name matching
+    // when no id is set (and name is always sent for that fallback).
+    const current = recorder.acquire({
+      microphones: [
+        { deviceId: props.deviceId(), name, channel: props.channel(), gain: props.gain(), threshold: 0, delay: 0 },
+      ],
+      playbackEnabled: false,
+      playbackVolume: 0,
+    });
+    lease = current;
+    // Not active until this start is through: a failed replacement mustn't look like it's running.
+    setActive(false);
+    const started = await current.ready.catch(() => false);
+    if (lease !== current || disposed) return;
+    setActive(started);
   };
 
   // oxlint-disable-next-line solid/reactivity
   const debouncedRestart = debounce(startPreview, 300);
 
-  const stopPreview = async () => {
-    debouncedRestart.clear();
-    setActive(false);
-    setLevel(0);
-    await native.recording.stop().catch(() => {});
-  };
-
-  // Restart the recording stream when device or channel changes
+  // Restart the recording stream when the device or channel changes, and for the gain too: it's
+  // baked into the audio processor.
   createEffect(
-    on([() => props.deviceId(), () => props.name(), () => props.channel()], () => {
+    () => [props.deviceId(), props.name(), props.channel(), props.gain()],
+    () => {
       debouncedRestart();
-    }),
-  );
-
-  // Gain is baked into the audio processor, so we need to restart for it too
-  createEffect(
-    on(
-      () => props.gain(),
-      () => {
-        if (active()) {
-          debouncedRestart();
-        }
-      },
-      { defer: true },
-    ),
+    },
   );
 
   // dB scale so quiet sounds are still visible and loud ones don't just max out
@@ -115,10 +72,13 @@ export default function MicLevelMeter(props: MicLevelMeterProps) {
   const DECAY_PER_50_MS = 0.85;
 
   // Levels come with the pitch stream, a batch about every 18 ms while recording.
-  createEffect(() => {
-    if (!active()) return;
+  createEffect(active, (isActive) => {
+    if (!isActive) {
+      setLevel(0);
+      return;
+    }
 
-    const unsubscribe = subscribePitchStream((batch, receivedAt) => {
+    return subscribePitchStream((batch, receivedAt) => {
       let peak = -1;
       for (const frame of batch.frames) if (frame.mic === 0) peak = Math.max(peak, frame.level);
       if (peak < 0) return;
@@ -129,14 +89,12 @@ export default function MicLevelMeter(props: MicLevelMeterProps) {
       peakHold = meter >= peakHold ? meter : peakHold * decay;
       setLevel(peakHold);
     });
-
-    onCleanup(unsubscribe);
   });
 
-  onCleanup(() => {
+  onSettled(() => () => {
     disposed = true;
-    pendingRestart = false;
-    stopPreview();
+    debouncedRestart.clear();
+    void lease?.release();
   });
 
   const percentage = () => level() * 100;

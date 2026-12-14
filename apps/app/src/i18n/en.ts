@@ -165,6 +165,8 @@ const en = {
       "Open your phone's camera app and point it at the QR code shown in the game. The link opens here and joins the lobby.",
   },
   clubs: {
+    loadFailed: "Couldn't load your clubs",
+    invitesLoadFailed: "Couldn't load your invites",
     title: "Clubs",
     yourClubs: "Your Clubs",
     create: "Create Club",
@@ -183,6 +185,7 @@ const en = {
     alreadyMember: "{{ username }} is already a member of this club",
     userNotFound: "User not found",
     detail: {
+      loadFailed: "Couldn't load this club",
       settings: "Club settings",
       memberOptions: "Member options",
       delete: "Delete",
@@ -230,6 +233,7 @@ const en = {
   },
   header: {
     appName: "Tune Perfect",
+    language: "Language",
   },
   nav: {
     profile: "Profile",
@@ -239,6 +243,7 @@ const en = {
     songs: "Songs",
   },
   lobby: {
+    playersLoadFailed: "Couldn't load the players",
     backToLobby: "Back to lobby",
     title: "Lobby",
     connected: "Connected to the game",
@@ -360,6 +365,7 @@ const en = {
     retry: "Retry",
     refresh: "Reload songs",
     noSongs: "The game hasn't shared any songs yet",
+    loadFailed: "Couldn't load the songs from the game",
     noResults: "No songs match your search",
     searchPlaceholder: "Search songs",
     clearSearch: "Clear search",

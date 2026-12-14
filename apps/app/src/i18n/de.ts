@@ -167,6 +167,8 @@ const de: Dict = {
       "Öffne die Kamera-App deines Handys und richte sie auf den QR-Code im Spiel. Der Link öffnet sich hier und tritt der Lobby bei.",
   },
   clubs: {
+    loadFailed: "Deine Clubs konnten nicht geladen werden",
+    invitesLoadFailed: "Deine Einladungen konnten nicht geladen werden",
     title: "Clubs",
     yourClubs: "Deine Clubs",
     create: "Club erstellen",
@@ -185,6 +187,7 @@ const de: Dict = {
     alreadyMember: "{{ username }} ist bereits Mitglied dieses Clubs",
     userNotFound: "Benutzer nicht gefunden",
     detail: {
+      loadFailed: "Dieser Club konnte nicht geladen werden",
       settings: "Club-Einstellungen",
       memberOptions: "Mitglied-Optionen",
       delete: "Löschen",
@@ -233,6 +236,7 @@ const de: Dict = {
   },
   header: {
     appName: "Tune Perfect",
+    language: "Sprache",
   },
   nav: {
     profile: "Profil",
@@ -242,6 +246,7 @@ const de: Dict = {
     songs: "Songs",
   },
   lobby: {
+    playersLoadFailed: "Die Spieler konnten nicht geladen werden",
     backToLobby: "Zurück zur Lobby",
     title: "Lobby",
     connected: "Mit dem Spiel verbunden",
@@ -364,6 +369,7 @@ const de: Dict = {
     retry: "Erneut versuchen",
     refresh: "Songs neu laden",
     noSongs: "Das Spiel hat noch keine Songs geteilt",
+    loadFailed: "Die Songs konnten nicht vom Spiel geladen werden",
     noResults: "Keine Songs passen zu deiner Suche",
     searchPlaceholder: "Songs suchen",
     clearSearch: "Suche leeren",

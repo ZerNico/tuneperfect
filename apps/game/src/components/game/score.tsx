@@ -1,6 +1,7 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import { effectsEnabled } from "~/lib/fx";
+import { type ClassValue, cn } from "~/lib/cn";
+import { effectsEnabledNow } from "~/lib/fx";
 import { useGame } from "~/lib/game/game-context";
 import { usePlayer } from "~/lib/game/player-context";
 import { formatNumber } from "~/lib/i18n";
@@ -20,10 +21,7 @@ const POP_OPTIONS: KeyframeAnimationOptions = { duration: 200, easing: "ease-out
 const RUSH_OPTIONS: KeyframeAnimationOptions = { duration: 300, easing: "ease-out" };
 
 interface ScoreProps {
-  class?: string;
-  classList?: {
-    [k: string]: boolean | undefined;
-  };
+  class?: ClassValue;
 }
 
 export default function Score(props: ScoreProps) {
@@ -51,55 +49,57 @@ export default function Score(props: ScoreProps) {
   const pop = () => {
     // Restarts a running pop.
     popAnimation?.cancel();
-    popAnimation = effectsEnabled()
+    popAnimation = effectsEnabledNow()
       ? scoreRef?.animate(RUSH_KEYFRAMES, RUSH_OPTIONS)
       : scoreRef?.animate(POP_KEYFRAMES, POP_OPTIONS);
   };
 
   // One count-up loop that retargets: the score changes on nearly every sung beat, so starting a
   // fresh tween (closures and a frame chain) each time adds up with four singers.
+  /** What's shown right now, for retargeting without reading the signal back. */
+  let shown = 0;
   let tweenFrom = 0;
   let tweenTo = 0;
   let tweenStart = 0;
   let frame: number | undefined;
-  onCleanup(() => frame !== undefined && cancelAnimationFrame(frame));
+  onCleanup(() => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+  });
 
   const step = (now: number) => {
     const progress = Math.min((now - tweenStart) / TWEEN_DURATION_MS, 1);
-    setDisplayScore(Math.round(tweenFrom + (tweenTo - tweenFrom) * (1 - (1 - progress) ** 3)));
+    shown = Math.round(tweenFrom + (tweenTo - tweenFrom) * (1 - (1 - progress) ** 3));
+    setDisplayScore(shown);
     frame = progress < 1 ? requestAnimationFrame(step) : undefined;
   };
 
-  createEffect(
-    on(targetScore, (target, previousTarget) => {
-      // The tween starts from whatever is shown right now, even mid-tween.
-      tweenFrom = untrack(displayScore);
-      if (target === tweenFrom) {
-        return;
-      }
+  createEffect(targetScore, (target, previousTarget) => {
+    // The tween starts from whatever is shown right now, even mid-tween.
+    tweenFrom = shown;
+    if (target === tweenFrom) {
+      return;
+    }
 
-      // Pop when a meaningful amount of points lands at once.
-      if (previousTarget !== undefined && target - previousTarget > POP_THRESHOLD) {
-        pop();
-      }
+    // Pop when a meaningful amount of points lands at once.
+    if (previousTarget !== undefined && target - previousTarget > POP_THRESHOLD) {
+      pop();
+    }
 
-      tweenTo = target;
-      tweenStart = performance.now();
-      frame ??= requestAnimationFrame(step);
-    }),
-  );
+    tweenTo = target;
+    tweenStart = performance.now();
+    frame ??= requestAnimationFrame(step);
+  });
 
   const isCompact = () => game.playerCount() > 2;
 
   return (
-    <div class={props.class} classList={props.classList}>
+    <div class={cn(props.class)}>
       <p
         ref={scoreRef}
-        class="font-black tracking-[-0.01em] tabular-nums"
-        classList={{
+        class={cn("font-black tracking-[-0.01em] tabular-nums", {
           "text-5xl": !isCompact(),
           "text-3xl": isCompact(),
-        }}
+        })}
         // Digits in the singer's colour.
         style={{ color: player.micColor(500) }}
       >

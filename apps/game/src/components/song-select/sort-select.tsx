@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, For, onSettled } from "solid-js";
 import IconCaretLeft from "~icons/ph/caret-left-fill";
 import IconCaretRight from "~icons/ph/caret-right-fill";
 import IconF6Key from "~icons/sing/f6-key";
@@ -7,6 +7,7 @@ import IconGamepadLB from "~icons/sing/gamepad-lb";
 import IconGamepadRB from "~icons/sing/gamepad-rb";
 
 import type { SortOption } from "~/hooks/use-song-filter";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 
@@ -28,32 +29,31 @@ export function SortSelect(props: SortSelectProps) {
   // No slide on the first placement (or after a resize), only when the selection changes.
   const [animate, setAnimate] = createSignal(false);
 
+  // The option the highlight sits on, for measuring again after a resize.
+  let current: SortOption | undefined;
   const measure = () => {
-    const button = buttons.get(props.selected);
+    const button = current && buttons.get(current);
     if (button) setIndicator({ left: button.offsetLeft, width: button.offsetWidth });
   };
 
-  onMount(() => {
-    measure();
+  createEffect(
+    () => ({ selected: props.selected, effects: effectsEnabled() }),
+    ({ selected, effects }, previous) => {
+      setAnimate(previous !== undefined && previous.selected !== selected && effects);
+      current = selected;
+      measure();
+    },
+  );
+
+  onSettled(() => {
     // Everything is sized in cqw, so the buttons change size with the window.
     const observer = new ResizeObserver(() => {
       setAnimate(false);
       measure();
     });
     if (track) observer.observe(track);
-    onCleanup(() => observer.disconnect());
+    return () => observer.disconnect();
   });
-
-  createEffect(
-    on(
-      () => props.selected,
-      () => {
-        setAnimate(effectsEnabled());
-        measure();
-      },
-      { defer: true },
-    ),
-  );
 
   return (
     <div class="flex items-center gap-[0.6cqw]">
@@ -68,8 +68,9 @@ export function SortSelect(props: SortSelectProps) {
         </button>
         <div ref={track} class="relative flex h-full items-center gap-[0.2cqw]">
           <span
-            class="gradient-sing absolute inset-y-0 rounded-[0.6cqw] bg-linear-to-r"
-            classList={{ "transition-[left,width] duration-250 ease-[cubic-bezier(0.2,0.8,0.2,1)]": animate() }}
+            class={cn("gradient-sing absolute inset-y-0 rounded-[0.6cqw] bg-linear-to-r", {
+              "transition-[left,width] duration-250 ease-[cubic-bezier(0.2,0.8,0.2,1)]": animate(),
+            })}
             style={{
               left: `${indicator()?.left ?? 0}px`,
               width: `${indicator()?.width ?? 0}px`,
@@ -83,11 +84,13 @@ export function SortSelect(props: SortSelectProps) {
                 <button
                   ref={(el) => buttons.set(sortOption, el)}
                   type="button"
-                  class="relative flex h-full cursor-pointer items-center rounded-[0.6cqw] px-[1cqw] text-[1cqw] font-bold transition-[color,scale] duration-200 active:scale-95"
-                  classList={{
-                    "text-white": selected(),
-                    "text-white/60 hover:text-white": !selected(),
-                  }}
+                  class={cn(
+                    "relative flex h-full cursor-pointer items-center rounded-[0.6cqw] px-[1cqw] text-[1cqw] font-bold transition-[color,scale] duration-200 active:scale-95",
+                    {
+                      "text-white": selected(),
+                      "text-white/60 hover:text-white": !selected(),
+                    },
+                  )}
                   onClick={() => props.onSelect(sortOption)}
                 >
                   {t(`sing.sort.${sortOption}`)}

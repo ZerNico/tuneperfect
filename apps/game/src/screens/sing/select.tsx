@@ -1,6 +1,7 @@
+import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
 import IconOffline from "~icons/ph/wifi-slash-bold";
@@ -14,6 +15,8 @@ import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
+import { defaultVoice } from "~/lib/game/duet";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
 import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
@@ -61,12 +64,13 @@ export default function PlayerSelectionScreen() {
 
   const songs = createMemo(() => selectionStore.songs());
 
-  // No staged songs (e.g. refresh/deep-link) — go back.
-  createEffect(() => {
-    if (songs().length === 0) {
-      navigate({ to: "/sing", replace: true });
-    }
-  });
+  // No staged songs (e.g. refresh/deep-link): go back.
+  createEffect(
+    () => songs().length === 0,
+    (empty) => {
+      if (empty) navigate({ to: "/sing", replace: true });
+    },
+  );
 
   const isMedley = createMemo(() => selectionStore.mode() === "medley");
 
@@ -81,43 +85,33 @@ export default function PlayerSelectionScreen() {
 
   const spots = createMemo(() => singerSpots());
 
-  const initializeSlotSelections = () => {
-    const current = spots();
-    const song = songs().length === 1 ? songs()[0] : null;
-    const maxVoice = song ? voiceCount(song) - 1 : 0;
-
-    // Remembered across visits; a local player deleted since then can't sing (or keep scores).
-    const localIds = new Set(localStore.players().map((player) => player.id));
-
-    setSlotSelections((prev) => {
-      const next: (Selection | undefined)[] = current.map((spot, i) => {
-        const existing = prev[i];
-        if (!existing) return undefined;
-        if (isLocalUser(existing.player) && !localIds.has(existing.player.id)) return undefined;
-        // The spot became a phone's (a wired microphone was removed): only lobby members have one.
-        if (spot.kind === "phone" && !canSingOnPhone(existing.player)) return undefined;
-
-        const validVoice = Math.min(existing.voice, maxVoice);
-        return { ...existing, voice: validVoice };
-      });
-
-      return next;
-    });
-  };
-
+  // The remembered selections, checked against the song and spots whenever they change (idempotent: valid ones
+  // stay as they are).
   createEffect(
-    on(
-      [
-        songs,
-        () =>
-          spots()
-            .map((spot) => spot.kind)
-            .join(),
-      ],
-      () => {
-        initializeSlotSelections();
-      },
-    ),
+    () => {
+      const song = songs().length === 1 ? songs()[0] : null;
+      return {
+        phoneSpots: spots().map((spot) => spot.kind === "phone"),
+        // At least voice 0: a song without voices (which shouldn't get here) must not move a remembered one below it.
+        maxVoice: song ? Math.max(0, voiceCount(song) - 1) : 0,
+        // Remembered across visits; a local player deleted since then can't sing (or keep scores).
+        localIds: new Set(localStore.players().map((player) => player.id)),
+      };
+    },
+    ({ phoneSpots, maxVoice, localIds }) => {
+      setSlotSelections((prev) =>
+        phoneSpots.map((phone, i) => {
+          const existing = prev[i];
+          if (!existing) return undefined;
+          if (isLocalUser(existing.player) && !localIds.has(existing.player.id)) return undefined;
+          // The spot became a phone's (a wired microphone was removed): only lobby members have one.
+          if (phone && !canSingOnPhone(existing.player)) return undefined;
+
+          const validVoice = Math.max(0, Math.min(existing.voice, maxVoice));
+          return validVoice === existing.voice ? existing : { ...existing, voice: validVoice };
+        }),
+      );
+    },
   );
 
   const getSlotSelection = (index: number) => slotSelections()[index] ?? null;
@@ -184,10 +178,9 @@ export default function PlayerSelectionScreen() {
 
     if (isMedley()) {
       const queuedSongs = songs().map((song) => {
-        const voices = voiceCount(song);
         const medleyPlayers = players.map((p, i) => ({
           ...p,
-          voice: i % voices,
+          voice: defaultVoice(i, players.length, voiceCount(song)),
         }));
         return { song, players: medleyPlayers, mode: "medley" as const, length };
       });
@@ -437,6 +430,7 @@ function SlotCard(props: SlotCardProps) {
           setPressed(false);
           props.onActivate();
         },
+        cancel: () => setPressed(false),
       },
     },
   }));
@@ -448,14 +442,16 @@ function SlotCard(props: SlotCardProps) {
       type="button"
       onClick={() => props.onActivate()}
       onMouseEnter={() => props.onMouseEnter?.()}
-      class="relative flex h-[27cqh] w-48 cursor-pointer flex-col items-center overflow-hidden rounded-[1.4cqw] p-5 transition-[translate,scale,opacity,filter,outline-color] duration-200 ease-out"
-      classList={{
-        "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
-        "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
-        "focus-glow": props.selected && props.filled,
-        "opacity-70 saturate-75": !props.selected && !props.offline,
-        "border-[0.2cqw] border-dashed": !props.filled,
-      }}
+      class={cn(
+        "relative flex h-[27cqh] w-48 cursor-pointer flex-col items-center overflow-hidden rounded-[1.4cqw] p-5 transition-[translate,scale,opacity,filter,outline-color] duration-200 ease-out",
+        {
+          "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
+          "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
+          "focus-glow": props.selected && props.filled,
+          "opacity-70 saturate-75": !props.selected && !props.offline,
+          "border-[0.2cqw] border-dashed": !props.filled,
+        },
+      )}
       style={{
         background: props.offline
           ? `linear-gradient(180deg, color-mix(in oklch, ${color(700)} 45%, #131525), #171929)`
@@ -487,8 +483,7 @@ function SlotCard(props: SlotCardProps) {
           {(player) => (
             <Avatar
               user={player()}
-              class="h-20 w-20 text-3xl"
-              classList={{ "opacity-40": props.offline }}
+              class={cn("h-20 w-20 text-3xl", { "opacity-40": props.offline })}
               fallbackClass="bg-white/20"
             />
           )}
@@ -584,11 +579,8 @@ interface SelectPlayerPopupProps {
 }
 
 function SelectPlayerPopup(props: SelectPlayerPopupProps) {
-  const [selectedVoice, setSelectedVoice] = createSignal(0);
-
-  createEffect(() => {
-    setSelectedVoice(props.selection?.voice ?? 0);
-  });
+  // Starts at the current selection's voice.
+  const [selectedVoice, setSelectedVoice] = createSignal(() => props.selection?.voice ?? 0);
 
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
 
@@ -610,7 +602,8 @@ function SelectPlayerPopup(props: SelectPlayerPopupProps) {
       username: t("common.players.guest"),
       type: "guest",
     };
-    const lobbyUsers = lobbyQuery.data?.users ?? [];
+    // Not waiting for the lobby: its players join the list once it's there (a pending read would suspend).
+    const lobbyUsers = lobbyQuery.isPending || lobbyQuery.isLoadingError ? [] : (lobbyQuery.data?.users ?? []);
     if (props.phone) return lobbyUsers;
     return [guestUser, ...lobbyStore.localPlayersInLobby(), ...lobbyUsers];
   });

@@ -1,8 +1,10 @@
-import { For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import IconDownload from "~icons/ph/download-simple-bold";
 
 import Button from "~/components/ui/button";
 import Tag from "~/components/ui/tag";
+import { cn } from "~/lib/cn";
 
 interface DownloadCardProps {
   class?: string;
@@ -21,13 +23,18 @@ interface DownloadCardProps {
 export default function DownloadCard(props: DownloadCardProps) {
   return (
     <div
-      class={`relative flex flex-col gap-6 overflow-hidden rounded-[16px] p-6 ${props.class ?? ""}`}
-      classList={{ "bg-white/10 ring-1 ring-white/20": props.recommended, "bg-white/5": !props.recommended }}
+      class={cn(
+        "relative flex flex-col gap-6 overflow-hidden rounded-[16px] p-6",
+        props.recommended ? "bg-white/10 ring-1 ring-white/20" : "bg-white/5",
+        props.class,
+      )}
     >
       <div class="flex items-start gap-4">
         <span
-          class="flex size-12 shrink-0 items-center justify-center rounded-[12px] text-2xl"
-          classList={{ "gradient-settings": props.recommended, "bg-white/10": !props.recommended }}
+          class={cn(
+            "flex size-12 shrink-0 items-center justify-center rounded-[12px] text-2xl",
+            props.recommended ? "gradient-settings" : "bg-white/10",
+          )}
         >
           {props.icon}
         </span>

@@ -1,7 +1,8 @@
-import { createEffect, createMemo, createSignal, on } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import Button from "./button";
@@ -14,48 +15,59 @@ interface ImageCropProps {
   class?: string;
 }
 
-type GestureType = "none" | "drag" | "pinch";
-
 interface CropState {
   scale: number;
   offsetX: number;
   offsetY: number;
-  gesture: GestureType;
-  lastPointer: { x: number; y: number } | null;
-  lastPinch: { distance: number; center: { x: number; y: number } } | null;
 }
 
+/** The gesture in progress. Not reactive: only the crop it produces is drawn. */
+type Gesture =
+  | { type: "none" }
+  | { type: "drag"; lastPointer: { x: number; y: number } }
+  | { type: "pinch"; lastPinch: { distance: number; center: { x: number; y: number } } };
+
+/**
+ * Crops a picture to a square. Until the picture is decoded the editor isn't there (wrap it in `<Loading>`), and a
+ * picture the browser can't decode throws to the nearest `<Errored>`.
+ */
 export default function ImageCrop(props: ImageCropProps) {
   const canvasSize = () => props.resolution ?? 1024;
   let canvasRef: HTMLCanvasElement | undefined;
-  let imageRef: HTMLImageElement | undefined;
 
-  const [cropState, setCropState] = createSignal<CropState>({
-    scale: 1,
-    offsetX: 0,
-    offsetY: 0,
-    gesture: "none",
-    lastPointer: null,
-    lastPinch: null,
+  /** The decoded picture: everything below waits for it. */
+  const image = createMemo(async () => {
+    const img = new Image();
+    img.src = props.imageUrl;
+    await img.decode();
+    return img;
   });
+
+  const getMinimumScale = () => {
+    const img = image();
+    return Math.max(canvasSize() / img.naturalWidth, canvasSize() / img.naturalHeight);
+  };
+
+  /** Starts centred and filling the square, and again for every new picture; then follows zoom and drag. */
+  const [cropState, setCropState] = createSignal<CropState>(() => {
+    const img = image();
+    const scale = getMinimumScale();
+    return {
+      scale,
+      offsetX: (canvasSize() - img.naturalWidth * scale) / 2,
+      offsetY: (canvasSize() - img.naturalHeight * scale) / 2,
+    };
+  });
+  let gesture: Gesture = { type: "none" };
 
   const getDisplayRatio = () => {
     if (!canvasRef) return 2;
     return canvasSize() / canvasRef.getBoundingClientRect().width;
   };
 
-  const getMinimumScale = () => {
-    if (!imageRef) return 0.1;
-    const minScaleX = canvasSize() / imageRef.naturalWidth;
-    const minScaleY = canvasSize() / imageRef.naturalHeight;
-    return Math.max(minScaleX, minScaleY);
-  };
-
   const constrainMovement = (offsetX: number, offsetY: number, scale: number) => {
-    if (!imageRef) return { offsetX, offsetY };
-
-    const imageWidth = imageRef.naturalWidth * scale;
-    const imageHeight = imageRef.naturalHeight * scale;
+    const imageWidth = image().naturalWidth * scale;
+    const imageHeight = image().naturalHeight * scale;
     const minX = canvasSize() - imageWidth;
     const maxX = 0;
     const minY = canvasSize() - imageHeight;
@@ -70,7 +82,6 @@ export default function ImageCrop(props: ImageCropProps) {
   const applyZoom = (newScale: number, centerX?: number, centerY?: number) => {
     setCropState((prev) => {
       const constrainedScale = Math.max(getMinimumScale(), Math.min(5, newScale));
-      if (!imageRef) return { ...prev, scale: constrainedScale };
 
       let newOffsetX = prev.offsetX;
       let newOffsetY = prev.offsetY;
@@ -90,7 +101,6 @@ export default function ImageCrop(props: ImageCropProps) {
       const constrained = constrainMovement(newOffsetX, newOffsetY, constrainedScale);
       return { ...prev, scale: constrainedScale, ...constrained };
     });
-    drawImage();
   };
 
   const applyDrag = (deltaX: number, deltaY: number) => {
@@ -101,7 +111,6 @@ export default function ImageCrop(props: ImageCropProps) {
       const constrained = constrainMovement(newOffsetX, newOffsetY, prev.scale);
       return { ...prev, ...constrained };
     });
-    drawImage();
   };
 
   const getPointerPos = (event: PointerEvent | MouseEvent) => {
@@ -130,70 +139,45 @@ export default function ImageCrop(props: ImageCropProps) {
     if (!canvasRef) return;
 
     canvasRef.setPointerCapture(event.pointerId);
-    setCropState((prev) => ({
-      ...prev,
-      gesture: "drag",
-      lastPointer: getPointerPos(event),
-      lastPinch: null,
-    }));
+    gesture = { type: "drag", lastPointer: getPointerPos(event) };
   };
 
   const handlePointerMove = (event: PointerEvent) => {
-    const state = cropState();
-    if (state.gesture !== "drag" || !state.lastPointer) return;
+    if (gesture.type !== "drag") return;
 
     event.preventDefault();
     const pointer = getPointerPos(event);
-    applyDrag(pointer.x - state.lastPointer.x, pointer.y - state.lastPointer.y);
-    setCropState((prev) => ({ ...prev, lastPointer: pointer }));
+    applyDrag(pointer.x - gesture.lastPointer.x, pointer.y - gesture.lastPointer.y);
+    gesture.lastPointer = pointer;
   };
 
   const handlePointerEnd = (event: PointerEvent) => {
     if (!canvasRef) return;
 
     canvasRef.releasePointerCapture(event.pointerId);
-    setCropState((prev) => ({
-      ...prev,
-      gesture: "none",
-      lastPointer: null,
-      lastPinch: null,
-    }));
+    gesture = { type: "none" };
   };
 
   // Touch event handlers for pinch-to-zoom
   const handleTouchStart = (event: TouchEvent) => {
     if (event.touches.length === 2) {
       event.preventDefault();
-      const pinchInfo = getPinchInfo(event.touches[0], event.touches[1]);
-      setCropState((prev) => ({
-        ...prev,
-        gesture: "pinch",
-        lastPointer: null,
-        lastPinch: pinchInfo,
-      }));
+      gesture = { type: "pinch", lastPinch: getPinchInfo(event.touches[0], event.touches[1]) };
     }
   };
 
   const handleTouchMove = (event: TouchEvent) => {
-    const state = cropState();
-    if (state.gesture !== "pinch" || !state.lastPinch || event.touches.length !== 2) return;
+    if (gesture.type !== "pinch" || event.touches.length !== 2) return;
 
     event.preventDefault();
     const pinchInfo = getPinchInfo(event.touches[0], event.touches[1]);
-    const scaleChange = pinchInfo.distance / state.lastPinch.distance;
-    applyZoom(state.scale * scaleChange, pinchInfo.center.x, pinchInfo.center.y);
-    setCropState((prev) => ({ ...prev, lastPinch: pinchInfo }));
+    const scaleChange = pinchInfo.distance / gesture.lastPinch.distance;
+    applyZoom(cropState().scale * scaleChange, pinchInfo.center.x, pinchInfo.center.y);
+    gesture.lastPinch = pinchInfo;
   };
 
   const handleTouchEnd = (event: TouchEvent) => {
-    if (event.touches.length < 2) {
-      setCropState((prev) => ({
-        ...prev,
-        gesture: "none",
-        lastPointer: null,
-        lastPinch: null,
-      }));
-    }
+    if (event.touches.length < 2) gesture = { type: "none" };
   };
 
   const handleWheel = (event: WheelEvent) => {
@@ -214,44 +198,12 @@ export default function ImageCrop(props: ImageCropProps) {
     applyZoom(newScale, rect.width / 2, rect.height / 2);
   };
 
-  const drawImage = () => {
-    if (!canvasRef || !imageRef) return;
-    const ctx = canvasRef.getContext("2d");
+  const drawImage = (img: HTMLImageElement, state: CropState) => {
+    const ctx = canvasRef?.getContext("2d");
     if (!ctx) return;
-
-    const state = cropState();
     const size = canvasSize();
     ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(
-      imageRef,
-      state.offsetX,
-      state.offsetY,
-      imageRef.naturalWidth * state.scale,
-      imageRef.naturalHeight * state.scale,
-    );
-  };
-
-  const loadImage = () => {
-    if (!imageRef) return;
-    imageRef.onload = () => {
-      if (!imageRef) return;
-      const imageAspect = imageRef.naturalWidth / imageRef.naturalHeight;
-      const initialScale = Math.max(
-        imageAspect > 1 ? canvasSize() / imageRef.naturalHeight : canvasSize() / imageRef.naturalWidth,
-        getMinimumScale(),
-      );
-
-      setCropState({
-        scale: initialScale,
-        offsetX: (canvasSize() - imageRef.naturalWidth * initialScale) / 2,
-        offsetY: (canvasSize() - imageRef.naturalHeight * initialScale) / 2,
-        gesture: "none",
-        lastPointer: null,
-        lastPinch: null,
-      });
-      drawImage();
-    };
-    imageRef.src = props.imageUrl;
+    ctx.drawImage(img, state.offsetX, state.offsetY, img.naturalWidth * state.scale, img.naturalHeight * state.scale);
   };
 
   const handleZoom = (direction: "in" | "out" | number, centerX?: number, centerY?: number) => {
@@ -269,8 +221,6 @@ export default function ImageCrop(props: ImageCropProps) {
   };
 
   const exportCroppedImage = async () => {
-    if (!canvasRef || !imageRef) return;
-
     const cropCanvas = document.createElement("canvas");
     cropCanvas.width = cropCanvas.height = 512;
     const cropCtx = cropCanvas.getContext("2d");
@@ -282,30 +232,25 @@ export default function ImageCrop(props: ImageCropProps) {
     const sourceY = -state.offsetY * scaleRatio;
     const sourceSize = canvasSize() * scaleRatio;
 
-    cropCtx.drawImage(imageRef, sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
+    cropCtx.drawImage(image(), sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
 
     const onCrop = props.onCrop;
     cropCanvas.toBlob((blob) => blob && onCrop(blob), "image/webp", 1.0);
   };
 
-  createEffect(() => {
-    if (props.imageUrl) {
-      imageRef = new Image();
-      loadImage();
-    }
-  });
-
+  // Every change to the crop shows right away: zoom, drag and the initial fit of a new picture.
   createEffect(
-    on(cropState, () => {
-      if (imageRef?.complete) drawImage();
-    }),
+    () => ({ img: image(), state: cropState() }),
+    ({ img, state }) => {
+      drawImage(img, state);
+    },
   );
 
   const currentScale = createMemo(() => cropState().scale);
   const minScale = createMemo(() => getMinimumScale());
 
   return (
-    <div class={`flex flex-col gap-4 ${props.class || ""}`}>
+    <div class={cn("flex flex-col gap-4", props.class)}>
       <div class="flex flex-col items-center gap-4">
         <div class="relative">
           <canvas

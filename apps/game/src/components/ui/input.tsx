@@ -1,8 +1,9 @@
-import { mergeRefs } from "@solid-primitives/refs";
-import { createEffect, createSignal, type Ref } from "solid-js";
-import { Motion, Presence } from "solid-motionone";
+import { createEffect, createMemo, createSignal, type Ref, Show } from "solid-js";
 
-import { keyMode, useNavigation } from "~/hooks/navigation";
+import { keyMode, NavigationGate, useNavigation } from "~/hooks/navigation";
+import { type ClassValue, cn } from "~/lib/cn";
+import { effectsEnabled } from "~/lib/fx";
+import { createPresence } from "~/lib/presence";
 import { useRemoteExtras } from "~/lib/remote";
 
 import MenuRow from "./menu-row";
@@ -15,7 +16,7 @@ interface InputProps {
   onValue?: (value: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  class?: string;
+  class?: ClassValue;
   ref?: Ref<HTMLInputElement>;
   selected?: boolean;
   layer?: number;
@@ -30,11 +31,6 @@ export default function Input(props: InputProps) {
   const layer = () => props.layer || 0;
 
   const [focused, setFocused] = createSignal(false);
-  const [keyboardPosition, setKeyboardPosition] = createSignal<{
-    top: number;
-    left: number;
-    showAbove: boolean;
-  } | null>(null);
   let inputRef!: HTMLInputElement;
 
   const handleFocus = () => {
@@ -74,39 +70,29 @@ export default function Input(props: InputProps) {
     },
   });
 
-  createEffect(() => {
-    if (!props.selected) {
-      inputRef.blur();
-    }
+  const selected = createMemo(() => !!props.selected);
+  createEffect(selected, (isSelected) => {
+    if (!isSelected) inputRef.blur();
   });
 
-  createEffect(() => {
-    if (props.selected && keyMode() === "keyboard") {
-      inputRef.focus();
-    }
+  createEffect(
+    () => props.selected && keyMode() === "keyboard",
+    (focus) => {
+      if (focus) inputRef.focus();
+    },
+  );
+
+  // Where the virtual keyboard goes: below the field, or above it if there's no room below.
+  const keyboardPosition = createMemo(() => {
+    if (!showVirtualKeyboard()) return null;
+    const rect = inputRef.getBoundingClientRect();
+    const keyboardHeight = 300;
+    const gap = rect.height * 0.5;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const showAbove = spaceBelow < keyboardHeight + gap && rect.top > keyboardHeight + gap;
+    return { top: showAbove ? rect.top - keyboardHeight - gap : rect.bottom + gap, left: rect.left };
   });
-
-  createEffect(() => {
-    if (showVirtualKeyboard() && inputRef) {
-      const rect = inputRef.getBoundingClientRect();
-      const viewportHeight = window.innerHeight;
-      const keyboardHeight = 300;
-      const gap = rect.height * 0.5;
-
-      const spaceBelow = viewportHeight - rect.bottom;
-      const spaceAbove = rect.top;
-
-      const showAbove = spaceBelow < keyboardHeight + gap && spaceAbove > keyboardHeight + gap;
-
-      const top = showAbove ? rect.top - keyboardHeight - gap : rect.bottom + gap;
-
-      const left = rect.left;
-
-      setKeyboardPosition({ top, left, showAbove });
-    } else {
-      setKeyboardPosition(null);
-    }
-  });
+  const keyboard = createPresence(keyboardPosition, 200);
 
   return (
     <>
@@ -119,14 +105,17 @@ export default function Input(props: InputProps) {
       >
         <div class="w-full">
           <input
-            ref={mergeRefs(props.ref, (el) => {
-              inputRef = el;
-            })}
+            ref={[
+              props.ref,
+              (el: HTMLInputElement) => {
+                inputRef = el;
+              },
+            ]}
             type={props.type || "text"}
             value={props.value || ""}
             placeholder={props.placeholder}
             aria-label={props.label || props.placeholder}
-            maxLength={props.maxLength}
+            maxlength={props.maxLength}
             onInput={(event) => props.onValue?.(event.currentTarget.value)}
             onFocus={handleFocus}
             onBlur={handleBlur}
@@ -136,22 +125,24 @@ export default function Input(props: InputProps) {
         </div>
       </MenuRow>
 
-      <Presence>
-        {keyboardPosition() && (
-          <Motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            class="fixed z-50"
-            style={{
-              top: `${keyboardPosition()?.top}px`,
-              left: `${keyboardPosition()?.left}px`,
-            }}
+      <Show when={keyboard.value()}>
+        {(position) => (
+          <div
+            class={cn("fixed z-50", {
+              "transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0":
+                effectsEnabled(),
+              "pointer-events-none -translate-y-2.5 opacity-0": keyboard.leaving(),
+              invisible: keyboard.leaving() && !effectsEnabled(),
+            })}
+            style={{ top: `${position().top}px`, left: `${position().left}px` }}
           >
-            <VirtualKeyboard inputRef={inputRef} layer={layer() + 1} onClose={() => inputRef.blur()} />
-          </Motion.div>
+            {/* Closing, it no longer takes input: the field's layer gets it back at once. */}
+            <NavigationGate value={() => !keyboard.leaving()}>
+              <VirtualKeyboard inputRef={inputRef} layer={layer() + 1} onClose={() => inputRef.blur()} />
+            </NavigationGate>
+          </div>
         )}
-      </Presence>
+      </Show>
     </>
   );
 }

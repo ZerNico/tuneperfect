@@ -1,8 +1,13 @@
 import { encodeMicFrames } from "@tuneperfect/webrtc/contracts/game";
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const [connected, setConnected] = createSignal<ReadonlySet<string>>(new Set());
+const [connected, setConnectedSignal] = createSignal<ReadonlySet<string>>(new Set());
+// Signal writes show after a flush; the store reads its own state right away.
+const setConnected = (ids: ReadonlySet<string>) => {
+  setConnectedSignal(ids);
+  flush();
+};
 
 const { phoneMics, watchPhoneMic } = await import("./index");
 // oxlint-disable-next-line solid/reactivity -- read inside the store's memos
@@ -23,6 +28,19 @@ describe("phoneMics", () => {
     expect(phoneMics.state("a")).toEqual({ status: "singing", color: "blue", song });
     phoneMics.setSinging([], null);
     expect(phoneMics.state("a").status).toBe("off");
+  });
+
+  it("lets an older round's release leave a newer round's phones singing", () => {
+    const first = phoneMics.setSinging([{ userId: "a", color: "blue" }], song);
+    phoneMics.setSinging([{ userId: "b", color: "pink" }], song);
+    first();
+    expect(phoneMics.state("a").status).toBe("off");
+    expect(phoneMics.state("b").status).toBe("singing");
+  });
+
+  it("follows the connection source as a function, not as a derived value", () => {
+    expect(typeof phoneMics.isConnected).toBe("function");
+    expect(phoneMics.isConnected("nobody")).toBe(false);
   });
 
   it("keeps timing with each connected phone, not the player or the slot", async () => {

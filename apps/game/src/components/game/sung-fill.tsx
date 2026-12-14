@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 
 import { getGapTolerance } from "~/lib/game/pitch";
 import { t } from "~/lib/i18n";
@@ -25,14 +25,13 @@ interface SungFillProps {
  */
 export default function SungFill(props: SungFillProps) {
   // The initial delayed beat acts as the fixed start reference for this note fill animation.
-  // oxlint-disable-next-line solid/reactivity
-  const firstBeat = props.delayedBeat;
+  const firstBeat = untrack(() => props.delayedBeat);
 
   // How much of the bar is filled, as a clip-path so it repaints without layout. The first beat
   // grows with a flat edge, then the rounded end follows. A full bar stops following the beat
   // until it grows by another beat.
   let fillLength = 0;
-  const fillClip = createMemo((previous: string) => {
+  const fillClip = createMemo((previous: string = "") => {
     const length = props.length;
     if (previous === FULL_FILL && length === fillLength) {
       return previous;
@@ -49,7 +48,7 @@ export default function SungFill(props: SungFillProps) {
     }
 
     return filled >= 100 ? FULL_FILL : `inset(0 ${100 - filled}% 0 0 round 9999px)`;
-  }, "");
+  });
 
   const calculateAccuracyPosition = (rawMidi: number, targetMidi: number): number => {
     const tolerance = getGapTolerance(settingsStore.general().difficulty);

@@ -1,5 +1,4 @@
 import { DEFAULT_PHONE_DELAY_MS } from "@tuneperfect/webrtc/contracts/game";
-import { createSignal } from "solid-js";
 
 import { DeliveryClock } from "~/lib/audio/delivery-clock";
 import { subscribePitchStream } from "~/lib/audio/pitch-stream";
@@ -65,19 +64,30 @@ export interface LivePitchSources {
   phones: readonly { player: number; userId: string; quiet: readonly SongSpan[]; notes: readonly SongSpan[] }[];
 }
 
+export interface LivePitchEvents {
+  /** A phone's applied delay moved (it slews towards what the phone measures). */
+  delay?: (player: number, ms: number) => void;
+}
+
 /**
  * The live pitch, placed in song time: each frame lands where it was sung. Native frames come
  * on the audio clock (mapped through the delivery clock), phones' already on `performance.now()`
  * time. A seek starts the timelines over, since frames from before it would land in the wrong place.
  */
-export function createLivePitch(sources: LivePitchSources): LivePitch {
+export function createLivePitch(sources: LivePitchSources, events?: LivePitchEvents): LivePitch {
   const songClock = new SongClock();
   const delivery = new DeliveryClock();
   const timelines = new Map<number, PitchTimeline>();
   const phones = new Map(
     sources.phones.map(({ player, userId, quiet, notes }) => {
-      const [delay, setDelay] = createSignal(phoneMics.delay(userId) ?? DEFAULT_PHONE_DELAY_MS);
-      const phone = { userId, quiet, notes, delay, setDelay, gate: new RoomGate(quiet, notes) };
+      const phone = {
+        userId,
+        quiet,
+        notes,
+        // Read right after it's set (scoring in the same frame), so it's a plain value.
+        applied: phoneMics.delay(userId) ?? DEFAULT_PHONE_DELAY_MS,
+        gate: new RoomGate(quiet, notes),
+      };
       return [player, phone] as const;
     }),
   );
@@ -94,7 +104,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
       timelines.set(player, timeline);
     }
     const phone = phones.get(player);
-    timeline.push(song, phone ? phone.gate.filter(song, hz, level, phone.delay()) : hz, level);
+    timeline.push(song, phone ? phone.gate.filter(song, hz, level, phone.applied) : hz, level);
   };
 
   const unsubscribers = [
@@ -121,7 +131,7 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
   return {
     timeline: (mic) => timelines.get(mic),
     timeout: (mic) => (phones.has(mic) ? PHONE_STREAM_TIMEOUT_MS : STREAM_TIMEOUT_MS),
-    phoneDelay: (player) => phones.get(player)?.delay(),
+    phoneDelay: (player) => phones.get(player)?.applied,
     frame: (perfMs, songMs, isPlaying) => {
       const epoch = songClock.epoch;
       playing = isPlaying;
@@ -133,12 +143,13 @@ export function createLivePitch(sources: LivePitchSources): LivePitch {
       // song time so dragging the slider never runs the scoring clock backwards.
       const step = seek || previousMs === undefined ? Infinity : Math.max(0, songMs - previousMs) / 4;
       previousMs = songMs;
-      for (const phone of phones.values()) {
+      for (const [player, phone] of phones) {
         if (seek) phone.gate = new RoomGate(phone.quiet, phone.notes);
         const target = phoneMics.delay(phone.userId);
-        const applied = phone.delay();
-        if (target !== undefined && target !== applied)
-          phone.setDelay(Math.max(applied - step, Math.min(applied + step, target)));
+        const applied = phone.applied;
+        if (target === undefined || target === applied) continue;
+        phone.applied = Math.max(applied - step, Math.min(applied + step, target));
+        events?.delay?.(player, phone.applied);
       }
     },
     dispose: () => {

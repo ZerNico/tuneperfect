@@ -1,3 +1,4 @@
+import { type ClassValue, cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import QRCodeView from "./qr-code";
@@ -6,7 +7,7 @@ interface JoinPanelProps {
   code: string;
   /** QR code above the code (side columns) instead of next to it. */
   vertical?: boolean;
-  class?: string;
+  class?: ClassValue;
 }
 
 /** How to join the lobby from a phone: the code in a white tag, the URL and a QR code, straight on the background. */
@@ -15,15 +16,20 @@ export default function JoinPanel(props: JoinPanelProps) {
 
   return (
     <div
-      class={`flex ${props.class ?? ""}`}
-      classList={{
-        "h-full items-center gap-[1.6cqw] py-[1.2cqw]": !props.vertical,
-        "flex-col-reverse items-center gap-[1.2cqw]": props.vertical,
-      }}
+      class={cn(
+        "flex",
+        {
+          "h-full items-center gap-[1.6cqw] py-[1.2cqw]": !props.vertical,
+          "flex-col-reverse items-center gap-[1.2cqw]": props.vertical,
+        },
+        props.class,
+      )}
     >
       <div
-        class="flex flex-col"
-        classList={{ "items-end text-right": !props.vertical, "items-center text-center": props.vertical }}
+        class={cn("flex flex-col", {
+          "items-end text-right": !props.vertical,
+          "items-center text-center": props.vertical,
+        })}
       >
         <span class="text-[0.9cqw] font-bold tracking-[0.2em] text-white/60 uppercase">{t("home.joinLobby")}</span>
         {/* White tag like the title chips; `text-box` centres the letters, and the right padding is

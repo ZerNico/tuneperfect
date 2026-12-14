@@ -1,5 +1,7 @@
-import { createSignal, type JSX, onCleanup, onMount } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, onSettled } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { prefersReducedMotion } from "~/lib/motion";
 
 const EASE = "cubic-bezier(0.22,1,0.36,1)";
@@ -12,7 +14,7 @@ export default function Reveal(props: { children: JSX.Element; class?: string; d
   let element: HTMLDivElement | undefined;
   const [state, setState] = createSignal<"idle" | "hidden" | "shown">("idle");
 
-  onMount(() => {
+  onSettled(() => {
     if (!element || prefersReducedMotion()) return;
     const reached = () => element!.getBoundingClientRect().top < window.innerHeight * 0.94;
     if (reached()) return;
@@ -24,14 +26,13 @@ export default function Reveal(props: { children: JSX.Element; class?: string; d
       window.removeEventListener("scroll", check);
     };
     window.addEventListener("scroll", check, { passive: true });
-    onCleanup(() => window.removeEventListener("scroll", check));
+    return () => window.removeEventListener("scroll", check);
   });
 
   return (
     <div
       ref={element}
-      class={props.class}
-      classList={{ "translate-y-6 opacity-0": state() === "hidden" }}
+      class={cn(state() === "hidden" && "translate-y-6 opacity-0", props.class)}
       style={{
         transition: state() === "idle" ? undefined : `opacity 700ms ${EASE}, translate 700ms ${EASE}`,
         "transition-delay": state() === "shown" ? `${props.delay ?? 0}ms` : undefined,

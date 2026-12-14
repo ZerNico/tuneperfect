@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
@@ -14,24 +14,26 @@ export default function VolumeScreen() {
     navigate({ to: "/settings" });
   };
 
-  const [volume, setVolume] = createSignal(settingsStore.volume());
+  // An editable copy of the volumes, saved as a whole.
+  const [volume, setVolume] = createSignal(() => ({ ...settingsStore.volume() }));
 
   const saveVolume = () => {
     settingsStore.saveVolume(volume());
     onBack();
   };
 
-  const sliders: { key: keyof VolumeSettings; label: string }[] = [
+  const sliders = createMemo((): { key: keyof VolumeSettings; label: string }[] => [
     { key: "master", label: t("settings.sections.volume.master") },
     { key: "game", label: t("settings.sections.volume.game") },
     { key: "preview", label: t("settings.sections.volume.preview") },
     { key: "menu", label: t("settings.sections.volume.menu") },
     { key: "effects", label: t("settings.sections.volume.effects") },
     { key: "micPlayback", label: t("settings.sections.volume.micPlaybackVolume") },
-  ];
+  ]);
 
-  const menuItems: MenuItem[] = [
-    ...sliders.map(({ key, label }): MenuItem => ({
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
+    ...sliders().map(({ key, label }): MenuItem => ({
       type: "slider",
       label,
       value: () => Math.round(volume()[key] * 100),
@@ -47,7 +49,7 @@ export default function VolumeScreen() {
       label: t("settings.save"),
       action: saveVolume,
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -57,7 +59,7 @@ export default function VolumeScreen() {
       }
       footer={<SettingsFooter />}
     >
-      <Menu items={menuItems} onBack={onBack} />
+      <Menu items={menuItems()} onBack={onBack} />
     </Layout>
   );
 }

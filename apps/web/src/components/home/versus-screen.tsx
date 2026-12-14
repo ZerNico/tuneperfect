@@ -1,7 +1,8 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Repeat, Show } from "solid-js";
 import IconDiceFive from "~icons/ph/dice-five-fill";
 
-import { clamp, easeOutQuart, prefersReducedMotion, useFrame, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { clamp, easeOutQuart, useFrame, useInView, useReducedMotion } from "~/lib/motion";
 
 export const SONGS = [
   ["Queen", "Bohemian Rhapsody"],
@@ -46,7 +47,10 @@ export function Cover(props: { index: number }) {
 function Player(props: { name: string; initial: string; avatar: string; gradient: string; joker: string }) {
   return (
     <div
-      class={`flex w-[19cqw] flex-col items-center gap-[1cqw] rounded-[1.6cqw] pt-[2cqw] pb-[1.6cqw] ${props.gradient}`}
+      class={cn(
+        "flex w-[19cqw] flex-col items-center gap-[1cqw] rounded-[1.6cqw] pt-[2cqw] pb-[1.6cqw]",
+        props.gradient,
+      )}
     >
       <span
         class="flex size-[7cqw] items-center justify-center rounded-full text-[3.4cqw] font-bold"
@@ -59,13 +63,13 @@ function Player(props: { name: string; initial: string; avatar: string; gradient
         <span class="flex h-[2cqw] min-w-[2cqw] items-center justify-center rounded-[0.4cqw] bg-white px-[0.3cqw] text-[1cqw] font-bold text-[#101024]">
           {props.joker}
         </span>
-        <For each={[0, 1, 2]}>
+        <Repeat count={3}>
           {() => (
             <span class="flex size-[2cqw] items-center justify-center rounded-[0.4cqw] bg-white/25 text-[1.3cqw]">
               <IconDiceFive />
             </span>
           )}
-        </For>
+        </Repeat>
       </span>
     </div>
   );
@@ -79,12 +83,11 @@ export default function VersusScreen() {
   const [landed, setLanded] = createSignal(true);
   let spin: { from: number; to: number; start?: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let reduced = false;
-  onMount(() => (reduced = prefersReducedMotion()));
-  onCleanup(() => clearTimeout(timer));
+  const reduced = useReducedMotion();
+  onSettled(() => () => clearTimeout(timer));
 
   const roll = () => {
-    if (reduced) return;
+    if (reduced()) return;
     const from = Math.round(position()) % SONGS.length;
     const to = from + SONGS.length * 3 + 1 + Math.floor(Math.random() * (SONGS.length - 1));
     setLanded(false);
@@ -92,9 +95,10 @@ export default function VersusScreen() {
     spin = { from, to };
   };
 
-  createEffect(() => {
-    if (inView() && !spin) roll();
-    if (!inView()) clearTimeout(timer);
+  const playing = createMemo(() => inView() && !reduced());
+  createEffect(playing, (on) => {
+    if (on && !spin) roll();
+    if (!on) clearTimeout(timer);
   });
 
   useFrame((_, now) => {
@@ -145,19 +149,20 @@ export default function VersusScreen() {
           class="absolute top-[1cqw] left-0 flex gap-[1.5cqw]"
           style={{ transform: `translateX(calc(50cqw - ${COVER / 2}cqw - ${position() * STEP}cqw))` }}
         >
-          <For each={Array.from({ length: COVERS })}>
-            {(_, index) => (
+          <Repeat count={COVERS}>
+            {(index) => (
               <div
-                class="size-[11cqw] shrink-0 overflow-hidden rounded-[1.2cqw] transition-[transform,opacity] duration-300 ease-out"
-                classList={{
-                  "-translate-y-[0.6cqw] outline-[0.35cqw] outline-white": landed() && index() === selected(),
-                  "opacity-65": !(landed() && index() === selected()),
-                }}
+                class={cn(
+                  "size-[11cqw] shrink-0 overflow-hidden rounded-[1.2cqw] transition-[transform,opacity] duration-300 ease-out",
+                  landed() && index === selected()
+                    ? "-translate-y-[0.6cqw] outline-[0.35cqw] outline-white"
+                    : "opacity-65",
+                )}
               >
-                <Cover index={index()} />
+                <Cover index={index} />
               </div>
             )}
-          </For>
+          </Repeat>
         </div>
       </div>
 

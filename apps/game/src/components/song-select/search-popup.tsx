@@ -1,5 +1,4 @@
-import { onMount, Show } from "solid-js";
-import { Motion } from "solid-motionone";
+import { Show, onSettled } from "solid-js";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
 import IconF6Key from "~icons/sing/f6-key";
@@ -72,8 +71,8 @@ export function SearchPopup(props: SearchPopupProps) {
     },
   });
 
-  onMount(() => {
-    searchRef?.focus();
+  onSettled(() => {
+    searchRef.focus();
   });
 
   const currentScopeLabel = () =>
@@ -81,12 +80,8 @@ export function SearchPopup(props: SearchPopupProps) {
 
   return (
     <div class="absolute top-full left-0 z-20 mt-2" ref={popupRef}>
-      <Motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        class="w-96 rounded-2xl glass p-4 text-white"
-      >
+      {/* Slides in once opened; closing removes it at once (it's unmounted with its navigation). */}
+      <div class="w-96 rounded-2xl glass p-4 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -134,7 +129,7 @@ export function SearchPopup(props: SearchPopupProps) {
             <VirtualKeyboard inputRef={searchRef} layer={1} onClose={props.onClose} />
           </div>
         </Show>
-      </Motion.div>
+      </div>
     </div>
   );
 }

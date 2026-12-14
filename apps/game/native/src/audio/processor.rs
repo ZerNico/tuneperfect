@@ -7,9 +7,9 @@ use ringbuf::{
     HeapCons, HeapProd, HeapRb,
 };
 
-use tuneperfect_pitch::{Analyzer, Frame};
 use super::clock::{now_ns, SampleClock};
 use super::types::MicrophoneOptions;
+use tuneperfect_pitch::{Analyzer, Frame};
 
 /// Window size for a single pitch computation, decoupled from song BPM.
 /// 2048 samples (~43 ms at 48 kHz) covers the whole singable range down to

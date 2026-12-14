@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
-import { For, type JSX } from "solid-js";
+import { For } from "solid-js";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
 
 import { PLATFORMS } from "~/lib/platform";

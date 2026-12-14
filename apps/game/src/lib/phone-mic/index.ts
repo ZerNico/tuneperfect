@@ -1,4 +1,3 @@
-import { ReactiveMap } from "@solid-primitives/map";
 import {
   type CaptureStatus,
   decodeMicFrames,
@@ -7,10 +6,10 @@ import {
   type MicHint,
   type MicState,
 } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 
-// Timing belongs to this watch, not the account. Another phone can reconnect as the same user.
-const watching = new ReactiveMap<string, { delayMs: number }>();
+import { watchState } from "~/lib/utils/watch-state";
+
 export type MicProblem = "offline" | "starting" | "needs-tap" | "denied" | "unavailable";
 
 /**
@@ -52,21 +51,42 @@ const toAssignments = (singers: readonly PhoneSinger[], song: PhoneSong | null) 
   new Map(singers.map((singer) => [singer.userId, { color: singer.color, song }]));
 
 function createPhoneMics() {
-  const [isConnected, setIsConnected] = createSignal<(userId: string) => boolean>(() => false);
+  // Plain maps are the truth (frames and clock calls read them right away); a version signal per
+  // kind of change lets reactive readers follow them. Both are bookkeeping that is also written
+  // while a round's screen is torn down (its release), hence `ownedWrite`.
+  const [singingVersion, bumpSinging] = createSignal(0, { ownedWrite: true });
+  const [problemsVersion, bumpProblems] = createSignal(0, { ownedWrite: true });
+  const [watchingVersion, bumpWatching] = createSignal(0, { ownedWrite: true });
+  // Boxed: a function as a signal's value would be taken for an updater.
+  const [connection, setConnection] = createSignal(
+    { isConnected: (_userId: string): boolean => false },
+    { ownedWrite: true },
+  );
+
+  // Timing belongs to the watch, not the account. Another phone can reconnect as the same user.
+  const watching = new Map<string, { delayMs: number }>();
   /** Phones singing in the round that's running. */
-  const [singing, setSingingMap] = createSignal<ReadonlyMap<string, Assignment>>(new Map());
+  let singing: ReadonlyMap<string, Assignment> = new Map();
 
   const listeners = new Map<string, Set<PhoneFrameListener>>();
   /** When the latest frame came from each singing phone. */
   const lastFrameAt = new Map<string, number>();
-  const problems = new ReactiveMap<string, MicProblem>();
+  const problems = new Map<string, MicProblem>();
   const reports = new Map<string, CaptureStatus>();
   type Feedback = () => { threshold: number; hint?: MicHint };
   const feedback = new Map<string, Feedback>();
-  const connected = (userId: string) => isConnected()(userId) && watching.has(userId);
+  let checkTimer: ReturnType<typeof setInterval> | undefined;
 
-  const assignment = (userId: string) => singing().get(userId);
-  const isMicrophone = (userId: string) => assignment(userId) !== undefined;
+  const connected = (userId: string) => {
+    watchingVersion();
+    return connection().isConnected(userId) && watching.has(userId);
+  };
+
+  const assignment = (userId: string) => {
+    singingVersion();
+    return singing.get(userId);
+  };
+  const isMicrophone = (userId: string) => singing.has(userId);
 
   const state = (userId: string): MicState => {
     const current = assignment(userId);
@@ -74,27 +94,37 @@ function createPhoneMics() {
     return { status: "singing", color: current.color, song: current.song };
   };
 
-  // Only actual frames establish readiness, not a running AudioContext on its own.
-  createEffect(() => {
-    const current = singing();
+  const setProblem = (id: string, problem: MicProblem | undefined) => {
+    if (problems.get(id) === problem) return;
+    if (problem) problems.set(id, problem);
+    else problems.delete(id);
+    bumpProblems((version) => version + 1);
+  };
+
+  /** Starts over watching the singing phones; only actual frames establish readiness, not a running AudioContext. */
+  const assign = (next: ReadonlyMap<string, Assignment>) => {
+    singing = next;
+    bumpSinging((version) => version + 1);
+    clearInterval(checkTimer);
+    checkTimer = undefined;
     lastFrameAt.clear();
     reports.clear();
     problems.clear();
-    if (!current.size) return;
+    for (const id of next.keys()) problems.set(id, "starting");
+    bumpProblems((version) => version + 1);
+    if (!next.size) return;
     const since = performance.now();
-    for (const id of current.keys()) problems.set(id, "starting");
-    const timer = setInterval(() => {
+    checkTimer = setInterval(() => {
       const now = performance.now();
-      for (const id of current.keys()) {
+      for (const id of next.keys()) {
         const last = lastFrameAt.get(id);
         const status = reports.get(id);
-        if (status === "denied" || status === "needs-tap" || status === "unavailable") problems.set(id, status);
-        else if (last !== undefined && now - last <= PAUSED_AFTER_MS) problems.delete(id);
-        else problems.set(id, last === undefined && now - since < STARTUP_MS ? "starting" : "unavailable");
+        if (status === "denied" || status === "needs-tap" || status === "unavailable") setProblem(id, status);
+        else if (last !== undefined && now - last <= PAUSED_AFTER_MS) setProblem(id, undefined);
+        else setProblem(id, last === undefined && now - since < STARTUP_MS ? "starting" : "unavailable");
       }
     }, PAUSED_CHECK_MS);
-    onCleanup(() => clearInterval(timer));
-  });
+  };
 
   /** A `game-mic` message from `userId`'s phone. */
   const receive = (userId: string, data: ArrayBuffer, receivedAt: number) => {
@@ -132,12 +162,17 @@ function createPhoneMics() {
      */
     setSinging: (singers: readonly PhoneSinger[], song: PhoneSong | null) => {
       const assignments = toAssignments(singers, song);
-      setSingingMap(assignments);
+      assign(assignments);
       return () => {
-        if (singing() === assignments) setSingingMap(new Map());
+        if (singing === assignments) assign(new Map());
       };
     },
-    problem: (userId: string): MicProblem | undefined => (connected(userId) ? problems.get(userId) : "offline"),
+    problem: (userId: string): MicProblem | undefined => {
+      if (!connected(userId)) return "offline";
+      problemsVersion();
+      return problems.get(userId);
+    },
+    /** The phone's delay, kept current by its clock calls (not reactive: the round polls it every frame). */
     delay: (userId: string) => watching.get(userId)?.delayMs,
     sync: (userId: string, input?: MicClockInput) => {
       const watch = watching.get(userId);
@@ -148,7 +183,18 @@ function createPhoneMics() {
     },
     isConnected: connected,
     /** Tells which phones are connected (reactively); the WebRTC store sets it, it can't be imported from here. */
-    setConnectedSource: (source: (userId: string) => boolean) => setIsConnected(() => source),
+    setConnectedSource: (source: (userId: string) => boolean) => setConnection({ isConnected: source }),
+    /** Registers a phone's watch; returns its end, which leaves a newer watch of the same user alone. */
+    watch: (userId: string) => {
+      const watch = { delayMs: DEFAULT_PHONE_DELAY_MS };
+      watching.set(userId, watch);
+      bumpWatching((version) => version + 1);
+      return () => {
+        if (watching.get(userId) !== watch) return;
+        watching.delete(userId);
+        bumpWatching((version) => version + 1);
+      };
+    },
   };
 }
 
@@ -156,42 +202,11 @@ export const phoneMics = createRoot(createPhoneMics);
 
 /** `userId`'s microphone state for their phone, now and after every change, until `signal` aborts. */
 export async function* watchPhoneMic(userId: string, signal?: AbortSignal): AsyncGenerator<MicState> {
-  let pending: MicState | undefined;
-  let sent = "";
-  let wake: (() => void) | undefined;
-
-  const dispose = createRoot((dispose) => {
-    createEffect(() => {
-      const state = phoneMics.state(userId);
-      const serialized = JSON.stringify(state);
-      if (serialized === sent) return;
-      sent = serialized;
-      pending = state;
-      wake?.();
-    });
-    return dispose;
-  });
   // A reconnect can start a new watch before the old one has finished closing.
-  const watch = { delayMs: DEFAULT_PHONE_DELAY_MS };
-  watching.set(userId, watch);
-  const onAbort = () => wake?.();
-  signal?.addEventListener("abort", onAbort);
-
+  const end = phoneMics.watch(userId);
   try {
-    for (;;) {
-      if (signal?.aborted) return;
-      if (!pending) {
-        await new Promise<void>((resolve) => (wake = resolve));
-        wake = undefined;
-        continue;
-      }
-      const next = pending;
-      pending = undefined;
-      yield next;
-    }
+    yield* watchState(() => phoneMics.state(userId), { signal });
   } finally {
-    if (watching.get(userId) === watch) watching.delete(userId);
-    signal?.removeEventListener("abort", onAbort);
-    dispose();
+    end();
   }
 }

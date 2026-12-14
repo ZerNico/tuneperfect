@@ -186,3 +186,41 @@ describe("getTier", () => {
     expect(getTier(10_000).stars).toBe(1);
   });
 });
+
+describe("getRoundTotalScore", () => {
+  // Nine normal beats and one golden beat: 90 + 20 points plus 10 bonus, 120 in all.
+  const nineAndGolden: Voice = {
+    phrases: [
+      {
+        disappearBeat: 10,
+        notes: [
+          { type: "Normal", startBeat: 0, length: 9, text: "", txtPitch: 0, midiNote: 60 },
+          { type: "Golden", startBeat: 9, length: 1, text: "", txtPitch: 0, midiNote: 60 },
+        ],
+      },
+    ],
+  };
+
+  it("gives equal raw scores the same total, however they were earned", () => {
+    const normalOnly = getRoundTotalScore({ normal: 30, golden: 0, bonus: 0 }, nineAndGolden);
+    const withGolden = getRoundTotalScore({ normal: 10, golden: 20, bonus: 0 }, nineAndGolden);
+    expect(normalOnly).toBe(25_000);
+    expect(withGolden).toBe(25_000);
+  });
+
+  it("gives a perfect song exactly the maximum", () => {
+    // Five normal and two golden beats: separately normalized parts added up to 99,999.
+    const voice: Voice = {
+      phrases: [
+        {
+          disappearBeat: 7,
+          notes: [
+            { type: "Normal", startBeat: 0, length: 5, text: "", txtPitch: 0, midiNote: 60 },
+            { type: "Golden", startBeat: 5, length: 2, text: "", txtPitch: 0, midiNote: 60 },
+          ],
+        },
+      ],
+    };
+    expect(getRoundTotalScore(getMaxScore(voice), voice)).toBe(100_000);
+  });
+});

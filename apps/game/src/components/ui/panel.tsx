@@ -1,16 +1,16 @@
-import { type JSX, type Ref, splitProps } from "solid-js";
-import { Dynamic } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import type { JSX } from "@solidjs/web";
+import { Dynamic } from "@solidjs/web";
+import { omit, type Ref } from "solid-js";
+
+import { type ClassValue, cn } from "~/lib/cn";
 
 export interface PanelProps {
   as?: "div" | "span" | "button";
   /** Classes for the panel itself: layout, padding, text. */
-  class?: string;
-  classList?: Record<string, boolean | undefined>;
+  class?: ClassValue;
   style?: JSX.CSSProperties;
   /** Classes for the surface behind the content: background, ring, shadow, rounding. */
-  surface?: string;
-  surfaceClassList?: Record<string, boolean | undefined>;
+  surface?: ClassValue;
   surfaceStyle?: JSX.CSSProperties;
   /** Drawn inside the surface (and clipped by it, with `overflow-hidden`), e.g. fills or gradient layers. */
   surfaceContent?: JSX.Element;
@@ -32,34 +32,18 @@ export interface PanelProps {
  * animate, and content can overflow it (markers, stickers).
  */
 export default function Panel(props: PanelProps) {
-  const [local, rest] = splitProps(props, [
-    "as",
-    "class",
-    "surface",
-    "surfaceClassList",
-    "surfaceStyle",
-    "surfaceContent",
-    "ref",
-    "children",
-  ]);
+  const rest = omit(props, "as", "class", "surface", "surfaceStyle", "surfaceContent", "ref", "children");
 
   return (
-    <Dynamic
-      component={local.as ?? "div"}
-      // Solid hands component refs down as setter functions.
-      ref={local.ref as ((el: HTMLElement) => void) | undefined}
-      class={twMerge("relative isolate", local.class)}
-      {...rest}
-    >
+    <Dynamic component={props.as ?? "div"} ref={props.ref} class={cn("relative isolate", props.class)} {...rest}>
       <span
         aria-hidden="true"
-        class={twMerge("pointer-events-none absolute inset-0 -z-10 block", local.surface)}
-        classList={local.surfaceClassList}
-        style={local.surfaceStyle}
+        class={cn("pointer-events-none absolute inset-0 -z-10 block", props.surface)}
+        style={props.surfaceStyle}
       >
-        {local.surfaceContent}
+        {props.surfaceContent}
       </span>
-      {local.children}
+      {props.children}
     </Dynamic>
   );
 }

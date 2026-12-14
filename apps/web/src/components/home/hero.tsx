@@ -1,17 +1,18 @@
 import DownloadButton from "~/components/download-button";
 import Glow from "~/components/glow";
+import { cn } from "~/lib/cn";
 
 function Note(props: { class: string; color: string; golden?: boolean; delay: number; duration: number }) {
   return (
     <div
-      class={`absolute h-[clamp(1.25rem,2.4vw,2.35rem)] rounded-full border-2 p-[3px] lg:border-[3px] lg:p-1 ${props.class}`}
-      classList={{
-        "border-yellow-300 bg-yellow-300/20": props.golden,
-        "border-white bg-black/30": !props.golden,
-      }}
+      class={cn(
+        "absolute h-[clamp(1.25rem,2.4vw,2.35rem)] rounded-full border-2 p-[3px] lg:border-[3px] lg:p-1",
+        props.golden ? "border-yellow-300 bg-yellow-300/20" : "border-white bg-black/30",
+        props.class,
+      )}
     >
       <div
-        class={`size-full origin-left rounded-full motion-safe:animate-[fill-note_linear_both] ${props.color}`}
+        class={cn("size-full origin-left rounded-full motion-safe:animate-[fill-note_linear_both]", props.color)}
         style={{ "animation-delay": `${props.delay}ms`, "animation-duration": `${props.duration}ms` }}
       />
     </div>

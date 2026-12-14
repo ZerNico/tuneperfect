@@ -4,7 +4,7 @@ import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
 
 import Button from "~/components/ui/button";
-import Sheet from "~/components/ui/sheet";
+import Dialog from "~/components/ui/dialog";
 import { t } from "~/lib/i18n";
 import { phoneTiming } from "~/lib/phone-timing";
 
@@ -17,7 +17,7 @@ export default function PhoneTimingSheet(props: {
   const stepButton =
     "flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-white/10 text-xl transition-colors active:bg-white/20 disabled:opacity-30";
   return (
-    <Sheet aboveOverlay open={props.open} onOpenChange={props.onOpenChange} title={t("mic.settings")}>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} title={t("mic.settings")}>
       <div class="flex flex-col gap-5 pt-1 [@media(max-height:500px)]:gap-2">
         <div class="flex items-center justify-between gap-4">
           <button
@@ -75,6 +75,6 @@ export default function PhoneTimingSheet(props: {
           {t("mic.resetDelay", { delay: DEFAULT_PHONE_DELAY_MS })}
         </Button>
       </div>
-    </Sheet>
+    </Dialog>
   );
 }

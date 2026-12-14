@@ -1,48 +1,24 @@
 import { createSignal } from "solid-js";
 
-import { generateMatchups, type Matchup } from "~/lib/party/versus/matchup";
+import type { DuelResult } from "~/lib/party/common";
+import { generateMatchups } from "~/lib/party/versus/matchup";
+import * as rules from "~/lib/party/versus/rounds";
 import type { User } from "~/lib/types";
 import type { LocalSong } from "~/lib/ultrastar/song";
 import { toShuffled } from "~/lib/utils/array";
 
-export interface Settings {
-  jokers: number;
-}
-
-export interface Round {
-  result: "win" | "lose" | "draw";
-  score: number;
-}
-
-export interface State {
-  players: User[];
-  rounds: Record<User["id"], Round[]>;
-  matchups: Matchup[];
-  playedSongs: LocalSong[];
-  /** Hashes of songs that failed to play (in a round or as the preview); they're never picked again. */
-  failedSongs: string[];
-  playing: boolean;
-}
+export type { Round, Settings, State } from "~/lib/party/versus/rounds";
 
 function createVersusStore() {
-  const [settings, setSettings] = createSignal<Settings>();
-  const [state, setState] = createSignal<State>({
-    players: [],
-    rounds: {},
-    matchups: [],
-    playedSongs: [],
-    failedSongs: [],
-    playing: false,
-  });
+  const [settings, setSettings] = createSignal<rules.Settings>();
+  const [state, setState] = createSignal<rules.State>(rules.emptyState());
 
-  const startRound = (settings: Settings, players: User[]) => {
+  const startRound = (settings: rules.Settings, players: User[]) => {
     setSettings(settings);
     setState({
+      ...rules.emptyState(),
       players,
-      rounds: {},
       matchups: generateMatchups(toShuffled(players)),
-      playedSongs: [],
-      failedSongs: [],
       playing: true,
     });
   };
@@ -59,9 +35,12 @@ function createVersusStore() {
   };
 
   const markSongFailed = (song: LocalSong) => {
-    setState((state) =>
-      state.failedSongs.includes(song.hash) ? state : { ...state, failedSongs: [...state.failedSongs, song.hash] },
-    );
+    setState((state) => rules.markSongFailed(state, song));
+  };
+
+  /** Applies the result of the round the current matchup sang. */
+  const resolveDuel = (result: DuelResult) => {
+    setState((state) => rules.resolveDuel(state, result));
   };
 
   return {
@@ -73,6 +52,7 @@ function createVersusStore() {
     continueRound,
     addPlayedSong,
     markSongFailed,
+    resolveDuel,
   };
 }
 

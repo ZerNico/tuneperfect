@@ -1,7 +1,7 @@
-import { createMemo, For, onCleanup, onMount, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { createMemo, For, onSettled, Show } from "solid-js";
 import IconCrown from "~icons/ph/crown-fill";
 
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { formatNumber } from "~/lib/i18n";
 import type { User } from "~/lib/types";
@@ -29,8 +29,7 @@ interface RankedHighscore extends Highscore {
 
 interface HighscoreListProps {
   scores: Highscore[];
-  class?: string;
-  classList?: Record<string, boolean>;
+  class?: ClassValue;
 }
 
 export default function HighscoreList(props: HighscoreListProps) {
@@ -102,26 +101,29 @@ export default function HighscoreList(props: HighscoreListProps) {
     });
   };
 
-  onMount(() => after(3000, scroll));
-
-  onCleanup(() => {
-    alive = false;
-    clearTimeout(timer);
+  onSettled(() => {
+    after(3000, scroll);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   });
 
   return (
-    <div class={twMerge("relative h-full w-100", props.class)}>
+    <div class={cn("relative h-full w-100", props.class)}>
       <div ref={containerRef} class="styled-scrollbars absolute flex h-full w-full flex-col overflow-y-auto">
         <div class="flex min-h-full flex-col justify-center-safe gap-2 px-2">
           <div class="flex flex-col gap-1">
             <For each={rankedScores()}>
               {(score, index) => (
                 <div
-                  class="flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.7cqw] bg-black/30 px-3 text-base font-bold"
-                  classList={{
-                    "animate-title-in": effectsEnabled(),
-                    "ring-[0.12cqw] ring-yellow-300/70 ring-inset": score.rank === 1,
-                  }}
+                  class={cn(
+                    "flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.7cqw] bg-black/30 px-3 text-base font-bold",
+                    {
+                      "animate-title-in": effectsEnabled(),
+                      "ring-[0.12cqw] ring-yellow-300/70 ring-inset": score.rank === 1,
+                    },
+                  )}
                   style={{ "animation-delay": `${Math.min(index(), 8) * 40}ms` }}
                 >
                   <span class="w-5 shrink-0 text-center font-black" style={{ color: rankText(score.rank) }}>

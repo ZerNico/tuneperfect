@@ -1,6 +1,7 @@
-import { createSignal, For, Index, onMount, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
-import { clamp, prefersReducedMotion, useFrame, useInView } from "~/lib/motion";
+import { cn } from "~/lib/cn";
+import { clamp, useFrame, useInView, useReducedMotion } from "~/lib/motion";
 
 import { SHOTS } from "./screen";
 
@@ -107,11 +108,12 @@ const mic = (singer: Singer) => `var(--color-${singer.color}-500)`;
 function Lyrics(props: { position: "top" | "bottom"; singer: Singer; line: Note[]; next: Note[]; sung: number }) {
   return (
     <div
-      class="absolute inset-x-0 bg-black/65 text-center"
-      classList={{
-        "top-0 rounded-b-[1cqw] pt-[0.7cqw] pb-[0.45cqw]": props.position === "top",
-        "bottom-0 rounded-t-[1cqw] pt-[0.8cqw] pb-[1cqw]": props.position === "bottom",
-      }}
+      class={cn(
+        "absolute inset-x-0 bg-black/65 text-center",
+        props.position === "top"
+          ? "top-0 rounded-b-[1cqw] pt-[0.7cqw] pb-[0.45cqw]"
+          : "bottom-0 rounded-t-[1cqw] pt-[0.8cqw] pb-[1cqw]",
+      )}
     >
       <div class="text-[2.4cqw] leading-snug font-bold">
         <For each={props.line}>
@@ -158,8 +160,7 @@ export default function SingScreen() {
   let finished = new Set<number>();
   let eventId = 0;
   let clock: number | undefined;
-  let reduced = false;
-  onMount(() => (reduced = prefersReducedMotion()));
+  const reduced = useReducedMotion();
 
   const current = () => LINES[line()]!;
   const next = () => LINES[(line() + 1) % LINES.length]!;
@@ -167,46 +168,57 @@ export default function SingScreen() {
   const sung = () => clamp(progress() / SUNG);
   const take = (singer: Singer) => singer.lines[line()]!;
 
-  useFrame((_, now) => {
-    if (reduced) return;
-    lineStart ??= now - progress() * LINE_MS;
-    // Frames pause off screen: cap the step so the clock doesn't jump when it comes back.
-    const step = Math.min(now - (clock ?? now), 100);
-    clock = now;
-    setElapsed((value) => (value + step) % SONG_MS);
-    let value = (now - lineStart) / LINE_MS;
-    if (value >= 1) {
-      setLine((index) => (index + 1) % LINES.length);
-      setRated(null);
-      finished = new Set();
-      lineStart = now;
-      value = 0;
-    }
-    const before = sung();
-    setProgress(value);
-    const gained = sung() > before && sung() < 1 ? sung() - before : 0;
-    current().forEach((note, index) => {
-      if (finished.has(index) || sung() < note.start + note.length) return;
-      finished.add(index);
-      for (const lane of lanes) {
-        const count = lane.combo().hit ? lane.combo().combo : 0;
-        lane.setCombo(
-          (take(lane.singer).slips?.[index] ?? 1) > 0.5
-            ? { id: ++eventId, combo: count + 1, hit: true }
-            : { id: ++eventId, combo: 0, hit: false, broken: count },
-        );
+  // Signal writes only become readable after a flush, so each frame works on locals and writes once.
+  useFrame(
+    (_, now) => {
+      lineStart ??= now - progress() * LINE_MS;
+      // Frames pause off screen: cap the step so the clock doesn't jump when it comes back.
+      const step = Math.min(now - (clock ?? now), 100);
+      clock = now;
+      setElapsed((value) => (value + step) % SONG_MS);
+
+      let index = line();
+      let value = (now - lineStart) / LINE_MS;
+      let before = sung();
+      let wasRated = rated() === index;
+      if (value >= 1) {
+        index = (index + 1) % LINES.length;
+        setLine(index);
+        setRated(null);
+        finished = new Set();
+        lineStart = now;
+        value = 0;
+        before = 0;
+        wasRated = false;
       }
-    });
-    for (const lane of lanes) {
-      if (gained) lane.setScore((total) => total + Math.round(gained * (lane.singer.name === "Nina" ? 9_000 : 8_200)));
-    }
-    if (sung() >= 1 && rated() !== line()) {
-      setRated(line());
+      setProgress(value);
+
+      const after = clamp(value / SUNG);
+      const gained = after > before && after < 1 ? after - before : 0;
+      const combos = lanes.map((lane) => lane.combo());
+      LINES[index]!.forEach((note, noteIndex) => {
+        if (finished.has(noteIndex) || after < note.start + note.length) return;
+        finished.add(noteIndex);
+        lanes.forEach((lane, laneIndex) => {
+          const previous = combos[laneIndex]!;
+          const count = previous.hit ? previous.combo : 0;
+          const event: ComboEvent =
+            (lane.singer.lines[index]!.slips?.[noteIndex] ?? 1) > 0.5
+              ? { id: ++eventId, combo: count + 1, hit: true }
+              : { id: ++eventId, combo: 0, hit: false, broken: count };
+          combos[laneIndex] = event;
+          lane.setCombo(event);
+        });
+      });
       for (const lane of lanes) {
-        if (take(lane.singer).bonus) lane.setScore((total) => total + 2_500);
+        let points = gained ? Math.round(gained * (lane.singer.name === "Nina" ? 9_000 : 8_200)) : 0;
+        if (after >= 1 && !wasRated && lane.singer.lines[index]!.bonus) points += 2_500;
+        if (points) lane.setScore((total) => total + points);
       }
-    }
-  }, inView);
+      if (after >= 1 && !wasRated) setRated(index);
+    },
+    () => !reduced() && inView(),
+  );
 
   /** How much of a note is filled: up to where the singer is, or where they slipped. */
   const fill = (singer: Singer, note: Note, index: number) => {
@@ -238,13 +250,10 @@ export default function SingScreen() {
           return (
             <>
               {/* Notes: outlined bars, golden ones in yellow, filled in the singer's colour as they're sung. */}
-              <div
-                class="absolute right-[11%] left-[11%] h-[21%]"
-                classList={{ "top-[18%]": top(), "top-[59%]": !top() }}
-              >
+              <div class={cn("absolute right-[11%] left-[11%] h-[21%]", top() ? "top-[18%]" : "top-[59%]")}>
                 <For each={[line()]}>
                   {() => (
-                    <Index each={current()}>
+                    <For each={current()} keyed={false}>
                       {(note, noteIndex) => (
                         <div
                           class="absolute h-[2.15cqw] -translate-y-1/2 animate-[rise_0.3s_ease-out_both]"
@@ -255,11 +264,10 @@ export default function SingScreen() {
                           }}
                         >
                           <div
-                            class="size-full rounded-full border-[0.22cqw]"
-                            classList={{
-                              "border-yellow-300 bg-yellow-300/25": note().golden,
-                              "border-white bg-black/35": !note().golden,
-                            }}
+                            class={cn(
+                              "size-full rounded-full border-[0.22cqw]",
+                              note().golden ? "border-yellow-300 bg-yellow-300/25" : "border-white bg-black/35",
+                            )}
                           />
                           <div class="absolute inset-0 p-[0.42cqw]">
                             <div
@@ -272,7 +280,7 @@ export default function SingScreen() {
                           </div>
                         </div>
                       )}
-                    </Index>
+                    </For>
                   )}
                 </For>
               </div>
@@ -280,12 +288,16 @@ export default function SingScreen() {
               {/* The rating for the line that was just sung, on the right of the lane. */}
               <Show when={rated() === line()}>
                 <div
-                  class="absolute right-[3%] flex -translate-y-1/2 flex-col items-center gap-[0.5cqw]"
-                  classList={{ "top-[29%]": top(), "top-[69%]": !top() }}
+                  class={cn(
+                    "absolute right-[3%] flex -translate-y-1/2 flex-col items-center gap-[0.5cqw]",
+                    top() ? "top-[29%]" : "top-[69%]",
+                  )}
                 >
                   <span
-                    class="animate-[pop_0.25s_ease-out_both] rounded-[0.8cqw] px-[1.4cqw] py-[0.3cqw] text-[1.9cqw] font-black"
-                    classList={{ "scale-110": take(lane.singer).tier === "perfect" }}
+                    class={cn(
+                      "animate-[pop_0.25s_ease-out_both] rounded-[0.8cqw] px-[1.4cqw] py-[0.3cqw] text-[1.9cqw] font-black",
+                      take(lane.singer).tier === "perfect" && "scale-110",
+                    )}
                     style={{
                       "background-color":
                         take(lane.singer).tier === "perfect" ? "var(--color-yellow-400)" : mic(lane.singer),
@@ -303,12 +315,17 @@ export default function SingScreen() {
 
               {/* The singer: avatar and name tag on the left, combo and score on the right. */}
               <div
-                class="absolute inset-x-[3%] flex -translate-y-1/2 items-center justify-between"
-                classList={{ "top-[42%]": top(), "top-[55.5%]": !top() }}
+                class={cn(
+                  "absolute inset-x-[3%] flex -translate-y-1/2 items-center justify-between",
+                  top() ? "top-[42%]" : "top-[55.5%]",
+                )}
               >
                 <div class="flex items-center gap-[0.7cqw]">
                   <span
-                    class={`flex size-[2.6cqw] items-center justify-center rounded-full text-[1.4cqw] font-black ${lane.singer.avatar}`}
+                    class={cn(
+                      "flex size-[2.6cqw] items-center justify-center rounded-full text-[1.4cqw] font-black",
+                      lane.singer.avatar,
+                    )}
                   >
                     {lane.singer.name[0]}
                   </span>
@@ -321,16 +338,16 @@ export default function SingScreen() {
                     {(event) => (
                       <Show when={(event.hit ? event.combo : (event.broken ?? 0)) >= MIN_VISIBLE_COMBO}>
                         <span
-                          class="flex items-center gap-[0.4em] rounded-[0.5cqw] bg-black/55 px-[0.6em] py-[0.2em] text-[1.15cqw] leading-tight"
-                          classList={{
-                            "animate-[score-pop_0.2s_ease-out]": event.hit,
-                            "animate-[fade-out-up_0.3s_ease-in_0.6s_forwards] opacity-60 grayscale": !event.hit,
-                          }}
+                          class={cn(
+                            "flex items-center gap-[0.4em] rounded-[0.5cqw] bg-black/55 px-[0.6em] py-[0.2em] text-[1.15cqw] leading-tight",
+                            event.hit
+                              ? "animate-[score-pop_0.2s_ease-out]"
+                              : "animate-[fade-out-up_0.3s_ease-in_0.6s_forwards] opacity-60 grayscale",
+                          )}
                         >
                           <span class="font-semibold text-white/70">Combo</span>
                           <span
-                            class="font-black tabular-nums"
-                            classList={{ "text-white/80 line-through": !event.hit }}
+                            class={cn("font-black tabular-nums", !event.hit && "text-white/80 line-through")}
                             style={{ color: event.hit ? mic(lane.singer) : undefined }}
                           >
                             {event.hit ? event.combo : event.broken}

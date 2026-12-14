@@ -76,7 +76,7 @@ export function RouteError(props: ErrorComponentProps) {
               {t("common.routeError.detailsHeading")}
             </span>
             <textarea
-              readOnly
+              readonly
               aria-label={t("common.routeError.detailsHeading")}
               spellcheck={false}
               class="styled-scrollbars min-h-[12rem] w-full min-w-0 resize-y rounded-[0.8cqw] bg-black/35 p-3 font-mono text-xs leading-relaxed ring-1 ring-white/10 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-white/30"

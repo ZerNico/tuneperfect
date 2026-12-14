@@ -1,5 +1,5 @@
 import { debounce } from "@solid-primitives/scheduled";
-import { type Accessor, createEffect, createSignal, on, onCleanup, type Setter } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 /** How long the selection has to rest before its preview starts. */
 const SETTLE_MS = 200;
@@ -22,32 +22,38 @@ export interface PreviewSlot<T> {
  * restart its preview.
  */
 export function createPreviewSlots<T>(selected: Accessor<T | null>, key: (item: T) => string) {
-  const [first, setFirst] = createSignal<T | null>(selected());
-  const [second, setSecond] = createSignal<T | null>(null);
-  const items = [first, second];
-  const setters: Setter<T | null>[] = [setFirst, setSecond];
-  const [active, setActive] = createSignal(0);
+  // The timers decide on the latest state, so it's kept here too: signal reads lag behind until Solid flushes.
+  // Boxed: `T` may be a function, which a signal would take for a derived value or an updater.
+  const contents: (T | null)[] = [untrack(selected), null];
+  let current = 0;
+  const [slots, setSlots] = createSignal<{ items: readonly (T | null)[]; active: number }>({
+    items: [...contents],
+    active: current,
+  });
   let releaseTimeout: ReturnType<typeof setTimeout> | undefined;
   let pending = false;
 
-  const slot = (index: number) => items[index]!;
-  const setSlot = (index: number) => setters[index]!;
+  const publish = () => setSlots({ items: [...contents], active: current });
 
   const stop = () => {
     clearTimeout(releaseTimeout);
-    setSlot(active())(null);
+    contents[current] = null;
+    publish();
   };
 
   const swapTo = (item: T | null) => {
-    const current = active();
-    const playing = slot(current)();
+    const playing = contents[current];
     if (item && playing && key(playing) === key(item)) return;
 
     clearTimeout(releaseTimeout);
-    const next = 1 - current;
-    setSlot(next)(() => item);
-    setActive(next);
-    releaseTimeout = setTimeout(() => setSlot(current)(null), RELEASE_MS);
+    const previous = current;
+    current = 1 - previous;
+    contents[current] = item;
+    publish();
+    releaseTimeout = setTimeout(() => {
+      contents[previous] = null;
+      publish();
+    }, RELEASE_MS);
   };
 
   // Cleared with the owner, like the timeout below.
@@ -57,18 +63,19 @@ export function createPreviewSlots<T>(selected: Accessor<T | null>, key: (item: 
     swapTo(item);
   }, SETTLE_MS);
 
-  createEffect(
-    on(selected, (item) => {
-      if (pending) stop();
-      pending = true;
-      settle(item);
-    }),
-  );
+  createEffect(selected, (item) => {
+    if (pending) stop();
+    pending = true;
+    settle(item);
+  });
 
   onCleanup(() => clearTimeout(releaseTimeout));
 
-  return [0, 1].map((index): PreviewSlot<T> => ({
-    item: slot(index),
-    playing: () => active() === index && slot(index)() !== null,
-  }));
+  return [0, 1].map((index): PreviewSlot<T> => {
+    const item = createMemo(() => slots().items[index] ?? null);
+    return {
+      item,
+      playing: () => slots().active === index && item() !== null,
+    };
+  });
 }

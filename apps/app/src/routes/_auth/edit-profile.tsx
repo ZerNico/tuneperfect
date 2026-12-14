@@ -1,8 +1,7 @@
 import { safe } from "@orpc/client";
-import { createForm, revalidateLogic } from "@tanstack/solid-form";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, Errored, Loading, onCleanup, Show } from "solid-js";
 import * as v from "valibot";
 import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconDevices from "~icons/ph/devices-bold";
@@ -20,6 +19,7 @@ import ImageCrop from "~/components/ui/image-crop";
 import Input from "~/components/ui/input";
 import { useSignOut } from "~/hooks/use-sign-out";
 import { sessionQueryOptions } from "~/lib/auth";
+import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
 import { phoneTiming } from "~/lib/phone-timing";
@@ -33,9 +33,9 @@ function EditProfileComponent() {
   const queryClient = useQueryClient();
   const [fileInputElement, setFileInputElement] = createSignal<HTMLInputElement | null>(null);
   const [file, setFile] = createSignal<File | null>(null);
-  const [cropDialogOpen, setCropDialogOpen] = createSignal(false);
+  /** A picture picked to crop: the crop dialog is open while there is one. */
+  const [sourceFile, setSourceFile] = createSignal<File | null>(null);
   const [timingOpen, setTimingOpen] = createSignal(false);
-  const [tempImageUrl, setTempImageUrl] = createSignal<string | null>(null);
   const sessionQuery = useQuery(() => sessionQueryOptions());
   const signOut = useSignOut();
 
@@ -105,10 +105,7 @@ function EditProfileComponent() {
       return;
     }
 
-    const tempUrl = URL.createObjectURL(selectedFile);
-    setTempImageUrl(tempUrl);
-    setCropDialogOpen(true);
-
+    setSourceFile(selectedFile);
     input.value = "";
   };
 
@@ -118,33 +115,22 @@ function EditProfileComponent() {
     });
 
     setFile(croppedFile);
-
-    const tempUrl = tempImageUrl();
-    if (tempUrl) {
-      URL.revokeObjectURL(tempUrl);
-      setTempImageUrl(null);
-    }
-
-    setCropDialogOpen(false);
+    setSourceFile(null);
   };
 
-  const handleCropCancel = () => {
-    setCropDialogOpen(false);
+  const handleCropCancel = () => setSourceFile(null);
 
-    const tempUrl = tempImageUrl();
-    if (tempUrl) {
-      URL.revokeObjectURL(tempUrl);
-      setTempImageUrl(null);
-    }
-  };
-
-  const fileUrl = createMemo(() => {
-    const f = file();
-    if (!f) return;
-    const url = URL.createObjectURL(f);
-    onCleanup(() => URL.revokeObjectURL(url));
-    return url;
-  });
+  /** An object URL for a file, given back when the file changes or the page goes away. */
+  const objectUrl = (source: () => File | null) =>
+    createMemo(() => {
+      const f = source();
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      onCleanup(() => URL.revokeObjectURL(url));
+      return url;
+    });
+  const sourceUrl = objectUrl(sourceFile);
+  const fileUrl = objectUrl(file);
 
   return (
     <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4 pb-8">
@@ -163,7 +149,7 @@ function EditProfileComponent() {
             accept="image/png,image/jpeg,image/jpg,image/webp"
             onChange={handleFileChange}
             aria-hidden="true"
-            tabIndex={-1}
+            tabindex={-1}
             class="hidden"
           />
           <Show
@@ -253,15 +239,19 @@ function EditProfileComponent() {
         </button>
       </section>
 
-      <Show when={cropDialogOpen() && tempImageUrl()}>
+      <Show when={sourceUrl()}>
         {(imageUrl) => (
-          <Dialog onClose={handleCropCancel} title={t("editProfile.cropImage")}>
-            <ImageCrop
-              imageUrl={imageUrl()}
-              onCrop={handleCropComplete}
-              onCancel={handleCropCancel}
-              resolution={1024}
-            />
+          <Dialog presentation="dialog" onClose={handleCropCancel} title={t("editProfile.cropImage")}>
+            <Errored fallback={<p class="text-white/70">{t("editProfile.invalidImage")}</p>}>
+              <Loading fallback={<div class="aspect-square w-full animate-pulse rounded-[16px] bg-white/7" />}>
+                <ImageCrop
+                  imageUrl={imageUrl()}
+                  onCrop={handleCropComplete}
+                  onCancel={handleCropCancel}
+                  resolution={1024}
+                />
+              </Loading>
+            </Errored>
           </Dialog>
         )}
       </Show>

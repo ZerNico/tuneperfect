@@ -1,6 +1,8 @@
+import type { JSX } from "@solidjs/web";
 import { useLocation } from "@tanstack/solid-router";
-import { type JSX, Show, Suspense, untrack } from "solid-js";
+import { Show, Loading, untrack } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { isPartyRound } from "~/stores/round";
 
@@ -47,10 +49,9 @@ export default function Layout(props: LayoutProps) {
   return (
     <div>
       <div
-        class="relative flex h-screen w-screen items-center justify-center"
-        classList={{
+        class={cn("relative flex h-screen w-screen items-center justify-center", {
           [backgroundClass()]: props.intent !== "popup",
-        }}
+        })}
       >
         {/* Across the whole window, not just the letterboxed stage, so wide screens have no edge. */}
         <Show when={props.intent !== "popup" && props.decoration !== false}>
@@ -60,14 +61,14 @@ export default function Layout(props: LayoutProps) {
           {/* No clip here, so glows can spill into the letterbox on wide or tall windows. Parts that
               must stop at the stage edge (backgrounds, the coverflow) clip themselves. */}
           <div class="@container relative flex min-h-0 min-w-0 grow">
-            <Suspense fallback={<div />}>
+            <Loading fallback={<div />}>
               <div class="absolute inset-0 h-full w-full overflow-hidden">{props.background}</div>
               <div class="relative z-1 grid max-w-full grow grid-rows-[min-content_1fr_min-content] gap-6 p-16">
                 <div>{props.header}</div>
                 <div class="flex min-h-0 w-full min-w-0 flex-col">{props.children}</div>
                 <div>{props.footer}</div>
               </div>
-            </Suspense>
+            </Loading>
           </div>
         </div>
       </div>
@@ -90,13 +91,11 @@ function LayoutDecoration(props: { mode: LayoutMode }) {
   return (
     <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       <div
-        class="absolute -top-[25%] -left-[10%] h-[70%] w-[55%]"
-        classList={{ "animate-aurora": animated() }}
+        class={cn("absolute -top-[25%] -left-[10%] h-[70%] w-[55%]", { "animate-aurora": animated() })}
         style={{ background: glow(0, 40) }}
       />
       <div
-        class="absolute -top-[10%] -right-[15%] h-[75%] w-[60%]"
-        classList={{ "animate-aurora": animated() }}
+        class={cn("absolute -top-[10%] -right-[15%] h-[75%] w-[60%]", { "animate-aurora": animated() })}
         style={{
           background: glow(1, 40),
           "animation-delay": "-7s",

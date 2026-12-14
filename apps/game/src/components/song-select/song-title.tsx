@@ -1,6 +1,8 @@
-import { createEffect, createSignal, For, type JSX, on, onCleanup, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import IconDuet from "~icons/ph/users-fill";
 
+import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 
@@ -28,7 +30,7 @@ const EXIT_MS = 100;
 interface SongTitleProps {
   song: SongInfo | null | undefined;
   /** Tailwind max-width class for the title. */
-  maxWidthClass?: string;
+  maxWidthClass?: ClassValue;
 }
 
 interface Layer {
@@ -47,35 +49,34 @@ export function SongTitle(props: SongTitleProps) {
   const [layers, setLayers] = createSignal<Layer[]>([]);
   let nextId = 0;
   const exitTimers = new Set<ReturnType<typeof setTimeout>>();
-  onCleanup(() => exitTimers.forEach(clearTimeout));
+  onSettled(() => () => exitTimers.forEach(clearTimeout));
+
+  // Keyed by id: a fresh SongInfo object for the same song must not replay the transition.
+  const song = createMemo(() => props.song ?? null, { equals: (a, b) => a?.id === b?.id });
 
   createEffect(
-    // Keyed by id: a fresh SongInfo object for the same song must not replay the transition.
-    on(
-      () => props.song?.id,
-      () => {
-        const song = untrack(() => props.song);
-        const animate = effectsEnabled();
-        const now = performance.now();
-        setLayers((current) => {
-          // Layers that never got to appear (fast scrolling) are dropped right away.
-          const kept = animate
-            ? current
-                .filter((layer) => layer.leaving || now - layer.createdAt >= EXIT_MS)
-                .map((layer) => ({ ...layer, leaving: true }))
-            : [];
-          return song ? [...kept, { id: nextId++, song, leaving: false, createdAt: now }] : kept;
-        });
+    // The effects setting only matters for the next change, it doesn't replay this one.
+    () => ({ song: song(), animate: untrack(effectsEnabled) }),
+    ({ song, animate }) => {
+      const now = performance.now();
+      setLayers((current) => {
+        // Layers that never got to appear (fast scrolling) are dropped right away.
+        const kept = animate
+          ? current
+              .filter((layer) => layer.leaving || now - layer.createdAt >= EXIT_MS)
+              .map((layer) => (layer.leaving ? layer : { ...layer, leaving: true }))
+          : [];
+        return song ? [...kept, { id: nextId++, song, leaving: false, createdAt: now }] : kept;
+      });
 
-        if (animate) {
-          const timer = setTimeout(() => {
-            exitTimers.delete(timer);
-            setLayers((current) => current.filter((layer) => !layer.leaving));
-          }, EXIT_MS);
-          exitTimers.add(timer);
-        }
-      },
-    ),
+      if (animate) {
+        const timer = setTimeout(() => {
+          exitTimers.delete(timer);
+          setLayers((current) => current.filter((layer) => !layer.leaving));
+        }, EXIT_MS);
+        exitTimers.add(timer);
+      }
+    },
   );
 
   return (
@@ -91,43 +92,47 @@ export function SongTitle(props: SongTitleProps) {
             "radial-gradient(closest-side, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.26) 35%, rgb(0 0 0 / 0.12) 72%, transparent)",
         }}
       />
-      <For each={layers()}>
+      {/* Keyed by id: a layer that starts leaving keeps its elements, the class change starts its exit. */}
+      <For each={layers()} keyed={(layer) => layer.id}>
         {(layer) => (
           <div
-            class="col-start-1 row-start-1 flex h-full flex-col justify-end"
-            classList={{
-              "pointer-events-none animate-title-out": layer.leaving,
-            }}
+            class={cn("col-start-1 row-start-1 flex h-full flex-col justify-end", {
+              "pointer-events-none animate-title-out": layer().leaving,
+            })}
           >
             <p
-              class="truncate text-[1.4cqw] leading-tight font-bold text-white/80"
-              classList={{ "animate-title-in [animation-delay:100ms]": !layer.leaving && effectsEnabled() }}
+              class={cn("truncate text-[1.4cqw] leading-tight font-bold text-white/80", {
+                "animate-title-in [animation-delay:100ms]": !layer().leaving && effectsEnabled(),
+              })}
             >
-              {layer.song.artist}
+              {layer().song.artist}
             </p>
-            <div class={props.maxWidthClass ?? "max-w-full"}>
+            <div class={cn("max-w-full", props.maxWidthClass)}>
               <span
-                class="mt-[0.3cqw] line-clamp-2 pb-[0.1em] text-[3.8cqw] leading-[1.05] font-black tracking-tight"
-                classList={{ "animate-title-in [animation-delay:130ms]": !layer.leaving && effectsEnabled() }}
+                class={cn(
+                  "mt-[0.3cqw] line-clamp-2 pb-[0.1em] text-[3.8cqw] leading-[1.05] font-black tracking-tight",
+                  { "animate-title-in [animation-delay:130ms]": !layer().leaving && effectsEnabled() },
+                )}
               >
-                {layer.song.title}
+                {layer().song.title}
               </span>
             </div>
             <div
-              class="mt-[0.5cqw] flex h-[1.8cqw] origin-left items-center gap-[0.5cqw]"
-              classList={{ "animate-badge-in": !layer.leaving && effectsEnabled() }}
+              class={cn("mt-[0.5cqw] flex h-[1.8cqw] origin-left items-center gap-[0.5cqw]", {
+                "animate-badge-in": !layer().leaving && effectsEnabled(),
+              })}
             >
-              <Show when={layer.song.isNew}>
-                <span class={`gradient-sing bg-linear-to-r ${CHIP}`}>{t("sing.badge.new")}</span>
+              <Show when={layer().song.isNew}>
+                <span class={["gradient-sing bg-linear-to-r", CHIP]}>{t("sing.badge.new")}</span>
               </Show>
-              <For each={layer.song.meta}>{(value) => <span class={`bg-white/15 ${CHIP}`}>{value}</span>}</For>
-              <Show when={layer.song.duet}>
-                <span class={`bg-white/15 ${CHIP}`}>
+              <For each={layer().song.meta}>{(value) => <span class={["bg-white/15", CHIP]}>{value}</span>}</For>
+              <Show when={layer().song.duet}>
+                <span class={["bg-white/15", CHIP]}>
                   <IconDuet />
                   {t("sing.badge.duet")}
                 </span>
               </Show>
-              {layer.song.extras}
+              {layer().song.extras}
             </div>
           </div>
         )}

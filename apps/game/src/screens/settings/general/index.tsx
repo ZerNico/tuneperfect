@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import IconDe from "~icons/circle-flags/de";
 import IconEnUs from "~icons/circle-flags/en-us";
 
@@ -18,47 +18,49 @@ export default function GeneralSettingsScreen() {
     navigate({ to: "/settings" });
   };
 
-  const [general, setGeneral] = createSignal(settingsStore.general());
+  // An editable copy of the settings, saved as a whole.
+  const [general, setGeneral] = createSignal(() => ({ ...settingsStore.general() }));
 
   const saveGeneral = () => {
     settingsStore.saveGeneral(general());
     onBack();
   };
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     select({
       label: t("settings.sections.general.language"),
       value: () => general().language,
       options: ["en", "de"],
-      onChange: (value) => setGeneral({ ...general(), language: value }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, language: value })),
       renderValue: () => (general().language === "en" ? <IconEnUs /> : general().language === "de" ? <IconDe /> : null),
     }),
     select({
       label: t("settings.sections.general.forceOfflineMode"),
       value: () => (general().forceOfflineMode ? "yes" : "no"),
       options: ["yes", "no"],
-      onChange: (value) => setGeneral({ ...general(), forceOfflineMode: value === "yes" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, forceOfflineMode: value === "yes" })),
       renderValue: (value) => t(`common.${value as "yes" | "no"}`),
     }),
     select({
       label: t("settings.sections.general.showNoteSegments"),
       value: () => (general().showNoteSegments ? "yes" : "no"),
       options: ["no", "yes"],
-      onChange: (value) => setGeneral({ ...general(), showNoteSegments: value === "yes" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, showNoteSegments: value === "yes" })),
       renderValue: (value) => t(`common.${value as "yes" | "no"}`),
     }),
     select({
       label: t("settings.sections.general.difficulty"),
       value: () => general().difficulty,
       options: ["easy", "medium", "hard"],
-      onChange: (value) => setGeneral({ ...general(), difficulty: value as "easy" | "medium" | "hard" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, difficulty: value as "easy" | "medium" | "hard" })),
       renderValue: (value) => t(`settings.sections.general.difficultyOptions.${value as "easy" | "medium" | "hard"}`),
     }),
     select({
       label: t("settings.sections.general.audioMode"),
       value: () => general().audioMode,
       options: ["normal", "preferInstrumental"],
-      onChange: (value) => setGeneral({ ...general(), audioMode: value as "normal" | "preferInstrumental" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, audioMode: value as "normal" | "preferInstrumental" })),
       renderValue: (value) =>
         t(`settings.sections.general.audioModeOptions.${value as "normal" | "preferInstrumental"}`),
     }),
@@ -66,28 +68,28 @@ export default function GeneralSettingsScreen() {
       label: t("settings.sections.general.micPlayback"),
       value: () => (general().micPlaybackEnabled ? "yes" : "no"),
       options: ["yes", "no"],
-      onChange: (value) => setGeneral({ ...general(), micPlaybackEnabled: value === "yes" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, micPlaybackEnabled: value === "yes" })),
       renderValue: (value) => t(`common.${value as "yes" | "no"}`),
     }),
     select({
       label: t("settings.sections.general.songSelectStyle"),
       value: () => general().songSelectStyle,
       options: ["coverflow", "grid"],
-      onChange: (value) => setGeneral({ ...general(), songSelectStyle: value as "coverflow" | "grid" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, songSelectStyle: value as "coverflow" | "grid" })),
       renderValue: (value) => t(`settings.sections.general.songSelectStyleOptions.${value as "coverflow" | "grid"}`),
     }),
     select({
       label: t("settings.sections.general.singingView"),
       value: () => general().singingView,
       options: ["classic", "scrolling"],
-      onChange: (value) => setGeneral({ ...general(), singingView: value as "classic" | "scrolling" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, singingView: value as "classic" | "scrolling" })),
       renderValue: (value) => t(`settings.sections.general.singingViewOptions.${value as "classic" | "scrolling"}`),
     }),
     select({
       label: t("settings.sections.general.visualEffects"),
       value: () => general().visualEffects,
       options: ["full", "reduced"],
-      onChange: (value) => setGeneral({ ...general(), visualEffects: value as "full" | "reduced" }),
+      onChange: (value) => setGeneral((prev) => ({ ...prev, visualEffects: value as "full" | "reduced" })),
       renderValue: (value) => t(`settings.sections.general.visualEffectsOptions.${value as "full" | "reduced"}`),
     }),
     {
@@ -97,7 +99,7 @@ export default function GeneralSettingsScreen() {
       min: -750,
       max: 750,
       step: 10,
-      onInput: (value) => setGeneral({ ...general(), outputLatency: value }),
+      onInput: (value) => setGeneral((prev) => ({ ...prev, outputLatency: value })),
       renderValue: (value) => `${value > 0 ? "+" : ""}${value} ms`,
     },
     {
@@ -115,7 +117,7 @@ export default function GeneralSettingsScreen() {
       label: t("settings.save"),
       action: saveGeneral,
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -125,7 +127,7 @@ export default function GeneralSettingsScreen() {
       }
       footer={<SettingsFooter />}
     >
-      <Menu items={menuItems} onBack={onBack} />
+      <Menu items={menuItems()} onBack={onBack} />
     </Layout>
   );
 }

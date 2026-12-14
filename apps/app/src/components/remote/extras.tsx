@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { type Extras, TEXT_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createSignal, For, type JSX, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconMagnifyingGlass from "~icons/ph/magnifying-glass-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
@@ -8,8 +9,9 @@ import IconSortAscending from "~icons/ph/sort-ascending-bold";
 import IconX from "~icons/ph/x-bold";
 
 import SongCover from "~/components/song-cover";
-import Sheet from "~/components/ui/sheet";
+import Dialog from "~/components/ui/dialog";
 import { useGameConnection } from "~/contexts/game-client";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
 
@@ -45,16 +47,17 @@ export function TextExtraField(props: {
   const value = () => (focused() ? draft() : props.text.value);
 
   // Another field on the TV: what was typed for the last one stays there (a password never shows here).
+  // Through a memo: effects don't compare, and every game update brings a new state object, which would
+  // otherwise throw away what's being typed.
+  const surface = createMemo(() => props.text.surface);
   createEffect(
-    on(
-      () => props.text.surface,
-      () => {
-        clearTimeout(timer);
-        timer = undefined;
-        setDraft(props.text.value);
-      },
-      { defer: true },
-    ),
+    surface,
+    () => {
+      clearTimeout(timer);
+      timer = undefined;
+      setDraft(props.text.value);
+    },
+    { defer: true },
   );
 
   return (
@@ -74,7 +77,7 @@ export function TextExtraField(props: {
           class="min-w-0 grow bg-transparent text-white outline-none placeholder:text-white/40"
           value={value()}
           // The game's limit, but never more than an action may carry
-          maxLength={Math.min(props.text.maxLength ?? TEXT_MAX_LENGTH, TEXT_MAX_LENGTH)}
+          maxlength={Math.min(props.text.maxLength ?? TEXT_MAX_LENGTH, TEXT_MAX_LENGTH)}
           autocomplete="off"
           enterkeyhint={props.search ? "search" : "done"}
           onFocus={() => {
@@ -282,14 +285,16 @@ function OptionSheet(props: {
   onClose: () => void;
 }) {
   return (
-    <Sheet open onOpenChange={(open) => !open && props.onClose()} title={props.title}>
+    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={props.title}>
       <div class="-mx-2 flex flex-col gap-1">
         <For each={props.options}>
           {(option) => (
             <button
               type="button"
-              class="flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8"
-              classList={{ "bg-white/10": option.value === props.value }}
+              class={cn(
+                "flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8",
+                { "bg-white/10": option.value === props.value },
+              )}
               onClick={() => {
                 props.onPick(option.value);
                 props.onClose();
@@ -303,7 +308,7 @@ function OptionSheet(props: {
           )}
         </For>
       </div>
-    </Sheet>
+    </Dialog>
   );
 }
 
@@ -316,7 +321,7 @@ function FilterSheet(props: {
   const anyActive = () => props.songs.filters.some((item) => item.value !== null);
 
   return (
-    <Sheet open onOpenChange={(open) => !open && props.onClose()} title={t("remote.songs.filters")}>
+    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("remote.songs.filters")}>
       <div class="flex flex-col gap-5">
         <For each={props.songs.filters}>
           {(item) => (
@@ -346,7 +351,7 @@ function FilterSheet(props: {
           </button>
         </Show>
       </div>
-    </Sheet>
+    </Dialog>
   );
 }
 
@@ -373,8 +378,10 @@ function Chip(props: { active?: boolean; onClick: () => void; children: JSX.Elem
   return (
     <button
       type="button"
-      class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-sm font-bold transition-colors"
-      classList={{ "bg-white text-slate-900": props.active, "bg-white/8 hover:bg-white/12": !props.active }}
+      class={cn(
+        "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-sm font-bold transition-colors",
+        { "bg-white text-slate-900": props.active, "bg-white/8 hover:bg-white/12": !props.active },
+      )}
       onClick={() => props.onClick()}
     >
       {props.children}

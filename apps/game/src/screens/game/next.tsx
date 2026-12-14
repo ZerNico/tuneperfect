@@ -1,16 +1,22 @@
-import { Navigate } from "@tanstack/solid-router";
+import { useNavigate } from "@tanstack/solid-router";
+import { onSettled } from "solid-js";
 
 import { roundStore } from "~/stores/round";
 
 export default function NextScreen() {
-  // Advance the queue by removing the first song
-  roundStore.setSettings((prev) => {
-    if (!prev) return undefined;
-    return {
-      ...prev,
-      songs: prev.songs.slice(1),
-    };
+  const navigate = useNavigate();
+
+  // Advances the medley queue by removing the first song, once (not while the screen is set up).
+  onSettled(() => {
+    roundStore.setSettings((prev) => {
+      if (!prev) return undefined;
+      return {
+        ...prev,
+        songs: prev.songs.slice(1),
+      };
+    });
+    void navigate({ to: "/game/restart", replace: true });
   });
 
-  return <Navigate to="/game/restart" replace />;
+  return null;
 }

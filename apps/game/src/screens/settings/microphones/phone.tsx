@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/solid-router";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 
 import Layout from "~/components/layout";
 import Menu, { select, type MenuItem } from "~/components/menu";
@@ -26,10 +26,11 @@ export default function PhoneSlotScreen() {
     return Number.isNaN(id) ? -1 : id;
   };
 
-  const existing = settingsStore.microphones()[id()];
-  const [color, setColor] = createSignal(
-    existing?.kind === "phone" ? existing.color : settingsStore.freeMicColor(id()),
-  );
+  const existing = () => settingsStore.microphones()[id()]?.kind === "phone";
+  const [color, setColor] = createSignal(() => {
+    const slot = settingsStore.microphones()[id()];
+    return slot?.kind === "phone" ? slot.color : settingsStore.freeMicColor(id());
+  });
 
   const save = () => {
     settingsStore.saveMicrophone(id(), { kind: "phone", color: color() });
@@ -40,7 +41,7 @@ export default function PhoneSlotScreen() {
     onBack();
   };
 
-  const items: MenuItem[] = [
+  const items = createMemo((): MenuItem[] => [
     {
       type: "custom",
       interactive: false,
@@ -63,11 +64,9 @@ export default function PhoneSlotScreen() {
       ),
     }),
     // A new slot isn't saved yet, so there's nothing to delete.
-    ...(existing?.kind === "phone"
-      ? [{ type: "button", label: t("settings.delete"), action: remove } satisfies MenuItem]
-      : []),
+    ...(existing() ? [{ type: "button", label: t("settings.delete"), action: remove } satisfies MenuItem] : []),
     { type: "button", label: t("settings.save"), action: save },
-  ];
+  ]);
 
   return (
     <Layout
@@ -81,7 +80,7 @@ export default function PhoneSlotScreen() {
       }
       footer={<SettingsFooter />}
     >
-      <Menu items={items} onBack={onBack} />
+      <Menu items={items()} onBack={onBack} />
     </Layout>
   );
 }

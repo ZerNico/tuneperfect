@@ -1,5 +1,7 @@
-import { For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 
 interface LoadingPanelProps {
@@ -35,13 +37,17 @@ export default function LoadingPanel(props: LoadingPanelProps) {
             when={props.progress !== null}
             fallback={
               <span
-                class="absolute inset-0 bg-stripes opacity-25 [--fx-color:white]"
-                classList={{ "animate-stripes-move": effectsEnabled() }}
+                class={cn("absolute inset-0 bg-stripes opacity-25 [--fx-color:white]", {
+                  "animate-stripes-move": effectsEnabled(),
+                })}
               />
             }
           >
             <span
-              class={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ${props.fill ?? "bg-white"}`}
+              class={[
+                "absolute inset-y-0 left-0 rounded-full transition-[width] duration-300",
+                props.fill ?? "bg-white",
+              ]}
               style={{ width: `${Math.max(props.progress ?? 0, 2)}%` }}
             />
           </Show>
@@ -58,8 +64,7 @@ function Equalizer() {
       <For each={BARS}>
         {(height, index) => (
           <span
-            class="w-[0.9cqw] origin-bottom rounded-full bg-white"
-            classList={{ "animate-eq-bounce": effectsEnabled() }}
+            class={cn("w-[0.9cqw] origin-bottom rounded-full bg-white", { "animate-eq-bounce": effectsEnabled() })}
             style={{ height: `${height * 100}%`, "animation-delay": `${index() * -160}ms` }}
           />
         )}

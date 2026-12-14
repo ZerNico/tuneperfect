@@ -195,11 +195,20 @@ function runWindowsInstaller(installer: Uint8Array, workDir: string) {
   spawn(setup, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore" }).unref();
 }
 
+/** Saves what must survive the restart; a failure there must not keep the installed update from starting. */
+async function exitForRestart(beforeExit: () => Promise<void>) {
+  await beforeExit().catch((error: unknown) => console.error("Failed to save before restarting:", error));
+}
+
 /**
  * Downloads, verifies and installs the update found by the last check, then restarts
  * into it. Resolves only if something failed before the restart.
  */
-export async function installUpdate(onProgress: (progress: DownloadProgress) => void): Promise<void> {
+export async function installUpdate(
+  onProgress: (progress: DownloadProgress) => void,
+  /** Runs right before the app exits for the restart (`app.exit` skips the quit sequence). */
+  beforeExit: () => Promise<void>,
+): Promise<void> {
   const update = pending;
   if (!update) throw new Error("No update available");
   const target = installation();
@@ -213,11 +222,13 @@ export async function installUpdate(onProgress: (progress: DownloadProgress) => 
   switch (target.kind) {
     case "macos":
       installMacos(target.bundle, data, workDir);
+      await exitForRestart(beforeExit);
       relaunchMacos(target.bundle);
       app.exit(0);
       return;
     case "appimage":
       installAppImage(target.file, data);
+      await exitForRestart(beforeExit);
       relaunchAppImage(target.file);
       app.exit(0);
       return;

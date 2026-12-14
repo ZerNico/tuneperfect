@@ -169,14 +169,20 @@ async function start() {
 
   let quitting = false;
   app.on("before-quit", (event) => {
-    stores.flushSync();
-    if (quitting) return;
-    // Stop capture before the addon is torn down with the process, and let the log catch up.
+    if (quitting) {
+      // Changes that came in during the quit sequence.
+      stores.flushSync();
+      return;
+    }
+    // Stop capture before the addon is torn down with the process, finish the store writes (in
+    // order, the latest version last) and let the log catch up.
     quitting = true;
     event.preventDefault();
     void native
       .stopRecording()
       .catch(() => {})
+      .then(() => stores.flush())
+      .catch((error: unknown) => logger.write("ERROR", "tuneperfect", `Failed to save stores: ${String(error)}`))
       .then(() => logger.flush())
       .finally(() => app.quit());
   });

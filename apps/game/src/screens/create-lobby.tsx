@@ -1,7 +1,8 @@
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
 import { differenceInDays } from "date-fns";
-import { Match, onMount, Switch } from "solid-js";
+import { createMemo, Match, Switch, onSettled } from "solid-js";
 
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
@@ -17,18 +18,28 @@ export default function IndexScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  // Set when the screen is left: a lobby check or creation that finishes afterwards must not navigate.
+  let left = false;
+  const goToLoading = () => {
+    if (!left) navigate({ to: "/loading", search: { redirect: "/home" } });
+  };
+
   const createLobbyMutation = useMutation(() =>
     client.lobby.createLobby.mutationOptions({
+      // Fails fast without connectivity (the menu offers to play offline) instead of waiting paused.
+      networkMode: "always",
       onSuccess: (data) => {
+        // Keep the lobby even when the screen was left: it's the player's, and the home screen shows it.
         lobbyStore.setLobby({ token: data.token, lobby: { id: data.lobbyId }, createdAt: Date.now() });
         goToLoading();
       },
     }),
   );
 
-  const goToLoading = () => navigate({ to: "/loading", search: { redirect: "/home" } });
+  // A failure shows as the error state; the returned promise is safe to ignore.
+  const createLobby = () => void createLobbyMutation.mutate({});
 
-  onMount(async () => {
+  const checkLobby = async () => {
     if (settingsStore.general().forceOfflineMode) {
       lobbyStore.clearLobby();
       goToLoading();
@@ -36,39 +47,54 @@ export default function IndexScreen() {
     }
 
     const currentLobby = lobbyStore.lobby();
-    if (currentLobby) {
-      const isLobbyOlderThanOneDay = differenceInDays(Date.now(), currentLobby.createdAt) >= 1;
+    if (!currentLobby) {
+      createLobby();
+      return;
+    }
 
-      if (isLobbyOlderThanOneDay) {
+    const isLobbyOlderThanOneDay = differenceInDays(Date.now(), currentLobby.createdAt) >= 1;
+    if (isLobbyOlderThanOneDay) {
+      lobbyStore.clearLobby();
+      createLobby();
+      return;
+    }
+
+    try {
+      await queryClient.fetchQuery({ ...client.lobby.currentLobby.queryOptions(), networkMode: "always" });
+      goToLoading();
+    } catch (error) {
+      if (left) return;
+      // Only a lobby the API turned down (expired, deleted) is gone. A server that's down or unreachable keeps it:
+      // scores are saved locally meanwhile, and the lobby works again once the API is back.
+      if (error instanceof ORPCError && error.status >= 400 && error.status < 500) {
         lobbyStore.clearLobby();
-        createLobbyMutation.mutate({});
+        createLobby();
         return;
       }
-
-      try {
-        await queryClient.fetchQuery(client.lobby.currentLobby.queryOptions());
-        goToLoading();
-      } catch {
-        lobbyStore.clearLobby();
-        createLobbyMutation.mutate({});
-      }
-    } else {
-      createLobbyMutation.mutate({});
+      console.warn("Couldn't check the lobby, keeping it:", error);
+      goToLoading();
     }
+  };
+
+  onSettled(() => {
+    void checkLobby();
+    return () => {
+      left = true;
+    };
   });
 
-  const menuItems: MenuItem[] = [
+  const menuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("createLobby.retry"),
-      action: () => createLobbyMutation.mutate({}),
+      action: createLobby,
     },
     {
       type: "button",
       label: t("createLobby.playOffline"),
       action: goToLoading,
     },
-  ];
+  ]);
 
   return (
     <Layout intent="primary" footer={<KeyHints hints={["navigate", "confirm"]} />}>
@@ -81,7 +107,7 @@ export default function IndexScreen() {
         <Match when={createLobbyMutation.isError}>
           <div class="flex w-full grow flex-col justify-center">
             <h1 class="mb-[10cqh] text-center text-5xl font-bold">{t("createLobby.failed")}</h1>
-            <Menu items={menuItems} gradient="gradient-settings" class="h-min grow-0" />
+            <Menu items={menuItems()} gradient="gradient-settings" class="h-min grow-0" />
           </div>
         </Match>
       </Switch>

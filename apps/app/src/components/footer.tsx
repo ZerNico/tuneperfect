@@ -1,16 +1,15 @@
-import { useQuery } from "@tanstack/solid-query";
 import { useLocation } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
-import { sessionQueryOptions } from "~/lib/auth";
+import { useSessionIfKnown } from "~/lib/auth";
 
 import NavItems from "./nav-items";
 
 export default function Footer() {
-  const sessionQuery = useQuery(() => sessionQueryOptions());
+  const session = useSessionIfKnown();
   const location = useLocation();
   // Not while completing the profile: the tabs only work once the account is set up.
-  const visible = () => !!sessionQuery.data && location().pathname !== "/complete-profile";
+  const visible = () => !!session() && location().pathname !== "/complete-profile";
 
   return (
     <Show when={visible()}>

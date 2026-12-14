@@ -1,6 +1,8 @@
+import type { JSX } from "@solidjs/web";
 import { REMOTE_FEATURE, type RemoteAction, type RemoteState } from "@tuneperfect/webrtc/contracts/game";
-import { type Accessor, createContext, createEffect, createSignal, type JSX, onCleanup, useContext } from "solid-js";
+import { type Accessor, createContext, createMemo, useContext } from "solid-js";
 
+import { follow } from "~/lib/webrtc/follow";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { connectionStore } from "~/stores/connection";
 
@@ -25,37 +27,17 @@ export function createRemote(connection: GameConnection): Remote {
   const client = connection.client;
   // The heartbeat's ping brings the features, no need to ask again
   const supported = () => connection.features()?.includes(REMOTE_FEATURE);
-  const [state, setState] = createSignal<RemoteState | null>(null);
-  /** Bumped to follow the game again after the stream broke off while connected. */
-  const [attempt, setAttempt] = createSignal(0);
-
-  createEffect(() => {
-    // oxlint-disable-next-line solid/reactivity
+  const state = createMemo<RemoteState | null>((previous) => {
     const game = client();
-    if (!game || connectionStore.status() !== "connected") {
-      setState(null);
-      return;
-    }
-    // In the background the state just stops updating; coming back subscribes again and gets it fresh.
-    if (!connectionStore.visible() || !supported()) return;
-    attempt();
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    void (async () => {
-      try {
-        for await (const next of await game.remote.watch(undefined, { signal })) setState(next);
-      } catch (error) {
-        if (signal.aborted) return;
-        console.warn("[Remote] Stopped following the game:", error);
-      }
-      // A dropped connection runs this effect again once it's back. A stream that broke off or simply
-      // ended while still connected is followed again in a moment, so the controls don't freeze.
-      if (signal.aborted) return;
-      const retry = setTimeout(() => setAttempt((current) => current + 1), RETRY_MS);
-      signal.addEventListener("abort", () => clearTimeout(retry));
-    })();
-    onCleanup(() => controller.abort());
+    if (!game || connectionStore.status() !== "connected") return null;
+    // In the background the state just stops updating (and stays); coming back follows the game again.
+    if (!connectionStore.visible() || !supported()) return previous ?? null;
+    return follow((signal) => game.remote.watch(undefined, { signal }), {
+      // What it showed until now stays while the stream opens again, so the controls don't blink.
+      initial: previous ?? null,
+      retryMs: RETRY_MS,
+      label: "Remote",
+    });
   });
 
   const act = async (action: RemoteAction) => {
@@ -77,12 +59,10 @@ export function createRemote(connection: GameConnection): Remote {
 const RemoteContext = createContext<Remote>();
 
 export function RemoteProvider(props: { remote: Remote; children: JSX.Element }) {
-  // oxlint-disable-next-line solid/reactivity
-  return <RemoteContext.Provider value={props.remote}>{props.children}</RemoteContext.Provider>;
+  return <RemoteContext value={props.remote}>{props.children}</RemoteContext>;
 }
 
+/** Throws outside `RemoteProvider`. */
 export function useRemote() {
-  const context = useContext(RemoteContext);
-  if (!context) throw new Error("useRemote must be used within RemoteProvider");
-  return context;
+  return useContext(RemoteContext);
 }

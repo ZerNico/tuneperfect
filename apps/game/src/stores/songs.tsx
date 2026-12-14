@@ -1,6 +1,5 @@
-import { ReactiveMap } from "@solid-primitives/map";
 import type MiniSearch from "minisearch";
-import { batch, createMemo, createRoot, createSignal } from "solid-js";
+import { createMemo, createRoot, createSignal } from "solid-js";
 
 import { createSongSearchIndex, updateSongSearchIndex } from "~/hooks/use-song-filter";
 import { native } from "~/lib/native/client";
@@ -43,7 +42,22 @@ function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
 function createSongsStore() {
   const paths = () => settings().songs.paths;
 
-  const localSongs = new ReactiveMap<string, LocalSong[]>();
+  // The songs of each loaded folder: a plain map, so imperative code always sees the latest state, plus a version
+  // that tells reactive readers it changed. The song arrays are immutable, never proxied (it can be a huge library).
+  const library = new Map<string, LocalSong[]>();
+  const [version, setVersion] = createSignal(0);
+  const changed = () => setVersion((v) => v + 1);
+  /** Reactive read-only view of the loaded folders. */
+  const localSongs = {
+    has: (root: string) => {
+      version();
+      return library.has(root);
+    },
+    get: (root: string) => {
+      version();
+      return library.get(root);
+    },
+  };
   /** Folders the library was asked to load: the ones not loaded yet (gone at the time) are retried. */
   const wantedRoots = new Set<string>();
   /** Folders being parsed right now: neither parsed again nor forgotten by a rescan meanwhile. */
@@ -53,7 +67,7 @@ function createSongsStore() {
 
   /** The given folders that are neither loaded nor being parsed. */
   const unloaded = (roots: Iterable<string>) =>
-    [...roots].filter((root) => !localSongs.has(root) && !parsingRoots.has(root));
+    [...roots].filter((root) => !library.has(root) && !parsingRoots.has(root));
 
   const addSongPath = (path: string) => {
     updateSettings("songs", "paths", (prev: string[]) => (prev.includes(path) ? prev : [...prev, path]));
@@ -62,7 +76,7 @@ function createSongsStore() {
   const removeSongPath = (path: string) => {
     updateSettings("songs", "paths", (prev: string[]) => prev.filter((p: string) => p !== path));
     wantedRoots.delete(path);
-    localSongs.delete(path);
+    if (library.delete(path)) changed();
   };
 
   /** Parses the given folders; the ones that can't be read (or are gone) are left out. */
@@ -85,12 +99,10 @@ function createSongsStore() {
     try {
       for (const path of paths) wantedRoots.add(path);
       const groups = await parseRoots(unloaded(paths), onProgress);
+      if (groups.length === 0) return;
       // One library update (and search index rebuild) for all folders.
-      batch(() => {
-        for (const group of groups) {
-          localSongs.set(group.path, group.songs);
-        }
-      });
+      for (const group of groups) library.set(group.path, group.songs);
+      changed();
     } catch (error) {
       console.error("Failed to update local songs:", error);
     }
@@ -102,29 +114,35 @@ function createSongsStore() {
     const parsed = await parseRoots(unloaded(wantedRoots));
     // Every folder the native side knows, in the order they were parsed: the loaded ones
     // (`--songpath` ones included), and the ones parsed but not applied yet.
-    const roots = [...new Set([...localSongs.keys(), ...parsingRoots, ...parsed.map((group) => group.path)])];
+    const roots = [...new Set([...library.keys(), ...parsingRoots, ...parsed.map((group) => group.path)])];
     const rescan = roots.length > 0 ? await onlyEvent(await native.songs.rescan({ paths: roots })) : null;
     return { parsed, rescan };
   };
 
   const applyUpdates = (updates: LibraryUpdate[]) => {
-    batch(() => {
-      for (const { parsed, rescan } of updates) {
-        // Folders removed in the settings meanwhile stay removed.
-        for (const group of parsed) {
-          if (wantedRoots.has(group.path)) localSongs.set(group.path, group.songs);
-        }
-        if (!rescan) continue;
-
-        setMissingRoots(new Set(rescan.missingRoots));
-        if (rescan.groups.length === 0) continue;
-        const changes = applyFolderChanges(localSongs, unpackGroups(rescan));
-        for (const [root, songs] of changes.roots) {
-          localSongs.set(root, songs);
-        }
-        medleyStore.replace(changes.replaced);
+    let missing: ReadonlySet<string> | undefined;
+    let touched = false;
+    for (const { parsed, rescan } of updates) {
+      // Folders removed in the settings meanwhile stay removed.
+      for (const group of parsed) {
+        if (!wantedRoots.has(group.path)) continue;
+        library.set(group.path, group.songs);
+        touched = true;
       }
-    });
+      if (!rescan) continue;
+
+      missing = new Set(rescan.missingRoots);
+      if (rescan.groups.length === 0) continue;
+      const changes = applyFolderChanges(library, unpackGroups(rescan));
+      for (const [root, songs] of changes.roots) {
+        library.set(root, songs);
+        touched = true;
+      }
+      medleyStore.replace(changes.replaced);
+    }
+    // Written once: the latest rescan says which folders are missing.
+    if (missing) setMissingRoots(missing);
+    if (touched) changed();
   };
 
   // Changes found while the library is held (a song is being sung) wait until it's let go, so the
@@ -164,12 +182,16 @@ function createSongsStore() {
   };
 
   /** Whether configured folders aren't loaded yet (e.g. one was just added in the settings). */
-  const needsUpdate = () => unloaded(paths()).length > 0;
+  const needsUpdate = () => {
+    version();
+    return unloaded(paths()).length > 0;
+  };
 
   // Sorted by artist: the companion app lists `songs.list` (lib/webrtc/router.ts) in this order.
   const songs = createMemo(() => {
     const missing = missingRoots();
-    const available = [...localSongs.entries()].filter(([root]) => !missing.has(root)).map(([, songs]) => songs);
+    version();
+    const available = [...library.entries()].filter(([root]) => !missing.has(root)).map(([, songs]) => songs);
     return uniqueSongs(available).toSorted((a, b) => collator.compare(a.artist, b.artist));
   });
 

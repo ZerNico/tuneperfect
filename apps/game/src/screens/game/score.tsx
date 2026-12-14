@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, Errored, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import Confetti from "~/components/fx/confetti";
 import HighscoreList from "~/components/highscore-list";
@@ -7,7 +7,8 @@ import Layout from "~/components/layout";
 import ScoreLane, { type LaneSize } from "~/components/score/score-lane";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
-import { effectsEnabled } from "~/lib/fx";
+import { cn } from "~/lib/cn";
+import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
 import { t } from "~/lib/i18n";
 import { playSound, type SoundName } from "~/lib/sound";
@@ -56,7 +57,8 @@ export default function ScoreScreen() {
   const [tiersShown, setTiersShown] = createSignal(0);
   const [statsShown, setStatsShown] = createSignal(false);
   const [done, setDone] = createSignal(false);
-  const [instant, setInstant] = createSignal(!effectsEnabled());
+  // Without effects the reveal is instant from the start; read once, the reveal doesn't restart.
+  const [instant, setInstant] = createSignal(!effectsEnabledNow());
   const [confetti, setConfetti] = createSignal<number>();
   const [flash, setFlash] = createSignal<number>();
 
@@ -98,7 +100,7 @@ export default function ScoreScreen() {
     setStatsShown(false);
     setDone(false);
 
-    if (!effectsEnabled()) {
+    if (!effectsEnabledNow()) {
       finish();
       return;
     }
@@ -128,7 +130,8 @@ export default function ScoreScreen() {
     frame = requestAnimationFrame(step);
   };
 
-  onMount(() => {
+  onSettled(() => {
+    // Local scores are saved right away; the online upload runs on its own and is never waited for.
     round.commit();
     start();
   });
@@ -140,7 +143,6 @@ export default function ScoreScreen() {
       finish();
       return;
     }
-    if (round.saving()) return;
 
     playSound("confirm");
     roundActions.returnRound();
@@ -158,7 +160,6 @@ export default function ScoreScreen() {
             <KeyHints hints={["confirm"]} />
           </div>
           <Button
-            loading={done() && round.saving()}
             selected
             size="sm"
             gradient={isPartyRound() ? "gradient-party" : "gradient-sing"}
@@ -177,8 +178,10 @@ export default function ScoreScreen() {
 
       <div class="flex h-full min-h-0 gap-10">
         <div
-          class="flex min-h-0 min-w-0 grow flex-col justify-center"
-          classList={{ "gap-6": laneSize() !== "sm", "gap-2.5": laneSize() === "sm" }}
+          class={cn("flex min-h-0 min-w-0 grow flex-col justify-center", {
+            "gap-6": laneSize() !== "sm",
+            "gap-2.5": laneSize() === "sm",
+          })}
         >
           <For each={round.players()}>
             {(result, index) => (
@@ -202,10 +205,23 @@ export default function ScoreScreen() {
 
         <Show when={round.tracksHighscore()}>
           <div
-            class="flex w-[21cqw] shrink-0 flex-col justify-center transition-opacity duration-500"
-            classList={{ "opacity-0": !done() }}
+            class={cn("flex w-[21cqw] shrink-0 flex-col justify-center transition-opacity duration-500", {
+              "opacity-0": !done(),
+            })}
           >
-            <HighscoreList scores={round.highscores()} class="h-[40cqh] w-full" />
+            {/* Its own boundary: the lanes never wait for the leaderboard or go down with it. The online
+                scores join the local ones once they're in (useRoundResults doesn't wait for them either). */}
+            <Errored
+              fallback={
+                <p class="flex h-[40cqh] items-center justify-center text-center text-lg text-white/50">
+                  {t("score.highscoresFailed")}
+                </p>
+              }
+            >
+              <Loading fallback={<div class="h-[40cqh]" />}>
+                <HighscoreList scores={round.highscores()} class="h-[40cqh] w-full" />
+              </Loading>
+            </Errored>
           </div>
         </Show>
       </div>

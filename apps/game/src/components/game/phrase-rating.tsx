@@ -1,5 +1,6 @@
-import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { useGame } from "~/lib/game/game-context";
 import { usePlayer } from "~/lib/game/player-context";
 import { t } from "~/lib/i18n";
@@ -17,23 +18,21 @@ export default function PhraseRating() {
   const [current, setCurrent] = createSignal<{ id: number; tier: PhraseRatingTier; bonus: boolean } | null>(null);
 
   createEffect(
-    on(
-      () => player.phraseRating(),
-      (rating) => {
-        if (!rating) {
-          return;
-        }
+    () => player.phraseRating(),
+    (rating) => {
+      if (!rating) {
+        return;
+      }
 
-        setCurrent({ id: rating.id, tier: rating.rating, bonus: rating.bonus });
+      setCurrent({ id: rating.id, tier: rating.rating, bonus: rating.bonus });
 
-        const timer = setTimeout(() => {
-          setCurrent((value) => (value?.id === rating.id ? null : value));
-        }, VISIBLE_MS);
+      const timer = setTimeout(() => {
+        setCurrent((value) => (value?.id === rating.id ? null : value));
+      }, VISIBLE_MS);
 
-        onCleanup(() => clearTimeout(timer));
-      },
-      { defer: true },
-    ),
+      return () => clearTimeout(timer);
+    },
+    { defer: true },
   );
 
   const isCompact = () => game.playerCount() > 2;
@@ -65,14 +64,13 @@ export default function PhraseRating() {
             />
           </Show>
           <div
-            class="relative overflow-hidden rounded-[0.8cqw] px-[1.4cqw] py-[0.5cqh] text-white"
-            classList={{
+            class={cn("relative overflow-hidden rounded-[0.8cqw] px-[1.4cqw] py-[0.5cqh] text-white", {
               "text-3xl": !isCompact(),
               "text-2xl": isCompact(),
               // Perfect is golden and a bit bigger; Boo is muted.
               "scale-110": rating.tier === "perfect",
               "opacity-70": rating.tier === "boo",
-            }}
+            })}
             style={{ "background-color": backgroundColor(rating.tier) }}
           >
             <Show when={rating.tier === "perfect"}>
@@ -89,11 +87,10 @@ export default function PhraseRating() {
           </div>
           <Show when={rating.bonus}>
             <TagChip
-              class="relative"
-              classList={{
+              class={cn("relative", {
                 "text-base": !isCompact(),
                 "text-sm": isCompact(),
-              }}
+              })}
               label={`+${t("score.bonus")}`}
             />
           </Show>

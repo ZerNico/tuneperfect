@@ -1,5 +1,6 @@
-import { createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { cn } from "~/lib/cn";
 import { setSimulatedSinger } from "~/lib/game/simulated-singer";
 import { native } from "~/lib/native/client";
 import { voiceCount } from "~/lib/ultrastar/song";
@@ -28,12 +29,18 @@ export default function PlaygroundScreen() {
   const roundActions = useRoundActions();
   const [query, setQuery] = createSignal("");
   const [playerCount, setPlayerCount] = createSignal(1);
-  const [singer, setSinger] = createSignal(localStorage.getItem(SINGER_KEY) ?? "");
+  const initialSinger = localStorage.getItem(SINGER_KEY) ?? "";
+  const [singer, setSinger] = createSignal(initialSinger);
+  // The module-level switch (not a signal) can be set right away, so a round started next uses it.
+  setSimulatedSinger(initialSinger ? Number(initialSinger) : undefined);
 
-  const [loaded] = createResource(async () => {
-    const [, paths] = await tryCatch(native.app.songPaths());
-    await songsStore.updateLocalSongs(paths ?? songsStore.paths());
-    return true;
+  const [loaded, setLoaded] = createSignal(false);
+  onSettled(() => {
+    void (async () => {
+      const [, paths] = await tryCatch(native.app.songPaths());
+      await songsStore.updateLocalSongs(paths ?? songsStore.paths());
+      setLoaded(true);
+    })();
   });
 
   const songs = createMemo(() => {
@@ -52,7 +59,6 @@ export default function PlaygroundScreen() {
     setSinger(value);
     setSimulatedSinger(value ? Number(value) : undefined);
   };
-  updateSinger(singer());
 
   const start = (song: ReturnType<typeof songs>[number]) => {
     const voices = voiceCount(song);
@@ -77,8 +83,7 @@ export default function PlaygroundScreen() {
             {(count) => (
               <button
                 type="button"
-                class={button}
-                classList={{ [active]: playerCount() === count }}
+                class={cn(button, { [active]: playerCount() === count })}
                 onClick={() => setPlayerCount(count)}
               >
                 {count}
@@ -92,8 +97,7 @@ export default function PlaygroundScreen() {
             {(value) => (
               <button
                 type="button"
-                class={button}
-                classList={{ [active]: view() === value }}
+                class={cn(button, { [active]: view() === value })}
                 onClick={() => updateView(value)}
               >
                 {value}

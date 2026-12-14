@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, Match, Switch } from "solid-js";
+import { createEffect, createMemo, Match, onSettled, Switch } from "solid-js";
 
 import TagChip from "~/components/fx/tag-chip";
 import KeyHints from "~/components/key-hints";
@@ -15,10 +15,18 @@ import { native } from "~/lib/native/client";
 export default function RouteScreen() {
   const navigate = useNavigate();
 
+  // Moving on after async work only while this screen is still up.
+  let left = false;
+  onSettled(() => () => {
+    left = true;
+  });
+
+  // A call to the main process: it answers (or fails) offline too, so it mustn't wait for the network.
   const checkUpdateQuery = useQuery(() => ({
     queryKey: ["checkUpdate"],
     queryFn: () => native.updates.check(),
     retry: false,
+    networkMode: "always",
   }));
 
   const askForMicrophonePermission = async () => {
@@ -32,6 +40,7 @@ export default function RouteScreen() {
   };
 
   const installUpdateMutation = useMutation(() => ({
+    networkMode: "always",
     mutationFn: async () => {
       if (!checkUpdateQuery.data) return;
       // Streams download progress (not shown yet), then restarts into the new version.
@@ -44,24 +53,24 @@ export default function RouteScreen() {
 
   const skipUpdate = async () => {
     await askForMicrophonePermission();
-    navigate({ to: "/create-lobby" });
+    if (!left) navigate({ to: "/create-lobby" });
   };
 
-  createEffect(() => {
-    if (checkUpdateQuery.isSuccess && !checkUpdateQuery.data) {
-      void skipUpdate();
-    }
+  const upToDate = createMemo(() => checkUpdateQuery.isSuccess && !checkUpdateQuery.data);
+  createEffect(upToDate, (current) => {
+    if (current) void skipUpdate();
   });
 
   const retryCheck = () => {
     checkUpdateQuery.refetch();
   };
 
+  // Failures show through the mutation's error state (and its onError logs them).
   const installUpdate = () => {
-    installUpdateMutation.mutate();
+    void installUpdateMutation.mutate().catch(() => {});
   };
 
-  const updateMenuItems: MenuItem[] = [
+  const updateMenuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("update.install"),
@@ -72,14 +81,14 @@ export default function RouteScreen() {
       label: t("update.skip"),
       action: skipUpdate,
     },
-  ];
+  ]);
 
   const retryInstall = () => {
     installUpdateMutation.reset();
-    installUpdateMutation.mutate();
+    void installUpdateMutation.mutate().catch(() => {});
   };
 
-  const installFailedMenuItems: MenuItem[] = [
+  const installFailedMenuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("update.retry"),
@@ -90,9 +99,9 @@ export default function RouteScreen() {
       label: t("update.continue"),
       action: skipUpdate,
     },
-  ];
+  ]);
 
-  const errorMenuItems: MenuItem[] = [
+  const errorMenuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("update.retry"),
@@ -103,7 +112,7 @@ export default function RouteScreen() {
       label: t("update.continue"),
       action: skipUpdate,
     },
-  ];
+  ]);
 
   return (
     <Layout intent="primary" footer={<KeyHints hints={["navigate", "confirm"]} />}>
@@ -123,14 +132,14 @@ export default function RouteScreen() {
         <Match when={checkUpdateQuery.isError}>
           <div class="flex w-full grow flex-col justify-center">
             <h1 class="mb-[10cqh] text-center text-5xl font-bold">{t("update.checkFailed")}</h1>
-            <Menu items={errorMenuItems} gradient="gradient-settings" class="h-min grow-0" />
+            <Menu items={errorMenuItems()} gradient="gradient-settings" class="h-min grow-0" />
           </div>
         </Match>
 
         <Match when={installUpdateMutation.isError}>
           <div class="flex w-full grow flex-col justify-center">
             <h1 class="mb-[10cqh] text-center text-5xl font-bold">{t("update.installFailed")}</h1>
-            <Menu items={installFailedMenuItems} gradient="gradient-settings" class="h-min grow-0" />
+            <Menu items={installFailedMenuItems()} gradient="gradient-settings" class="h-min grow-0" />
           </div>
         </Match>
 
@@ -141,7 +150,7 @@ export default function RouteScreen() {
                 <h1 class="text-center text-6xl font-bold">{t("update.available")}</h1>
                 <TagChip label={t("update.version")} accent={update()?.version} class="text-lg" />
               </div>
-              <Menu items={updateMenuItems} gradient="gradient-settings" class="h-min grow-0" />
+              <Menu items={updateMenuItems()} gradient="gradient-settings" class="h-min grow-0" />
             </div>
           )}
         </Match>

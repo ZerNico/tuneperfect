@@ -1,5 +1,5 @@
 import type { GameClient, MicClockInput, MicHint, MicState } from "@tuneperfect/webrtc/contracts/game";
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createPhoneMic } from "./phone-mic";
@@ -16,6 +16,8 @@ let dispose: () => void;
 afterEach(() => {
   dispose?.();
   phoneTiming.change(200);
+  flush();
+  flush();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -101,11 +103,13 @@ it("stores timing in this browser, validates it and still works with blocked sto
   const first = createPhoneTiming();
   expect(first.delay()).toBe(200);
   first.change(0);
+  flush();
   const next = createPhoneTiming();
   expect(next.delay()).toBe(0);
   for (const ms of [-10, 510, 123, NaN]) next.change(ms);
   expect(next.delay()).toBe(0);
   next.change(500);
+  flush();
   expect(createPhoneTiming().delay()).toBe(500);
   vi.stubGlobal("localStorage", {
     getItem: () => "bad data",
@@ -116,17 +120,21 @@ it("stores timing in this browser, validates it and still works with blocked sto
   const limited = createPhoneTiming();
   expect(limited.delay()).toBe(200);
   limited.change(70);
+  flush();
   expect(limited.delay()).toBe(70);
 });
 
 it("sends the phone setting on connect and return without turning on the mic", async () => {
   phoneTiming.change(130);
+  flush();
   const { clock, mic, setVisible } = await setup({ idle: true });
   expect(clock).toHaveBeenLastCalledWith({ status: "idle", delayMs: 130 });
   await vi.advanceTimersByTimeAsync(2500);
   expect(clock).toHaveBeenCalledTimes(1);
   setVisible(false);
+  flush();
   phoneTiming.change(150);
+  flush();
   setVisible(true);
   await vi.advanceTimersByTimeAsync(0);
   expect(clock).toHaveBeenLastCalledWith({ status: "idle", delayMs: 150 });
@@ -137,6 +145,7 @@ it("pushes live changes without restarting capture", async () => {
   const { clock, mic, stop } = await setup();
   expect(clock).toHaveBeenLastCalledWith({ status: "running", delayMs: 200 });
   phoneTiming.change(80);
+  flush();
   expect(clock).toHaveBeenLastCalledWith({ status: "running", delayMs: 80 });
   expect(mic.capture()).toBe("running");
   expect(stop).not.toHaveBeenCalled();
@@ -170,6 +179,7 @@ it("stops immediately on hiding, even when the song ends in the background", asy
   const { mic, stop, setVisible, end } = await setup();
   expect(mic.capture()).toBe("running");
   setVisible(false);
+  flush();
   expect(stop).toHaveBeenCalledOnce();
   end();
   await vi.advanceTimersByTimeAsync(4000);
@@ -208,6 +218,7 @@ it("offers a tap when resume never settles and retries from the gesture", async 
 it("releases a failed processor and allows retry", async () => {
   const { mic, stop, processor } = await setup();
   processor.dispatchEvent(new Event("processorerror"));
+  flush();
   expect(stop).toHaveBeenCalledOnce();
   expect(mic.capture()).toBe("unavailable");
   mic.tap();

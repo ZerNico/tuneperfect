@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { createRoot, createSignal, flush } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createSongSearchIndex, searchSongIds, updateSongSearchIndex } from "./use-song-filter";
+import {
+  createSongSearchIndex,
+  DEFAULT_FILTERS,
+  searchSongIds,
+  updateSongSearchIndex,
+  useSongFilter,
+} from "./use-song-filter";
 
 // The search pulls in i18n, whose settings store talks to the main process on import.
 vi.mock("~/lib/native/client", () => ({
@@ -65,5 +72,71 @@ describe("updateSongSearchIndex", () => {
     expect([...searchSongIds(index, "bicycle", "all")]).toEqual(["2"]);
     expect(searchSongIds(index, "europapa", "all").size).toBe(0);
     expect(index.documentCount).toBe(4);
+  });
+});
+
+describe("useSongFilter", () => {
+  let dispose = () => {};
+  afterEach(() => {
+    dispose();
+    vi.useRealTimers();
+  });
+
+  function setup(library: typeof songs, query = "") {
+    vi.useFakeTimers();
+    const [searchQuery, setSearchQuery] = createSignal(query);
+    const results = createRoot((d) => {
+      dispose = d;
+      return useSongFilter({
+        items: () => library,
+        getId: (song) => song.id,
+        searchIndex: () => createSongSearchIndex(library, "id"),
+        sortOption: () => "artist",
+        searchQuery,
+        searchFieldScope: () => "all",
+        filters: () => DEFAULT_FILTERS,
+      });
+    });
+    const type = (value: string) => {
+      setSearchQuery(value);
+      flush();
+    };
+    const ids = () => {
+      flush();
+      return results()
+        .map((song) => song.id)
+        .toSorted();
+    };
+    return { type, ids };
+  }
+
+  it("starts from the current query", () => {
+    const { ids } = setup(songs, "queen");
+    expect(ids()).toEqual(["1", "2"]);
+  });
+
+  it("searches a small library right away", () => {
+    const { type, ids } = setup(songs);
+    type("halo");
+    expect(ids()).toEqual(["5"]);
+  });
+
+  it("waits for a pause in typing in a large library, but clears at once", () => {
+    const many = Array.from({ length: 1001 }, (_, index) => ({
+      id: `band-${index}`,
+      artist: "Band",
+      title: `Song ${index}`,
+      genre: "Rock",
+    }));
+    const library = [...many, ...songs];
+    const { type, ids } = setup(library);
+
+    type("halo");
+    expect(ids()).toHaveLength(library.length);
+    vi.advanceTimersByTime(500);
+    expect(ids()).toEqual(["5"]);
+
+    type("");
+    expect(ids()).toHaveLength(library.length);
   });
 });

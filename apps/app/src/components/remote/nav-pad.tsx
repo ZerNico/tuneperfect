@@ -1,6 +1,6 @@
+import { dynamic, type JSX } from "@solidjs/web";
 import type { NavAction } from "@tuneperfect/webrtc/contracts/game";
-import { type Component, createEffect, createMemo, For, type JSX, onCleanup, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { type Component, createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import IconArrowFatLeft from "~icons/ph/arrow-fat-left-fill";
 import IconArrowLeft from "~icons/ph/arrow-left-bold";
 import IconCaretDown from "~icons/ph/caret-down-bold";
@@ -22,6 +22,7 @@ import IconSkipForward from "~icons/ph/skip-forward-bold";
 import IconSliders from "~icons/ph/sliders-horizontal-bold";
 import IconX from "~icons/ph/x-bold";
 
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
 
@@ -92,9 +93,12 @@ export default function NavPad(props: {
     // The button going away mid-press (another screen, leaving the page) sends no pointerup, and a
     // button that gets disabled under the finger may not either.
     onCleanup(release);
-    createEffect(() => {
-      if (!has(action)) release();
-    });
+    createEffect(
+      () => has(action),
+      (enabled) => {
+        if (!enabled) release();
+      },
+    );
     return {
       onPointerDown: (event: PointerEvent & { currentTarget: HTMLButtonElement }) => {
         if (event.button !== 0 || !has(action)) return;
@@ -119,11 +123,14 @@ export default function NavPad(props: {
   const extraButton = (extra: (typeof EXTRAS)[number], classes = "") => (
     <button
       type="button"
-      class={`flex h-12 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100 ${classes}`}
+      class={cn(
+        "flex h-12 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100",
+        classes,
+      )}
       disabled={!has(extra.action)}
       {...hold(extra.action)}
     >
-      <Dynamic component={extra.icon} class="shrink-0" />
+      <extra.icon class="shrink-0" />
       <span class="truncate">{extra.label()}</span>
     </button>
   );
@@ -133,7 +140,8 @@ export default function NavPad(props: {
       when={hasPad() || shows("back") || extras().length > 0}
       fallback={<p class="text-center text-white/50">{t("remote.pad.nothing")}</p>}
     >
-      <div class="flex flex-col items-center gap-5">
+      {/* Held buttons: a finger sliding off one must not start dragging a surrounding sheet closed. */}
+      <div class="flex flex-col items-center gap-5" data-base-ui-swipe-ignore>
         <Show when={hasPad()}>
           {/* Missing directions keep their place, so the pad doesn't jump around between screens. */}
           <div class="grid grid-cols-3 gap-2">
@@ -203,6 +211,7 @@ function Arrow(props: {
   enabled: boolean;
   hold: (action: NavAction) => JSX.HTMLAttributes<HTMLButtonElement>;
 }) {
+  const ArrowIcon = dynamic(() => props.icon);
   return (
     <button
       type="button"
@@ -211,7 +220,7 @@ function Arrow(props: {
       disabled={!props.enabled}
       {...props.hold(props.action)}
     >
-      <Dynamic component={props.icon} />
+      <ArrowIcon />
     </button>
   );
 }

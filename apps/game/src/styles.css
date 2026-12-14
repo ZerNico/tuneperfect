@@ -1,3 +1,5 @@
+/* Declares the ui-sdk layer first, so every style here wins over it. */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "@fontsource/lato/400.css";
 @import "@fontsource/lato/700.css";
@@ -33,9 +35,6 @@
   --radius-2xl: 1cqw;
   --radius-3xl: 1.5cqw;
 
-  --animate-hide: hide 0.1s ease-in;
-  --animate-slide-in: slideIn 0.15s ease-out;
-  --animate-swipe-out: swipeOut 0.1s ease-in;
   --animate-sparkle: sparkle 2s ease-in-out infinite;
   --animate-phrase-rating: phraseRating 1.2s ease-out forwards;
   --animate-score-pop: scorePop 0.2s ease-out;
@@ -73,32 +72,8 @@
   --animate-line-draw: lineDraw 0.65s cubic-bezier(0.6, 0, 0.2, 1) both;
   --animate-pop-scale: popScale 0.45s ease-out both;
 
-  @keyframes hide {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
 
-  @keyframes slideIn {
-    from {
-      transform: translateX(100%);
-    }
-    to {
-      transform: translateX(0);
-    }
-  }
 
-  @keyframes swipeOut {
-    from {
-      transform: translateX(var(--kb-toast-swipe-end-x));
-    }
-    to {
-      transform: translateX(100%);
-    }
-  }
 
   @keyframes sparkle {
     0%, 100% {
@@ -528,6 +503,16 @@
     100% {
       scale: 1.06;
       rotate: 0deg;
+    }
+  }
+
+  /* Fades out (or in, reversed). Used in arbitrary animate-[…] values: the combo counter, cover fades. */
+  @keyframes hide {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
     }
   }
 

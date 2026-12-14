@@ -14,6 +14,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts"],
-    server: { deps: { inline: [/solid-js/, /@solid-primitives/] } },
+    server: { deps: { inline: [/solid-js/, /@solidjs\//, /@solid-primitives/] } },
   },
 });

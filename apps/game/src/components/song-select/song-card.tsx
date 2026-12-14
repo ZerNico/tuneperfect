@@ -1,5 +1,7 @@
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import IconMusic from "~icons/ph/music-notes-fill";
+
+import { cn } from "~/lib/cn";
 
 interface CoverProps {
   coverUrl: string | null;
@@ -9,14 +11,16 @@ interface CoverProps {
 }
 
 function Cover(props: CoverProps) {
-  // Read once: a cover decides at mount whether to defer loading.
-  // oxlint-disable-next-line solid/reactivity
-  const [ready, setReady] = createSignal(!props.lazy);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onMount(() => {
-    if (props.lazy) timer = setTimeout(() => setReady(true), 150);
-  });
-  onCleanup(() => clearTimeout(timer));
+  // Lazy covers wait a moment before loading, the timer restarting if the card stays mounted for another song.
+  const [ready, setReady] = createSignal(() => !props.lazy);
+  createEffect(
+    () => props.lazy,
+    (lazy) => {
+      if (!lazy) return;
+      const timer = setTimeout(() => setReady(true), 150);
+      return () => clearTimeout(timer);
+    },
+  );
 
   return (
     <Show
@@ -48,11 +52,10 @@ export function SongCard(props: SongCardProps) {
   return (
     <button
       type="button"
-      class="relative aspect-square w-[84%]"
-      classList={{
+      class={cn("relative aspect-square w-[84%]", {
         "cursor-pointer active:scale-95 active:transition-transform active:duration-250": props.clickable !== false,
         "cursor-default": props.clickable === false,
-      }}
+      })}
     >
       {/* Emphasis changes every frame while scrolling, so it only moves and fades layers: a dark
           overlay instead of a brightness filter, a separate outline instead of recolouring one. */}
@@ -79,11 +82,13 @@ interface SongGridCardProps extends CoverProps {
 export function SongGridCard(props: SongGridCardProps) {
   return (
     <div
-      class="relative aspect-square w-full cursor-pointer overflow-hidden rounded-[1cqw] bg-black transition-[translate,scale,filter] duration-200 ease-out active:scale-95"
-      classList={{
-        "-translate-y-[0.4cqw] scale-106 outline-[0.22cqw] outline-white": props.selected,
-        "brightness-65": !props.selected,
-      }}
+      class={cn(
+        "relative aspect-square w-full cursor-pointer overflow-hidden rounded-[1cqw] bg-black transition-[translate,scale,filter] duration-200 ease-out active:scale-95",
+        {
+          "-translate-y-[0.4cqw] scale-106 outline-[0.22cqw] outline-white": props.selected,
+          "brightness-65": !props.selected,
+        },
+      )}
     >
       <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} />
     </div>

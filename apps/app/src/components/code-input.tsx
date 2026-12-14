@@ -1,5 +1,7 @@
 import { createSignal, For } from "solid-js";
 
+import { cn } from "~/lib/cn";
+
 export const LOBBY_CODE_LENGTH = 8;
 
 interface CodeInputProps {
@@ -30,7 +32,7 @@ export default function CodeInput(props: CodeInputProps) {
   };
 
   return (
-    <div class="relative" classList={{ "opacity-50": props.disabled }}>
+    <div class={cn("relative", { "opacity-50": props.disabled })}>
       <div class="grid grid-cols-8 gap-1.5" aria-hidden="true">
         <For each={Array.from({ length: LOBBY_CODE_LENGTH }, (_, index) => index)}>
           {(index) => {
@@ -41,10 +43,13 @@ export default function CodeInput(props: CodeInputProps) {
                 (index === LOBBY_CODE_LENGTH - 1 && props.value.length === LOBBY_CODE_LENGTH));
             return (
               <span
-                // One class string for the ring: in classList, two entries sharing `ring-2` would undo each other.
-                class={`flex h-14 items-center justify-center rounded-[8px] text-2xl font-black transition-colors ${
-                  char() ? "bg-white text-slate-900" : "bg-white/8"
-                } ${active() && !char() ? "ring-2 ring-white/60 ring-inset" : props.invalid ? "ring-2 ring-red-400/80 ring-inset" : ""}`}
+                class={cn(
+                  "flex h-14 items-center justify-center rounded-[8px] text-2xl font-black transition-colors",
+                  char() ? "bg-white text-slate-900" : "bg-white/8",
+                  active() && !char()
+                    ? "ring-2 ring-white/60 ring-inset"
+                    : props.invalid && "ring-2 ring-red-400/80 ring-inset",
+                )}
               >
                 {char()}
               </span>
@@ -58,7 +63,7 @@ export default function CodeInput(props: CodeInputProps) {
         value={props.value}
         disabled={props.disabled}
         autofocus={props.autofocus}
-        maxLength={LOBBY_CODE_LENGTH}
+        maxlength={LOBBY_CODE_LENGTH}
         autocomplete="off"
         autocapitalize="characters"
         autocorrect="off"

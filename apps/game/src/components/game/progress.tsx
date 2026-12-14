@@ -138,7 +138,7 @@ export default function Progress() {
   });
 
   const leadingPlayer = createMemo(() => {
-    const scores = game.scores();
+    const scores = game.scores;
     const scoresTotal = scores.map((score) => score.normal + score.golden + score.bonus);
 
     const maxScore = Math.max(...scoresTotal);

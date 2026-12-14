@@ -1,3 +1,4 @@
+import { render } from "@solidjs/web";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import {
   createMemoryHistory,
@@ -7,8 +8,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/solid-router";
-import { Suspense } from "solid-js";
-import { render } from "solid-js/web";
+import { Loading } from "solid-js";
 
 import PopupContainer from "~/components/popup-container";
 import { ToastRegion } from "~/components/ui/toast";
@@ -28,9 +28,9 @@ import "~/styles.css";
 const rootRoute = createRootRoute({
   component: () => (
     <div class="font-primary text-base text-white">
-      <Suspense>
+      <Loading>
         <Outlet />
-      </Suspense>
+      </Loading>
       <PopupContainer />
       <div class="pointer-events-none fixed inset-0 z-100 flex items-center justify-center">
         <div class="layout flex">

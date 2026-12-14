@@ -1,9 +1,7 @@
-import { createORPCClient } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
-import type { Client } from "@tuneperfect/api";
-import { joinURL } from "ufo";
+import { createSignal, snapshot, untrack } from "solid-js";
 import * as v from "valibot";
 
+import { orpcAs } from "~/lib/orpc-as";
 import { createPersistentStore } from "~/lib/utils/store";
 
 import { localStore } from "./local";
@@ -40,59 +38,70 @@ const lobbyStoreInstance = createPersistentStore({
   defaults: defaultLobbySettings,
 });
 
-const deleteLobby = (token: string) => {
-  const link = new RPCLink({
-    url: joinURL(import.meta.env.VITE_API_URL ?? "", "/rpc"),
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const api: Client = createORPCClient(link);
-  return api.lobby.deleteLobby();
-};
+const deleteLobby = (token: string) => orpcAs(token).lobby.deleteLobby();
 
 function createLobbyStore() {
+  const state = lobbyStoreInstance.state;
+  const setState = lobbyStoreInstance.setState;
+
   // Persisted alongside the lobby so local players survive an app restart while the lobby exists.
-  const localPlayerIds = () => lobbyStoreInstance.settings().localPlayerIds;
-  const setLocalPlayerIds = (ids: string[]) => lobbyStoreInstance.updateSettings("localPlayerIds", ids);
+  const localPlayerIds = () => state.localPlayerIds;
+  const setLocalPlayerIds = (ids: string[]) =>
+    setState((draft) => {
+      draft.localPlayerIds = [...ids];
+    });
 
-  const remoteControlIds = () => lobbyStoreInstance.settings().remoteControlIds;
-  const setRemoteControlIds = (ids: string[]) => lobbyStoreInstance.updateSettings("remoteControlIds", ids);
+  const remoteControlIds = () => state.remoteControlIds;
   const setRemoteControl = (userId: string, allowed: boolean) => {
-    const others = remoteControlIds().filter((id) => id !== userId);
-    setRemoteControlIds(allowed ? [...others, userId] : others);
+    setState((draft) => {
+      const others = draft.remoteControlIds.filter((id) => id !== userId);
+      draft.remoteControlIds = allowed ? [...others, userId] : others;
+    });
   };
 
-  const lobby = () => {
-    return lobbyStoreInstance.settings().data;
-  };
+  const lobby = () => state.data;
+  /** The lobby right now, for code outside Solid's tracking (request headers, query functions): a deliberate peek. */
+  const lobbyNow = () => untrack(() => snapshot(lobby()));
+
+  // The club the lobby has selected, as of the last lobby query (not persisted: the API owns it).
+  const [selectedClubId, setSelectedClubId] = createSignal<string | null>(null);
 
   const setLobby = (newLobby: LobbyData | undefined) => {
-    lobbyStoreInstance.updateSettings("data", newLobby || null);
+    setState((draft) => {
+      draft.data = newLobby ?? null;
+    });
   };
 
-  // Clears the local state synchronously, so a lobby created right afterwards can't be wiped by a late clear,
+  // Clears the local state in one write, so a lobby created right afterwards (a later write) can't be wiped by it,
   // then deletes the old lobby in the background with its own token (the shared client reads the token lazily).
   const clearLobby = () => {
-    const current = lobby();
-    if (!current) {
-      return;
-    }
-
-    setLobby(undefined);
-    setLocalPlayerIds([]);
-    setRemoteControlIds([]);
-    deleteLobby(current.token).catch(() => {});
+    // Read from the draft: it already holds a lobby set earlier in the same tick.
+    // Without an online lobby there's nothing to leave: offline play keeps its local players.
+    let cleared = false;
+    let token: string | undefined;
+    setState((draft) => {
+      if (!draft.data) return;
+      cleared = true;
+      token = draft.data.token;
+      draft.data = null;
+      draft.localPlayerIds = [];
+      draft.remoteControlIds = [];
+    });
+    if (!cleared) return;
+    setSelectedClubId(null);
+    if (token) deleteLobby(token).catch((error: unknown) => console.warn("Couldn't delete the old lobby:", error));
   };
 
   const addLocalPlayer = (playerId: string) => {
-    const currentIds = localPlayerIds();
-    if (!currentIds.includes(playerId)) {
-      setLocalPlayerIds([...currentIds, playerId]);
-    }
+    setState((draft) => {
+      if (!draft.localPlayerIds.includes(playerId)) draft.localPlayerIds.push(playerId);
+    });
   };
 
   const removeLocalPlayer = (playerId: string) => {
-    const currentIds = localPlayerIds();
-    setLocalPlayerIds(currentIds.filter((id) => id !== playerId));
+    setState((draft) => {
+      draft.localPlayerIds = draft.localPlayerIds.filter((id) => id !== playerId);
+    });
   };
 
   const localPlayersInLobby = () => {
@@ -103,6 +112,7 @@ function createLobbyStore() {
 
   return {
     lobby,
+    lobbyNow,
     setLobby,
     clearLobby,
     localPlayerIds,
@@ -112,6 +122,8 @@ function createLobbyStore() {
     localPlayersInLobby,
     remoteControlIds,
     setRemoteControl,
+    selectedClubId,
+    setSelectedClubId,
   };
 }
 

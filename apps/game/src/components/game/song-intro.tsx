@@ -1,5 +1,6 @@
 import SlamText from "~/components/fx/slam-text";
 import TagChip from "~/components/fx/tag-chip";
+import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { isLocalSong, isUsdbSong, type Song } from "~/lib/ultrastar/song";
@@ -35,13 +36,12 @@ export default function SongIntro(props: SongIntroProps) {
 
   return (
     <div
-      class="absolute inset-0 z-2 overflow-hidden bg-black"
-      classList={{
+      class={cn("absolute inset-0 z-2 overflow-hidden bg-black", {
         "pointer-events-none": props.started,
         "transition-[clip-path] duration-700 ease-in": effectsEnabled(),
         "transition-opacity duration-1000": !effectsEnabled(),
         "opacity-0": props.started && !effectsEnabled(),
-      }}
+      })}
       style={{
         "clip-path": effectsEnabled() ? (props.started ? CLIP_HIDDEN : CLIP_VISIBLE) : undefined,
       }}

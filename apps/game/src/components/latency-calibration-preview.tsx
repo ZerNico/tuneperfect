@@ -80,7 +80,8 @@ export default function LatencyCalibrationPreview(props: LatencyCalibrationPrevi
     scheduleVisualPulse(delayMs);
   };
 
-  const stopMetronome = () => {
+  /** `reset`: also dims the pulse (not when unmounting: no signal writes while being disposed). */
+  const stopMetronome = (reset = true) => {
     if (schedulerInterval !== undefined) {
       clearInterval(schedulerInterval);
       schedulerInterval = undefined;
@@ -97,7 +98,7 @@ export default function LatencyCalibrationPreview(props: LatencyCalibrationPrevi
       }
     }
     liveOscillators.clear();
-    setPulsing(false);
+    if (reset) setPulsing(false);
   };
 
   const startMetronome = () => {
@@ -136,12 +137,13 @@ export default function LatencyCalibrationPreview(props: LatencyCalibrationPrevi
           setPressed(false);
           if (props.selected()) toggle();
         },
+        cancel: () => setPressed(false),
       },
     },
   }));
 
   onCleanup(() => {
-    stopMetronome();
+    stopMetronome(false);
   });
 
   const active = () => pressed() && props.selected();

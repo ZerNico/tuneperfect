@@ -1,5 +1,5 @@
 import { useNavigate, getRouteApi } from "@tanstack/solid-router";
-import { createMemo, createSignal, onMount } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
 
 import Layout from "~/components/layout";
 import LoadingPanel from "~/components/loading-panel";
@@ -34,15 +34,23 @@ export default function LoadingScreen() {
     }
   };
 
-  onMount(async () => {
-    const [_error, songPathArgs] = await tryCatch(native.app.songPaths());
+  onSettled(() => {
+    // The library load belongs to the store and finishes either way; only moving on is this screen's.
+    let left = false;
+    const load = async () => {
+      const [_error, songPathArgs] = await tryCatch(native.app.songPaths());
 
-    await songsStore.updateLocalSongs(songPathArgs ?? songsStore.paths(), onProgress);
-    songsStore.watch();
+      await songsStore.updateLocalSongs(songPathArgs ?? songsStore.paths(), (event) => {
+        if (!left) onProgress(event);
+      });
+      songsStore.watch();
 
-    navigate({
-      to: search().redirect,
-    });
+      if (!left) navigate({ to: search().redirect });
+    };
+    void load();
+    return () => {
+      left = true;
+    };
   });
 
   const progress = createMemo(() => (totalSongs() === 0 ? null : (currentSongs() / totalSongs()) * 100));

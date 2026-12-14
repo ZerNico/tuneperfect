@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
+import { createMemo } from "solid-js";
 import IconSword from "~icons/ph/sword-fill";
 
 import KeyHints from "~/components/key-hints";
@@ -38,7 +39,8 @@ export default function PartyScreen() {
   const navigate = useNavigate();
   const onBack = () => navigate({ to: "/home" });
 
-  const cards: ModeCardItem[] = [
+  // A memo: the labels follow the language.
+  const cards = createMemo((): ModeCardItem[] => [
     {
       label: t("party.versus.title"),
       gradient: "gradient-party",
@@ -57,7 +59,7 @@ export default function PartyScreen() {
         navigate({ to: "/party/tic-tac-toe/settings" });
       },
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -66,7 +68,7 @@ export default function PartyScreen() {
       footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
     >
       <div class="flex h-full items-center">
-        <ModeCardRow class="h-[62cqh] w-full" cards={cards} onBack={onBack} />
+        <ModeCardRow class="h-[62cqh] w-full" cards={cards()} onBack={onBack} />
       </div>
     </Layout>
   );

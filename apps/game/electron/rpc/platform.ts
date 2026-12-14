@@ -30,6 +30,7 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
       write: os.store.write.handler(({ input }) => stores.write(input.file, input.data)),
+      writeNow: os.store.writeNow.handler(({ input }) => stores.writeNow(input.file, input.data)),
     },
     dialog: {
       pickFolder: os.dialog.pickFolder.handler(async ({ context }) => {
@@ -67,7 +68,11 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
       }),
       install: os.updates.install.handler(() =>
         stream<UpdateInstallEvent, void>((emit) =>
-          installUpdate((progress) => emit({ type: "progress", ...progress })),
+          // The restart exits without the normal quit, so the stores are saved before it.
+          installUpdate(
+            (progress) => emit({ type: "progress", ...progress }),
+            () => stores.flush(),
+          ),
         ),
       ),
     },

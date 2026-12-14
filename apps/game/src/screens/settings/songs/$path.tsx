@@ -1,4 +1,5 @@
 import { useNavigate, getRouteApi } from "@tanstack/solid-router";
+import { createMemo } from "solid-js";
 
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
@@ -22,13 +23,14 @@ export default function SongsScreen() {
     onBack();
   };
 
-  const menuItems: MenuItem[] = [
+  // A memo: the labels follow the language.
+  const menuItems = createMemo((): MenuItem[] => [
     {
       type: "button",
       label: t("settings.remove"),
       action: removePath,
     },
-  ];
+  ]);
 
   return (
     <Layout
@@ -42,7 +44,7 @@ export default function SongsScreen() {
       }
       footer={<SettingsFooter />}
     >
-      <Menu items={menuItems} onBack={onBack} />
+      <Menu items={menuItems()} onBack={onBack} />
     </Layout>
   );
 }

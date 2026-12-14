@@ -1,5 +1,4 @@
 import { createMemo, For, Show } from "solid-js";
-import { Motion } from "solid-motionone";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
 import IconTrash from "~icons/ph/trash-bold";
@@ -8,6 +7,7 @@ import { createClickOutside } from "~/hooks/click-outside";
 import { createListNavigation } from "~/hooks/list-navigation";
 import type { NavigationActions } from "~/hooks/navigation";
 import { DEFAULT_FILTERS, type SongFilters, type SongLike, type SongTypeFilter } from "~/hooks/use-song-filter";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { playSound } from "~/lib/sound";
 import { formatDecade, getFacets, typeLabel } from "~/lib/utils/song-facets";
@@ -186,19 +186,16 @@ export function FilterPopup(props: FilterPopupProps) {
 
   return (
     <div class="absolute top-full left-0 z-20 mt-2" ref={popupRef}>
-      <Motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        class="w-96 rounded-2xl glass p-3 text-white"
-      >
+      {/* Slides in once opened; closing removes it at once (it's unmounted with its navigation). */}
+      <div class="w-96 rounded-2xl glass p-3 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
         <div class="flex flex-col gap-1">
-          <For each={rows()}>
+          {/* Keyed by kind: a changed value updates its row instead of rebuilding it. */}
+          <For each={rows()} keyed={(row) => row.kind}>
             {(row, index) => {
               const selected = () => list.isSelected(index());
               return (
                 <Show
-                  when={row.kind !== "clear"}
+                  when={row().kind !== "clear"}
                   fallback={
                     <Plate
                       as="button"
@@ -209,29 +206,29 @@ export function FilterPopup(props: FilterPopupProps) {
                       contentClass="flex items-center justify-center gap-2 font-bold"
                       onClick={() => {
                         list.set(index());
-                        row.onConfirm?.();
+                        row().onConfirm?.();
                         playSound("confirm");
                       }}
                       onMouseEnter={() => list.set(index())}
                     >
                       <IconTrash />
-                      <span>{row.label}</span>
+                      <span>{row().label}</span>
                     </Plate>
                   }
                 >
                   <div
-                    class="flex items-center gap-3 rounded-lg px-3 py-1.5 transition-colors"
-                    classList={{ "bg-white/12": selected() }}
+                    class={cn("flex items-center gap-3 rounded-lg px-3 py-1.5 transition-colors", {
+                      "bg-white/12": selected(),
+                    })}
                     onMouseEnter={() => list.set(index())}
                   >
                     <span
-                      class="min-w-0 flex-1 truncate text-sm font-bold"
-                      classList={{
-                        "text-white": row.active || selected(),
-                        "text-white/70": !row.active && !selected(),
-                      }}
+                      class={cn("min-w-0 flex-1 truncate text-sm font-bold", {
+                        "text-white": row().active || selected(),
+                        "text-white/70": !row().active && !selected(),
+                      })}
                     >
-                      {row.label}
+                      {row().label}
                     </span>
                     <div class="flex shrink-0 items-center gap-2">
                       <button
@@ -239,28 +236,27 @@ export function FilterPopup(props: FilterPopupProps) {
                         class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 transition-transform hover:opacity-75 active:scale-95"
                         onClick={() => {
                           list.set(index());
-                          row.onLeft?.();
+                          row().onLeft?.();
                           playSound("select");
                         }}
                       >
                         <IconTriangleLeft class="text-xs" />
                       </button>
                       <span
-                        class="w-40 truncate rounded-md px-3 py-0.5 text-center text-sm"
-                        classList={{
-                          "gradient-sing bg-linear-to-r font-bold text-white": !!row.active,
-                          "bg-white/10 text-white/70": !row.active,
-                        }}
-                        title={row.valueLabel}
+                        class={cn("w-40 truncate rounded-md px-3 py-0.5 text-center text-sm", {
+                          "gradient-sing bg-linear-to-r font-bold text-white": !!row().active,
+                          "bg-white/10 text-white/70": !row().active,
+                        })}
+                        title={row().valueLabel}
                       >
-                        {row.valueLabel}
+                        {row().valueLabel}
                       </span>
                       <button
                         type="button"
                         class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 transition-transform hover:opacity-75 active:scale-95"
                         onClick={() => {
                           list.set(index());
-                          row.onRight?.();
+                          row().onRight?.();
                           playSound("select");
                         }}
                       >
@@ -273,7 +269,7 @@ export function FilterPopup(props: FilterPopupProps) {
             }}
           </For>
         </div>
-      </Motion.div>
+      </div>
     </div>
   );
 }

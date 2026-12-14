@@ -1,12 +1,24 @@
-import { type Accessor, createContext, type Setter, useContext } from "solid-js";
+import { type Accessor, createContext, type Setter, type Store, useContext } from "solid-js";
 
 import type { PitchTimeline } from "~/lib/audio/pitch-timeline";
 import type { Song } from "~/lib/ultrastar/song";
-import type { PlayerStats, Score } from "~/stores/round";
+import type { Score } from "~/stores/round";
+
+import type { NoteEvent, ProcessedBeat } from "./player-context";
+import type { PhraseRatingEvent } from "./player-session";
+
+/** What a player slot's scoring publishes for drawing (see `RoundSession`). */
+export interface PlayerPresentation {
+  /** Not reactive: read the beats up to `scoredBeat()` after subscribing to it. */
+  processedBeat: (beat: number) => ProcessedBeat | undefined;
+  scoredBeat: Accessor<number | null>;
+  combo: Accessor<number>;
+  noteEvent: Accessor<NoteEvent | null>;
+  phraseRating: Accessor<PhraseRatingEvent | null>;
+}
 
 export interface GameContextValue {
   start: () => Promise<boolean>;
-  stop: () => void;
   pause: () => void;
   resume: () => void;
   skip: () => void;
@@ -17,31 +29,23 @@ export interface GameContextValue {
   song: Accessor<Song | undefined>;
   currentTime: Accessor<number>;
   duration: Accessor<number>;
-  scores: Accessor<Score[]>;
-  addScore: (index: number, type: "normal" | "golden" | "bonus", value: number) => void;
-  stats: Accessor<PlayerStats[]>;
-  setPlayerStats: (index: number, stats: PlayerStats) => void;
+  /** Each player slot's score, reactive per player. */
+  scores: Store<readonly Score[]>;
+  /** What a player slot's scoring publishes (none for an empty slot). */
+  player: (index: number) => PlayerPresentation | undefined;
   preferInstrumental: Accessor<boolean>;
   setPreferInstrumental: Setter<boolean>;
-  pitches: Accessor<(number | null)[]>;
   playerCount: Accessor<number>;
-  /** True once the song ended and the last pitch sample is in: players score what's left of it. */
-  finishing?: Accessor<boolean>;
-  /** Current scoring offset in milliseconds for this player. */
-  micDelay?: (index: number) => number;
+  /** Current scoring offset in milliseconds for this player, reactive (a phone's moves). */
+  micDelay: (index: number) => number;
   /** The live pitch of a mic (by player slot) in song time, in the scrolling view. */
-  pitchTimeline?: (mic: number) => PitchTimeline | undefined;
+  pitchTimeline: (mic: number) => PitchTimeline | undefined;
   /** How long past a beat's end scoring waits for a player's frames; longer for phones. */
-  streamTimeout?: (mic: number) => number;
+  streamTimeout: (mic: number) => number;
 }
 
 export const GameContext = createContext<GameContextValue>();
 
 export function useGame() {
-  const context = useContext(GameContext);
-  if (!context) {
-    throw new Error("useGame must be used within a GameProvider");
-  }
-
-  return context;
+  return useContext(GameContext);
 }

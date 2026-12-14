@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createPreviewSlots } from "./preview-slots";
@@ -16,15 +16,27 @@ describe("createPreviewSlots", () => {
   });
 
   function setup(initial: Song | null = null) {
-    const [selected, select] = createSignal<Song | null>(initial);
+    const [selected, setSelected] = createSignal<Song | null>(initial);
     const slots = createRoot((d) => {
       dispose = d;
       return createPreviewSlots(selected, (item) => item.id);
     });
+    // Writes apply once Solid flushes (a microtask, which fake timers don't run).
+    const select = (item: Song | null) => {
+      setSelected(item);
+      flush();
+    };
     // The screen's first selection settles like any other.
+    flush();
     vi.advanceTimersByTime(200);
-    const playing = () => slots.find((slot) => slot.playing())?.item()?.id ?? null;
-    const loaded = () => slots.map((slot) => slot.item()?.id ?? null);
+    const playing = () => {
+      flush();
+      return slots.find((slot) => slot.playing())?.item()?.id ?? null;
+    };
+    const loaded = () => {
+      flush();
+      return slots.map((slot) => slot.item()?.id ?? null);
+    };
     return { select, playing, loaded };
   }
 

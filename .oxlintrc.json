@@ -58,6 +58,13 @@
         "solid/self-closing-comp": "warn",
         "solid/style-prop": "warn"
       }
+    },
+    {
+      "files": ["apps/app/src/**/*.{ts,tsx}", "apps/game/src/**/*.{ts,tsx}", "apps/web/src/**/*.{ts,tsx}"],
+      "rules": {
+        // eslint-plugin-solid's reactivity rule follows Solid 1 (props as accessors, one-arg effects) and misreads Solid 2.
+        "solid/reactivity": "off"
+      }
     }
   ]
 }

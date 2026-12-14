@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 
 import GameLayout from "~/components/game/game-layout";
@@ -12,6 +12,8 @@ import OnlineSongPlayer from "~/components/online-song-player";
 import type { SongPlayerRef } from "~/components/song-player";
 import SongPlayer from "~/components/song-player";
 import { useNavigation } from "~/hooks/navigation";
+import { cn } from "~/lib/cn";
+import { bottomLyricsPlayer as pickBottomLyricsPlayer } from "~/lib/game/duet";
 import { createGame } from "~/lib/game/game";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
@@ -29,8 +31,10 @@ export default function GameScreen() {
   const [canPlayThrough, setCanPlayThrough] = createSignal(false);
   const roundActions = useRoundActions();
   // Library changes found while singing wait until the song is over: rebuilding the song list
-  // costs frames.
-  onCleanup(songsStore.hold());
+  // costs frames. Let go after the teardown: releasing can apply held changes, which mustn't be
+  // written while this screen is being disposed.
+  const releaseLibrary = songsStore.hold();
+  onCleanup(() => queueMicrotask(releaseLibrary));
 
   const roundSong = () => roundStore.settings()?.songs[0];
   const isOnline = createMemo(() => {
@@ -58,14 +62,12 @@ export default function GameScreen() {
   const {
     GameProvider,
     start,
-    stop,
     finish,
+    result,
     pause,
     resume,
     playing,
     started,
-    scores,
-    stats,
     skip,
     setPreferInstrumental,
     preferInstrumental,
@@ -96,36 +98,33 @@ export default function GameScreen() {
         }),
   );
   const [waitExpired, setWaitExpired] = createSignal(false);
+  // Offline singers can join later. Connected phones get a short chance to grant permission.
+  const canStart = createMemo(
+    () => ready() && canPlayThrough() && (waitExpired() || waiting().every(({ problem }) => problem === "offline")),
+  );
   let starting = false;
-  createEffect(() => {
-    // Offline singers can join later. Connected phones get a short chance to grant permission.
-    if (!waitExpired() && waiting().some(({ problem }) => problem !== "offline")) return;
-    if (ready() && canPlayThrough() && !starting) {
-      starting = true;
-      untrack(start).catch((error: unknown) => {
-        console.error("Failed to start the game:", error);
-        notify({ message: t("game.microphonesFailed"), intent: "error" });
-        // Not the song's fault: no result, so party modes don't drop it as unplayable.
-        roundActions.abortRound();
-      });
-    }
-  });
-
-  onMount(() => {
-    // Long enough for the intro card to play out after the route wipe.
-    const startTimeout = roundSong()?.length === "full" ? 3000 : 1600;
-    const timer = setTimeout(() => {
-      setReady(true);
-    }, startTimeout);
-    const deadline = setTimeout(() => setWaitExpired(true), startTimeout + 5000);
-    onCleanup(() => {
-      clearTimeout(timer);
-      clearTimeout(deadline);
+  createEffect(canStart, (can) => {
+    if (!can || starting) return;
+    starting = true;
+    // An action: it reads the settings (mic playback) as they are when the round starts.
+    untrack(start).catch((error: unknown) => {
+      console.error("Failed to start the game:", error);
+      notify({ message: t("game.microphonesFailed"), intent: "error" });
+      // Not the song's fault: no result, so party modes don't drop it as unplayable.
+      roundActions.abortRound();
     });
   });
 
-  // Solid doesn't wait for cleanups; `stop` handles its own errors and an in-flight start.
-  onCleanup(() => void stop());
+  onSettled(() => {
+    // Long enough for the intro card to play out after the route wipe.
+    const startTimeout = roundSong()?.length === "full" ? 3000 : 1600;
+    const timer = setTimeout(() => setReady(true), startTimeout);
+    const deadline = setTimeout(() => setWaitExpired(true), startTimeout + 5000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+    };
+  });
 
   // The round ends once, however it ends: the song finishing waits a moment for its last notes,
   // and exiting or skipping during that moment must not record it a second time.
@@ -137,21 +136,31 @@ export default function GameScreen() {
   };
 
   const handleEnded = () => {
-    // The last notes are scored once the mics' delay has passed; then the results are final.
-    void finish().then(() => endOnce(() => roundActions.endRound(scores(), stats())));
+    // The last notes are scored once the mics' delay has passed: `finish` resolves with the final
+    // result (or nothing once the screen was left).
+    void finish().then((final) => {
+      if (final) endOnce(() => roundActions.endRound(final.scores, final.stats));
+    });
   };
 
+  // From the pause menu: the round ends after the menu's own handling of the press.
   const handleNext = () => {
-    queueMicrotask(() => endOnce(() => roundActions.endRound(scores(), stats())));
+    queueMicrotask(() =>
+      endOnce(() => {
+        const current = result();
+        roundActions.endRound(current.scores, current.stats);
+      }),
+    );
   };
 
   const handleExit = () => {
     queueMicrotask(() =>
       endOnce(() => {
+        const current = result();
         if (roundSong()?.mode === "medley") {
-          roundActions.endMedley(scores(), stats());
+          roundActions.endMedley(current.scores, current.stats);
         } else {
-          roundActions.endRound(scores(), stats());
+          roundActions.endRound(current.scores, current.stats);
         }
       }),
     );
@@ -168,10 +177,11 @@ export default function GameScreen() {
     navigate({ to: "/game/restart", replace: true });
   };
 
-  const handleError = () => {
-    notify({ message: t("game.songFailed"), intent: "error" });
-    roundActions.failRound();
-  };
+  const handleError = () =>
+    endOnce(() => {
+      notify({ message: t("game.songFailed"), intent: "error" });
+      roundActions.failRound();
+    });
 
   const players = createMemo(() => roundSong()?.players || []);
   const playerCount = createMemo(() => players().length);
@@ -189,9 +199,9 @@ export default function GameScreen() {
     return players().slice(topPlayerCount(), topPlayerCount() + bottomPlayerCount());
   });
 
-  // Each lyrics bar follows the first player of its half; with nobody below, it mirrors the top.
+  // The top lyrics bar follows the first player of the top half, the bottom one the duet's other part if sung.
   const topLyricsPlayer = () => topPlayers()[0];
-  const bottomLyricsPlayer = () => bottomPlayers()[0] ?? topLyricsPlayer();
+  const bottomLyricsPlayer = () => pickBottomLyricsPlayer(topLyricsPlayer(), bottomPlayers(), players());
 
   return (
     <GameLayout>
@@ -200,10 +210,9 @@ export default function GameScreen() {
           {(roundSong) => (
             <div class="relative h-full w-full">
               <div
-                class="relative z-1 h-full w-full"
-                classList={{
+                class={cn("relative z-1 h-full w-full", {
                   "pointer-events-none opacity-0 fx-paused": paused(),
-                }}
+                })}
               >
                 <div class="absolute inset-0">
                   <Show
@@ -259,7 +268,7 @@ export default function GameScreen() {
                     </For>
                   </div>
 
-                  <div class="relative z-10" classList={{ "h-10": !useQuadLayout(), "h-7": useQuadLayout() }}>
+                  <div class={cn("relative z-10", { "h-10": !useQuadLayout(), "h-7": useQuadLayout() })}>
                     <Progress />
                   </div>
 

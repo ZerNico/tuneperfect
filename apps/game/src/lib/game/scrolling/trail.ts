@@ -115,6 +115,8 @@ export function steadyPitches(values: readonly number[]): number[] {
 
   const medians = values.map((value, i) => {
     if (Number.isNaN(value)) return value;
+    // A fresh array each time: sorting it in place saves a copy per point.
+    // oxlint-disable-next-line unicorn/no-array-sort
     const window = voicedAround(values, i).sort((a, b) => a - b);
     const middle = window.length / 2;
     return window.length % 2 === 1 ? window[Math.floor(middle)]! : (window[middle - 1]! + window[middle]!) / 2;

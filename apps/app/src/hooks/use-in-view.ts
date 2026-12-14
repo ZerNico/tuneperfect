@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, onCleanup, onMount } from "solid-js";
+import { type Accessor, createEffect, createSignal } from "solid-js";
 
 /**
  * Becomes true once the element has stayed near the viewport for `delay` ms, and then stays true.
@@ -10,29 +10,32 @@ export function useInView(
 ): Accessor<boolean> {
   const [inView, setInView] = createSignal(false);
 
-  onMount(() => {
-    const target = element();
-    if (!target) return;
+  // Once in view there's nothing left to watch: the element counts as gone, which also closes the observer.
+  createEffect(
+    () => (inView() ? undefined : element()),
+    (target) => {
+      if (!target) return;
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((entry) => entry.isIntersecting);
+          clearTimeout(timer);
+          if (!visible) return;
+          timer = setTimeout(() => {
+            setInView(true);
+            observer.disconnect();
+          }, delay);
+        },
+        { rootMargin },
+      );
+      observer.observe(target);
+      return () => {
         clearTimeout(timer);
-        if (!visible) return;
-        timer = setTimeout(() => {
-          setInView(true);
-          observer.disconnect();
-        }, delay);
-      },
-      { rootMargin },
-    );
-    observer.observe(target);
-    onCleanup(() => {
-      clearTimeout(timer);
-      observer.disconnect();
-    });
-  });
+        observer.disconnect();
+      };
+    },
+  );
 
   return inView;
 }

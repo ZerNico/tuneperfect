@@ -3,7 +3,7 @@
 ## Package Identity
 
 - **`@tuneperfect/game`** — Electron desktop karaoke game (SolidJS renderer + Rust native addon)
-- **Frontend**: SolidJS, TanStack Router, TanStack Query, Tailwind CSS v4
+- **Frontend**: Solid 2, TanStack Router 2, TanStack Query 6, Tailwind CSS v4 + `cn` (`~/lib/cn`), ui-sdk toasts
 - **Main process**: Electron (`electron/`), talks to the renderer over a typed oRPC contract on a MessagePort
 - **Native**: Rust addon via napi-rs (`native/`) — audio I/O (cpal), pitch detection (dywapitchtrack), UltraStar song parsing, USDB
 - Connects to API via oRPC, to companion app via WebRTC (host side)
@@ -73,11 +73,34 @@ scripts/                  # dev loop, main-process bundling, packaging
 resources/icons/          # App icons for electron-builder
 ```
 
+### Solid 2
+
+Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it first. Run the game in dev and keep the
+console free of Solid's `[CODE]` diagnostics (each links a repair guide).
+
+- **Batching**: a new value is only readable after the flush. Work out the next state in locals and write once
+  (USDB sync, party rules, list navigation all do)
+- **Effects**: `createEffect(compute, apply)`; apply returns a cleanup or nothing, never a value. Effects don't compare:
+  put a memo in front when only a real change should trigger
+- **Writes**: never in component bodies, memos or computes; `onSettled` for setup (return the cleanup). Registries
+  written while their owner goes away use `{ ownedWrite: true }`
+- **Reads**: reactive reads in JSX, memos or effect computes. One-off captures (a round's players, a request's token)
+  are deliberate: `untrack`, `snapshot` or `lobbyStore.lobbyNow()`
+- **The round** is a plain `RoundSession` (`lib/game/round-session.ts`, per-player `player-session.ts`); `createGame` only adapts it to Solid. `finish()` resolves with the final result, the UI only draws
+- **Playback**: plain modules in `lib/media/` (controller, audio graph, fades, video sync); `SongPlayer` only adapts them
+- **Search** stays on the main thread: measured 6 ms per query (13 ms worst) and 0.2 s to index at 50k songs
+- **Helpers**: `~/lib/presence` (exit animations), `~/lib/virtual` (element virtualizer), `~/lib/frame-loop`,
+  `~/lib/utils/watch-state` (Solid state → stream for phones), `~/lib/audio/recorder` leases for native recording
+- **Queries**: reading `query.data` while pending suspends; guard secondary data or give it its own `<Loading>`.
+  Queries and mutations that must work offline use `networkMode: "always"`; local saves never go through Query
+
 ### SolidJS patterns
 
 - ✅ **DO**: Use functional components — see `src/components/ui/button.tsx`
 - ✅ **DO**: Use `cva` for component variants — see `src/components/ui/button.tsx`
 - ✅ **DO**: Use store pattern for global state — see `src/stores/settings.tsx`
+- ✅ **DO**: Persisted state goes through `createPersistentStore` (`src/lib/utils/store.ts`): a Solid store changed with draft setters inside domain methods (`settingsStore.saveMicrophone`, `localStore.addScore`), saved after every change once loaded; a file that can't be read is never overwritten
+- ✅ **DO**: Keep party-mode rules pure (`src/lib/party/tic-tac-toe.ts`, `src/lib/party/versus/rounds.ts`, with tests); stores hold one immutable state and apply a rule per write
 - ✅ **DO**: Validate store schemas with Valibot — see `src/stores/settings.tsx`
 - ✅ **DO**: Use `~/` path alias for imports (maps to `src/`)
 - ✅ **DO**: Create contexts with `createContext` + `useXyz` accessor — see `src/lib/game/game-context.tsx`
@@ -168,6 +191,7 @@ rg -n "export const use" src/hooks/                                # find hooks
 - Song files live on-disk, not fetched from the API — served to the renderer on `media://local/<encoded path>` by `electron/protocols/media.ts`, which only exists inside the app (no port other programs can reach)
 - USDB samples play from `media://usdb-sample/<encoded upstream URL>` (`usdbSampleUrl()` in `src/lib/native/media.ts`); main streams them from the upstream host, https and public addresses only (`electron/protocols/usdb-sample.ts`), so the CSP never lists sample hosts
 - Vitest runs Solid's browser build (`vitest.config.ts`), so effects and timers in hooks can be tested with `createRoot` + fake timers — see `src/hooks/preview-slots.test.ts`
+- Whole rounds are tested through the real scoring with scripted singers: `createTestRound` in `src/test/round.ts` (songs in `src/test/songs.ts`, players in `src/test/players.ts`), see `src/lib/game/round-replay.test.ts`. A scoring change that alters a result shows up in its reference snapshot. Score screen logic is split for tests: `round-totals.ts` (pure), `save-results.ts` (saving, storage passed in), `round-results.ts` (Solid adapter)
 - In the main process, compare origins with `originOf()` (`electron/protocols/schemes.ts`), never `URL#origin`: Node gives `app://` URLs the opaque origin `"null"`
 - Settings/scores are JSON files in Electron's `userData` dir: `Tune Perfect` for releases, `Tune Perfect Dev` for development (the dev app is named that, so data, logs and the single-instance lock never overlap). Set `TUNEPERFECT_STORE_DIR` to use a copy
 - On first launch the app moves the Tauri version's data (`org.tuneperfect.game`, or `localhost.tuneperfect.game` in dev) into its data dir — running a packaged build without `TUNEPERFECT_STORE_DIR` moves a real Tauri install's data

@@ -1,76 +1,43 @@
 import { createEventListener } from "@solid-primitives/event-listener";
-import { createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
+/** Keeps the screen on while the game is visible, from the first interaction on (Chromium wants one). */
 export function useWakeLock() {
-  const [wakeLock, setWakeLock] = createSignal<WakeLockSentinel | null>(null);
-  const [userHasInteracted, setUserHasInteracted] = createSignal(false);
+  const [interacted, setInteracted] = createSignal(false);
+  const [visible, setVisible] = createSignal(!document.hidden);
+  // The wanted state, apart from the lock's lifetime: the effect below holds a lock exactly while it's true.
+  const shouldStayAwake = createMemo(() => interacted() && visible());
 
-  const requestWakeLock = async () => {
-    if (!userHasInteracted()) {
-      return;
-    }
+  createEffect(shouldStayAwake, (active) => {
+    if (!active || !("wakeLock" in navigator)) return;
 
-    try {
-      if ("wakeLock" in navigator) {
-        const lock = await navigator.wakeLock.request("screen");
-        setWakeLock(lock);
+    let lock: WakeLockSentinel | undefined;
+    let ended = false;
+    navigator.wakeLock
+      .request("screen")
+      .then((sentinel) => {
+        // Hidden again (or unmounted) while the request was on its way.
+        if (ended) void sentinel.release();
+        else lock = sentinel;
+      })
+      .catch((error: unknown) => {
+        // NotAllowedError: the page isn't allowed or visible right now; the next change tries again.
+        if (!(error instanceof Error && error.name === "NotAllowedError")) {
+          console.error("Failed to request wake lock:", error);
+        }
+      });
 
-        lock.addEventListener("release", () => {
-          setWakeLock(null);
-        });
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === "NotAllowedError") {
-        // User interaction required
-      } else {
-        console.error("Failed to request wake lock:", err);
-      }
-    }
-  };
-
-  const releaseWakeLock = async () => {
-    const lock = wakeLock();
-    if (lock) {
-      try {
-        await lock.release();
-        setWakeLock(null);
-      } catch (err) {
-        console.error("Failed to release wake lock:", err);
-      }
-    }
-  };
-
-  const handleVisibilityChange = () => {
-    if (document.hidden) {
-      releaseWakeLock();
-    } else {
-      requestWakeLock();
-    }
-  };
-
-  const handleUserInteraction = () => {
-    if (!userHasInteracted()) {
-      setUserHasInteracted(true);
-      if (!document.hidden) {
-        requestWakeLock();
-      }
-    }
-  };
-
-  onCleanup(() => {
-    releaseWakeLock();
+    return () => {
+      ended = true;
+      lock?.release().catch((error: unknown) => console.error("Failed to release wake lock:", error));
+    };
   });
 
-  createEventListener(document, "visibilitychange", handleVisibilityChange);
+  // Chromium releases the lock itself when the page is hidden; it's requested again once it's back.
+  createEventListener(document, "visibilitychange", () => setVisible(!document.hidden));
 
-  createEventListener(document, "click", handleUserInteraction, { once: true });
-  createEventListener(document, "keydown", handleUserInteraction, { once: true });
-  createEventListener(document, "touchstart", handleUserInteraction, { once: true });
-
-  return {
-    wakeLock,
-    userHasInteracted,
-    requestWakeLock,
-    releaseWakeLock,
-  };
+  const interact = () => setInteracted(true);
+  createEventListener(document, "click", interact, { once: true });
+  createEventListener(document, "keydown", interact, { once: true });
+  createEventListener(document, "touchstart", interact, { once: true });
 }

@@ -4,6 +4,7 @@ import IconF3Key from "~icons/sing/f3-key";
 import IconGamepadX from "~icons/sing/gamepad-x";
 
 import type { SearchFieldScope } from "~/hooks/use-song-filter";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import ChipButton from "../ui/chip-button";
@@ -37,7 +38,7 @@ export function SearchButton(props: SearchButtonProps) {
       hint={<KeyGlyph keyboard={IconF3Key} gamepad={IconGamepadX} />}
       onClick={() => props.onClick()}
     >
-      <span class="grow truncate text-start" classList={{ "font-semibold text-white/60": !props.searchQuery }}>
+      <span class={cn("grow truncate text-start", { "font-semibold text-white/60": !props.searchQuery })}>
         {props.searchQuery || t("sing.search")}
       </span>
       <Show when={props.searchQuery}>

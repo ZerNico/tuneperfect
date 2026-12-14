@@ -76,6 +76,7 @@ const en = {
     noClub: "No Club",
     recreateLobby: "Recreate Lobby",
     remoteControl: "Remote Control",
+    clubsFailed: "Couldn't load the clubs",
   },
   select: {
     title: "Select",
@@ -177,6 +178,7 @@ const en = {
       splus: "Tune Perfect",
     },
     bonus: "Bonus",
+    highscoresFailed: "Couldn't show the highscores",
   },
   game: {
     phone: {
@@ -266,6 +268,9 @@ const en = {
         phoneTiming: "Adjust timing on phone",
         phoneHint:
           "Scan the QR code on the home screen to join the lobby. Pick a singer for this slot after choosing a song. Their phone becomes the mic when the song starts.",
+        reloadDevices: "Reload microphones",
+        devicesFailed: "Couldn't list the microphones",
+        retry: "Try again",
       },
       localPlayers: {
         title: "Local Players",

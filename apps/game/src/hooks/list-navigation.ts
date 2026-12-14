@@ -1,10 +1,12 @@
-import { access, type MaybeAccessor } from "@solid-primitives/utils";
-import { createEffect, createRenderEffect, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createSignal, onFlush, untrack } from "solid-js";
 
 import { playSound } from "~/lib/sound";
+import { access, type MaybeAccessor } from "~/lib/utils/access";
 
-import { createLoop } from "./loop";
+import { createLoop, nextListPosition } from "./loop";
 import { type Action, type NavigationActions, useNavigation } from "./navigation";
+
+export { nextListPosition } from "./loop";
 
 const LIST_REPEAT_MS = 120;
 
@@ -37,42 +39,41 @@ interface ListNavigationOptions {
  * Only moves by key scroll the selected item into view (register items with `itemRef`), so hovering never scrolls.
  */
 export function createListNavigation(options: ListNavigationOptions) {
-  const { position, set, increment, decrement } = createLoop(() => options.count);
+  const { position, set } = createLoop(() => options.count);
   const [pressed, setPressed] = createSignal(false);
   const elements = new Map<number, HTMLElement>();
 
+  const scrollNow = (index: number, behavior: ScrollBehavior) => {
+    elements.get(index)?.scrollIntoView({ behavior, block: options.scrollBlock ?? "nearest", inline: "nearest" });
+  };
+
+  /**
+   * Scrolls item `index` into view once the current update is in: a position just set isn't readable before,
+   * and an item just added has no element yet.
+   */
+  const scrollToIndex = (index: number, behavior: ScrollBehavior = "smooth") => {
+    onFlush(() => scrollNow(index, behavior));
+  };
+
+  /** Scrolls the selected item into view, after the current update (so right after `set` works too). */
   const scrollToSelected = (behavior: ScrollBehavior = "smooth") => {
-    elements.get(position())?.scrollIntoView({
-      behavior,
-      block: options.scrollBlock ?? "nearest",
-      inline: "nearest",
-    });
+    onFlush(() => scrollNow(untrack(position), behavior));
   };
 
-  const moveInGrid = (delta: number) => {
-    const count = options.count;
-    const columns = options.columns ?? 1;
-    const next = position() + delta;
-    if (Math.abs(delta) === 1) set((next + count) % count);
-    else if (next >= 0 && next < count) set(next);
-    // Down from a row above the last one, where the column is empty: the last item.
-    else if (delta > 0 && Math.floor(position() / columns) < Math.floor((count - 1) / columns)) set(count - 1);
+  /** Selects item `index` and scrolls it into view. */
+  const select = (index: number, behavior: ScrollBehavior = "smooth") => {
+    scrollToIndex(set(index), behavior);
   };
 
-  /** Steps like the arrow keys do, scrolling the new item into view. A held key stops at the ends. */
+  /**
+   * Steps like the arrow keys do, scrolling the new item into view. A held key stops at the ends. An action (key
+   * handlers may run from the router's effects), so it reads the list as it is.
+   */
   const move = (delta: number, held = false) => {
-    const count = options.count;
-    if (count === 0) return;
-    if (held) {
-      const target = position() + delta;
-      if (target < 0 || target >= count) return;
-    }
-    if (options.columns !== undefined) moveInGrid(delta);
-    else if (options.wrap === false) set(position() + delta);
-    else if (delta > 0) increment();
-    else decrement();
+    const next = untrack(() => nextListPosition(position(), delta, options, held));
+    if (next === undefined) return;
     // Smooth scrolling can't keep up with a held key; it would lag behind the selection.
-    scrollToSelected(held ? "instant" : "smooth");
+    select(next, held ? "instant" : "smooth");
   };
 
   /** The actions stepping back and forth, with how far each one moves the selection. */
@@ -116,7 +117,7 @@ export function createListNavigation(options: ListNavigationOptions) {
         down: () => setPressed(true),
         up: () => {
           setPressed(false);
-          if (options.count > 0) onActivate(position());
+          if (untrack(() => options.count) > 0) onActivate(untrack(position));
         },
         cancel: () => setPressed(false),
       };
@@ -124,18 +125,31 @@ export function createListNavigation(options: ListNavigationOptions) {
     return { layer: options.layer, enabled: options.enabled, actions };
   });
 
-  createEffect(on(position, () => options.sound !== false && playSound("select"), { defer: true }));
+  createEffect(
+    position,
+    () => {
+      if (untrack(() => options.sound) !== false) playSound("select");
+    },
+    { defer: true },
+  );
 
   /** Registers an item's element for scrolling; pass a reactive index if items can move. -1 skips it. */
-  const itemRef = (index: MaybeAccessor<number>) => (element: HTMLElement) => {
-    createRenderEffect(() => {
-      const current = access(index);
-      if (current < 0) return;
-      elements.set(current, element);
-      onCleanup(() => {
-        if (elements.get(current) === element) elements.delete(current);
-      });
-    });
+  const itemRef = (index: MaybeAccessor<number>) => {
+    // Set up here (owned), filled in by the ref callback.
+    const [element, setElement] = createSignal<HTMLElement>();
+    createEffect(
+      () => ({ current: access(index), el: element() }),
+      ({ current, el }) => {
+        if (current < 0 || !el) return;
+        elements.set(current, el);
+        return () => {
+          if (elements.get(current) === el) elements.delete(current);
+        };
+      },
+    );
+    return (el: HTMLElement) => {
+      setElement(el);
+    };
   };
 
   return {
@@ -144,6 +158,8 @@ export function createListNavigation(options: ListNavigationOptions) {
     pressed,
     isSelected: (index: number) => position() === index,
     move,
+    select,
+    scrollToIndex,
     scrollToSelected,
     itemRef,
   };

@@ -14,12 +14,12 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@orpc/client": "^1.15.4",
-    "@orpc/contract": "^1.15.4",
-    "@orpc/server": "^1.15.4",
-    "@orpc/shared": "^1.15.4",
-    "@orpc/standard-server": "^1.15.4",
-    "@orpc/standard-server-peer": "^1.15.4",
+    "@orpc/client": "^1.17.3",
+    "@orpc/contract": "^1.17.3",
+    "@orpc/server": "^1.17.3",
+    "@orpc/shared": "^1.17.3",
+    "@orpc/standard-server": "^1.17.3",
+    "@orpc/standard-server-peer": "^1.17.3",
     "valibot": "^1.5.0"
   },
   "peerDependencies": {

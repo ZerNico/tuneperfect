@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { queryOptions } from "@tanstack/solid-query";
+import { queryOptions, useQuery } from "@tanstack/solid-query";
 import { joinURL, withQuery } from "ufo";
 
 import { tryCatch } from "~/lib/utils/try-catch";
@@ -24,6 +24,15 @@ export function sessionQueryOptions() {
       return session;
     },
   });
+}
+
+/**
+ * The session for what sits outside the pages' loading boundaries (header, footer): `null` until it's known, when
+ * signed out, and when the check failed, instead of waiting or throwing like reading the query's data would.
+ */
+export function useSessionIfKnown() {
+  const query = useQuery(() => sessionQueryOptions());
+  return () => (!query.isPending && !query.isLoadingError ? query.data : null);
 }
 
 /**

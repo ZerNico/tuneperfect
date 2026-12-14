@@ -74,7 +74,8 @@ export function createHostConnection(
     });
   };
 
-  const [micConnected, setMicConnected] = createSignal(false);
+  // Also written when the connection is closed from a cleanup (signaling stopping with its lobby).
+  const [micConnected, setMicConnected] = createSignal(false, { ownedWrite: true });
   let micChannel: RTCDataChannel | undefined;
   const updateMic = () => setMicConnected(pc.connectionState === "connected" && micChannel?.readyState === "open");
 

@@ -1,6 +1,6 @@
+import { Portal } from "@solidjs/web";
 import type { MicState } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
-import { Portal } from "solid-js/web";
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import IconCaretDown from "~icons/ph/caret-down-bold";
 import IconCircleNotch from "~icons/ph/circle-notch-bold";
 import IconSettings from "~icons/ph/gear-six-bold";
@@ -22,22 +22,20 @@ export default function PhoneMicOverlay() {
   /** The game's state, kept through the moment it's `off` between two songs. */
   const shown = createMemo<MicState | null>((previous) => {
     const state = mic.state();
-    return state && state.status !== "off" ? state : previous;
-  }, null);
+    return state && state.status !== "off" ? state : (previous ?? null);
+  });
   const [hidden, setHidden] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
 
   // A song starts: come up and buzz once.
   createEffect(
-    on(
-      () => mic.state()?.status,
-      (status, previous) => {
-        if (status !== "singing" || status === previous) return;
-        setSettingsOpen(false);
-        setHidden(false);
-        navigator.vibrate?.([40, 60, 40]);
-      },
-    ),
+    () => mic.state()?.status,
+    (status, previous) => {
+      if (status !== "singing" || status === previous) return;
+      setSettingsOpen(false);
+      setHidden(false);
+      navigator.vibrate?.([40, 60, 40]);
+    },
   );
 
   const color = (shade: number) => `var(--color-${shown()?.color ?? "sky"}-${shade})`;

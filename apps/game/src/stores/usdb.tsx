@@ -1,11 +1,20 @@
 import type MiniSearch from "minisearch";
-import { batch, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import * as v from "valibot";
 
 import { createSongSearchIndex } from "~/hooks/use-song-filter";
 import { native, safe } from "~/lib/native/client";
 import type { UsdbSearchEntry } from "~/lib/native/types.gen";
 import { createPersistentStore } from "~/lib/utils/store";
+
+import {
+  type CatalogData,
+  catalogWatermark,
+  collectCatalog,
+  EMPTY_CATALOG,
+  mergeCatalog,
+  parseCatalogData,
+} from "./usdb-catalog";
 
 export type { UsdbSearchEntry } from "~/lib/native/types.gen";
 
@@ -42,18 +51,17 @@ const usdbSettingsStore = createPersistentStore({
 // Catalog stored in a separate file (~15MB) to avoid slowing down the settings store
 const CATALOG_FILENAME = "usdb-catalog.json";
 
-interface CatalogData {
-  catalog: UsdbSearchEntry[];
-  lastMtime: number;
-  lastSongIds: number[];
-}
-
 async function loadCatalog(): Promise<CatalogData> {
   try {
-    const data = (await native.store.read({ file: CATALOG_FILENAME })) as Partial<CatalogData> | null;
-    return { catalog: data?.catalog ?? [], lastMtime: data?.lastMtime ?? 0, lastSongIds: data?.lastSongIds ?? [] };
-  } catch {
-    return { catalog: [], lastMtime: 0, lastSongIds: [] };
+    const data = await native.store.read({ file: CATALOG_FILENAME });
+    if (!data) return EMPTY_CATALOG;
+    const catalog = parseCatalogData(data);
+    if (!catalog) console.warn("The saved USDB catalog is invalid, it will be synced again");
+    return catalog ?? EMPTY_CATALOG;
+  } catch (error) {
+    // Only a cache of USDB: the next sync fetches it again.
+    console.error("Failed to load USDB catalog:", error);
+    return EMPTY_CATALOG;
   }
 }
 
@@ -66,73 +74,61 @@ async function saveCatalog(data: CatalogData): Promise<void> {
 }
 
 function createUsdbStore() {
-  const [catalog, setCatalog] = createSignal<UsdbSearchEntry[]>([]);
-  const [searchIndex, setSearchIndex] = createSignal<MiniSearch<UsdbSearchEntry>>(buildSearchIndex([]));
+  const settings = usdbSettingsStore.state;
+  const setSettings = usdbSettingsStore.setState;
 
-  const loggedIn = () => usdbSettingsStore.settings().loggedIn;
-  const setLoggedIn = (value: boolean) => usdbSettingsStore.updateSettings("loggedIn", value);
+  // The catalog as of the last publish, plus its sync watermark. Plain (not signals), so a sync reads what it
+  // wrote before the signals flush.
+  let current: CatalogData = EMPTY_CATALOG;
+  let index = buildSearchIndex([]);
+
+  const [catalog, setCatalog] = createSignal<UsdbSearchEntry[]>([]);
+  const [searchIndex, setSearchIndex] = createSignal<MiniSearch<UsdbSearchEntry>>(index);
+
+  const loggedIn = () => settings.loggedIn;
+  const setLoggedIn = (value: boolean) =>
+    setSettings((draft) => {
+      draft.loggedIn = value;
+    });
   const [sessionActive, setSessionActive] = createSignal(false);
   const [syncing, setSyncing] = createSignal(false);
   const [syncProgress, setSyncProgress] = createSignal<{ fetched: number; total: number } | null>(null);
   const [initialized, setInitialized] = createSignal(false);
 
-  // Not reactive — only used internally for incremental sync watermark
-  let lastMtime = 0;
-  let lastSongIds: number[] = [];
-
-  const catalogCount = () => usdbSettingsStore.settings().catalogCount;
-
-  const updateCatalog = (items: UsdbSearchEntry[]) => {
-    batch(() => {
-      setCatalog(items);
-      setSearchIndex(buildSearchIndex(items));
+  /** Shows a catalog; `nextIndex` when its search index was rebuilt (an incremental sync updates it in place). */
+  const publish = (next: CatalogData, nextIndex = index) => {
+    current = next;
+    index = nextIndex;
+    setCatalog(next.catalog);
+    setSearchIndex(nextIndex);
+    setSettings((draft) => {
+      draft.catalogCount = next.catalog.length;
     });
-    usdbSettingsStore.updateSettings("catalogCount", items.length);
   };
 
-  /** Applies an incremental sync: changed songs are replaced in place, new ones appended. */
-  const mergeIntoCatalog = (entries: UsdbSearchEntry[]) => {
-    const index = searchIndex();
-    const prev = catalog();
-    const existingIds = new Set(prev.map((s) => s.songId));
-    const changed = new Map<number, UsdbSearchEntry>();
-    const brandNew = new Map<number, UsdbSearchEntry>();
-    for (const entry of entries) {
-      if (existingIds.has(entry.songId)) {
-        changed.set(entry.songId, entry);
-        index.replace(entry);
-      } else {
-        brandNew.set(entry.songId, entry);
-      }
-    }
-    index.addAll([...brandNew.values()]);
+  const catalogCount = () => settings.catalogCount;
 
-    const merged = [...prev.map((s) => changed.get(s.songId) ?? s), ...brandNew.values()];
-    // The index was updated in place; the new catalog array tells readers to search again.
-    setCatalog(merged);
-    usdbSettingsStore.updateSettings("catalogCount", merged.length);
-  };
-
-  const credentials = () => usdbSettingsStore.settings().credentials;
+  const credentials = () => settings.credentials;
 
   const setCredentials = (username: string, password: string) => {
-    usdbSettingsStore.updateSettings("credentials", { username, password });
-    setLoggedIn(false);
+    setSettings((draft) => {
+      draft.credentials = { username, password };
+      draft.loggedIn = false;
+    });
     setSessionActive(false);
   };
 
   const initializeSettings = () => usdbSettingsStore.initialize();
 
-  const initialize = async () => {
-    await usdbSettingsStore.initialize();
-
-    const data = await loadCatalog();
-    updateCatalog(data.catalog);
-    lastMtime = data.lastMtime;
-    lastSongIds = data.lastSongIds;
-
-    setInitialized(true);
-  };
+  let initializing: Promise<void> | undefined;
+  const initialize = () =>
+    (initializing ??= (async () => {
+      await usdbSettingsStore.initialize();
+      const data = await loadCatalog();
+      // A sync that finished meanwhile is newer.
+      if (current === EMPTY_CATALOG) publish(data, buildSearchIndex(data.catalog));
+      setInitialized(true);
+    })());
 
   const login = async (): Promise<boolean> => {
     const { username, password } = credentials();
@@ -165,55 +161,52 @@ function createUsdbStore() {
     setCredentials("", "");
   };
 
-  /** Fetches new and changed songs (everything on the first or a forced sync). Resolves whether it succeeded. */
-  const syncCatalog = async (force = false): Promise<boolean> => {
-    if (syncing() || !sessionActive()) return false;
+  // Bumped by clearing the catalog: a sync that started before must not merge its changes into the empty one
+  // (it would save a watermark that skips everything it never had).
+  let generation = 0;
 
+  const runSync = async (force: boolean): Promise<boolean> => {
+    const started = generation;
     setSyncing(true);
     setSyncProgress(null);
 
     try {
-      const isFullSync = force || lastMtime === 0;
-      const mtimeToSend = force ? 0 : lastMtime;
-      const songIdsToSend = force ? [] : lastSongIds;
-
+      const isFullSync = force || current.lastMtime === 0;
       if (isFullSync) {
         setSyncProgress({ fetched: 0, total: 27000 });
       }
 
-      let newEntries: UsdbSearchEntry[] = [];
       // Progress arrives per fetched page, then the entries.
-      for await (const event of await native.usdb.fetchCatalog({
-        lastMtime: mtimeToSend,
-        lastSongIds: songIdsToSend,
-      })) {
-        if (event.type === "progress") {
-          setSyncProgress({ fetched: event.fetched, total: event.total });
-        } else {
-          newEntries = event.catalog;
-        }
-      }
+      const entries = await collectCatalog(
+        await native.usdb.fetchCatalog({
+          lastMtime: isFullSync ? 0 : current.lastMtime,
+          lastSongIds: isFullSync ? [] : current.lastSongIds,
+        }),
+        setSyncProgress,
+      );
 
-      if (!isFullSync && newEntries.length === 0) return true;
+      if (generation !== started) return false;
+      if (!isFullSync && entries.length === 0) return true;
 
+      let nextCatalog: UsdbSearchEntry[];
+      let nextIndex = index;
       if (isFullSync) {
-        updateCatalog(newEntries);
+        nextCatalog = entries;
+        nextIndex = buildSearchIndex(entries);
       } else {
-        mergeIntoCatalog(newEntries);
+        const merged = mergeCatalog(current.catalog, entries);
+        // The index is updated in place; the new catalog array tells readers to search again.
+        for (const entry of merged.changed) nextIndex.replace(entry);
+        nextIndex.addAll(merged.added);
+        nextCatalog = merged.catalog;
       }
 
-      const allSongs = catalog();
-      let maxMtime = 0;
-      for (const song of allSongs) {
-        if (song.usdbMtime > maxMtime) maxMtime = song.usdbMtime;
-      }
-      lastMtime = maxMtime;
-      lastSongIds = allSongs.filter((s) => s.usdbMtime === lastMtime).map((s) => s.songId);
-
-      await saveCatalog({ catalog: allSongs, lastMtime, lastSongIds });
+      const next: CatalogData = { catalog: nextCatalog, ...catalogWatermark(nextCatalog) };
+      publish(next, nextIndex);
+      await saveCatalog(next);
 
       if (isFullSync) {
-        setSyncProgress({ fetched: allSongs.length, total: allSongs.length });
+        setSyncProgress({ fetched: nextCatalog.length, total: nextCatalog.length });
       }
       return true;
     } catch (error) {
@@ -225,11 +218,26 @@ function createUsdbStore() {
     }
   };
 
+  let syncInFlight: Promise<boolean> | undefined;
+
+  /**
+   * Fetches new and changed songs (everything on the first or a forced sync). Resolves whether it succeeded.
+   * A sync that is already running is shared, not started twice.
+   */
+  const syncCatalog = (force = false): Promise<boolean> => {
+    if (syncInFlight) return syncInFlight;
+    if (!sessionActive()) return Promise.resolve(false);
+
+    syncInFlight = runSync(force).finally(() => {
+      syncInFlight = undefined;
+    });
+    return syncInFlight;
+  };
+
   const clearCatalog = async () => {
-    updateCatalog([]);
-    lastMtime = 0;
-    lastSongIds = [];
-    await saveCatalog({ catalog: [], lastMtime: 0, lastSongIds: [] });
+    generation += 1;
+    publish(EMPTY_CATALOG, buildSearchIndex([]));
+    await saveCatalog(EMPTY_CATALOG);
   };
 
   return {

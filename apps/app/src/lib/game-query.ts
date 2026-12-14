@@ -36,10 +36,11 @@ export function songsQueryOptions(client: GameClient) {
       songListVersion = libraryVersion;
       return songs;
     },
+    // Songs have no `id`: a new list keeps the rows of songs it still has.
+    reconcile: "hash",
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
     retry: false,
-    placeholderData: (previousData) => previousData,
   });
 }
 

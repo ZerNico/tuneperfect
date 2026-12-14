@@ -1,4 +1,3 @@
-import type { ReactiveMap } from "@solid-primitives/map";
 import { type Accessor, createContext, useContext } from "solid-js";
 
 import type { Phrase } from "~/lib/ultrastar/phrase";
@@ -36,7 +35,11 @@ export interface PlayerContextValue {
   /** The mic's colour as a CSS variable. */
   micColor: (shade: ColorShade) => string;
   delayedBeat: Accessor<number>;
-  processedBeats: ReactiveMap<number, ProcessedBeat>;
+  /**
+   * A scored beat the player sang with some pitch. Not reactive: beats are scored in order, so
+   * read the ones up to `scoredBeat()` after subscribing to it.
+   */
+  processedBeat: (beat: number) => ProcessedBeat | undefined;
   /** The last beat scored, `null` before the first. Scoring waits for the voice, so it trails `delayedBeat`. */
   scoredBeat: Accessor<number | null>;
   score: Accessor<Score>;
@@ -51,10 +54,5 @@ export interface PlayerContextValue {
 export const PlayerContext = createContext<PlayerContextValue>();
 
 export function usePlayer() {
-  const context = useContext(PlayerContext);
-  if (!context) {
-    throw new Error("usePlayer must be used within a PlayerProvider");
-  }
-
-  return context;
+  return useContext(PlayerContext);
 }
