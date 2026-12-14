@@ -53,6 +53,9 @@ export function createPlayerSession(options: PlayerSessionOptions) {
   const { song, index, events } = options;
   const totals: Score = { normal: 0, golden: 0, bonus: 0 };
   const processedBeats = new Map<number, ProcessedBeat>();
+  // One entry per beat that earned points, including a phrase bonus on that same beat.
+  // Use the chart beat, not frame time: microphones can have different delays.
+  const history: { beat: number; raw: number }[] = [];
   let combo = 0;
   let eventId = 0;
 
@@ -103,6 +106,8 @@ export function createPlayerSession(options: PlayerSessionOptions) {
       if (!ending && !isBeatCovered(endMs, latest, nowMs, timeout)) break;
       // Scored first: `comparison?.beat(…)` wouldn't evaluate its arguments without a comparison.
       const correct = scoring.scoreBeat(next, beatPitch(timeline, endMs, beatMs));
+      const raw = totals.normal + totals.golden + totals.bonus;
+      if (raw !== (history.at(-1)?.raw ?? 0)) history.push({ beat: next, raw });
       comparison?.beat("stream", next, correct);
       lastScoredBeat = next;
     }
@@ -138,6 +143,7 @@ export function createPlayerSession(options: PlayerSessionOptions) {
     sampleLegacy,
     /** The score so far, a copy. */
     score: (): Score => ({ ...totals }),
+    scoreHistory: () => history.slice(),
     stats: (): PlayerStats => scoring.stats(),
     /** A beat sung with some pitch, once scored. */
     processedBeat: (beat: number) => processedBeats.get(beat),

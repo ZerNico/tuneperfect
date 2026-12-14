@@ -85,18 +85,23 @@ export default function PlayerLane(props: PlayerLaneProps) {
           <Show when={player()}>
             {(player) => (
               <div class={cn("flex items-center", { "gap-[0.7cqw]": !isCompact(), "gap-[0.5cqw]": isCompact() })}>
-                <div class={cn("shrink-0", { "size-[2.6cqw]": !isCompact(), "size-[1.9cqw]": isCompact() })}>
-                  <Avatar user={player()} class="size-full" />
+                <div class="singer flex items-center gap-[inherit]" style={{ "--singer": `singer-${props.index}` }}>
+                  <div class={cn("shrink-0", { "size-[2.6cqw]": !isCompact(), "size-[1.9cqw]": isCompact() })}>
+                    <Avatar user={player()} class="size-full" />
+                  </div>
+                  {/* White tag, like the title chips; `text-box` centres the letters in it. */}
+                  <span
+                    class={cn(
+                      "rounded-[0.4cqw] bg-white font-black text-slate-900 [text-box:trim-both_cap_alphabetic]",
+                      {
+                        "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
+                        "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
+                      },
+                    )}
+                  >
+                    {player().username}
+                  </span>
                 </div>
-                {/* White tag, like the title chips; `text-box` centres the letters in it. */}
-                <span
-                  class={cn("rounded-[0.4cqw] bg-white font-black text-slate-900 [text-box:trim-both_cap_alphabetic]", {
-                    "px-[0.6cqw] py-[0.45cqw] text-lg": !isCompact(),
-                    "px-[0.45cqw] py-[0.35cqw] text-sm": isCompact(),
-                  })}
-                >
-                  {player().username}
-                </span>
                 <Show when={phoneProblem()}>
                   {(problem) => (
                     <span
