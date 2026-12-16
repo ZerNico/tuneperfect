@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import type { QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createSignal, For, Show, useContext } from "solid-js";
 import IconDown from "~icons/ph/arrow-down-bold";
@@ -43,7 +44,7 @@ export function RequestButton(props: { songId: string; title: string }) {
   );
 }
 
-function Label(props: { song: QueueSong; detail?: string }) {
+export function Label(props: { song: QueueSong; detail?: string }) {
   const queue = useContext(QueueContext);
   return (
     <>
@@ -65,7 +66,7 @@ function Label(props: { song: QueueSong; detail?: string }) {
 }
 
 /** The online search never sends the whole catalog to the phone. */
-export function OnlineRequests(props: { query: string }) {
+export function OnlineRequests(props: { query: string; actions?: (song: QueueSong) => JSX.Element }) {
   const queue = useContext(QueueContext);
   const [results, setResults] = createSignal<QueueSong[]>();
   createEffect(
@@ -100,6 +101,7 @@ export function OnlineRequests(props: { query: string }) {
           <div class="flex items-center gap-3 rounded-xl bg-white/6 p-2">
             <Label song={song} detail={song.songId.replace("usdb:", "USDB #")} />
             <RequestButton songId={song.songId} title={song.title} />
+            {props.actions?.(song)}
           </div>
         )}
       </For>

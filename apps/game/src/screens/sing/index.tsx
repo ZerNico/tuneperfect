@@ -26,6 +26,7 @@ import { keyMode, useNavigation } from "~/hooks/navigation";
 import { createPreviewSlots } from "~/hooks/preview-slots";
 import { t } from "~/lib/i18n";
 import type { LibraryEntry } from "~/lib/library/types";
+import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { roundSummary } from "~/lib/queue/summary";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
@@ -77,6 +78,7 @@ const PREFETCH_MS = 1000;
 export default function SingScreen() {
   const navigate = useNavigate();
   const queue = useQueueActions();
+  useRemoteQueueStart({ enabled: () => true, loading: queue.loading, next: queue.next, medley: queue.playMedley });
   const selection = createSongSelection();
   const current = selection.selected;
   const [loading, setLoading] = createSignal<LibraryEntry>();

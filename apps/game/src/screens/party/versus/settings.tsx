@@ -5,7 +5,7 @@ import { createMemo, createSignal, untrack } from "solid-js";
 import Layout from "~/components/layout";
 import type { MenuItem } from "~/components/menu";
 import Menu from "~/components/menu";
-import { usePartyDraw, usePartySource } from "~/components/party/song-pool";
+import { PartySetup, PartySetupHints, usePartyDraw, usePartySource } from "~/components/party/song-pool";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { partyUsers, validatePartyStart } from "~/lib/party/common";
@@ -90,8 +90,14 @@ export default function VersusSettingsScreen() {
   };
 
   return (
-    <Layout intent="secondary" header={<TitleBar title={t("party.versus.title")} onBack={onBack} />}>
-      <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+    <Layout
+      intent="secondary"
+      header={<TitleBar title={t("party.versus.title")} onBack={onBack} />}
+      footer={<PartySetupHints picking={pool.picking()} />}
+    >
+      <PartySetup pool={pool}>
+        <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+      </PartySetup>
       <Loading />
     </Layout>
   );

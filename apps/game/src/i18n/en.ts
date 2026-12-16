@@ -458,6 +458,8 @@ const en = {
     from: "Songs from",
     candidates: "{{local}} local · {{online}} USDB · Solo songs only",
     repeat: "Some songs will repeat",
+    repeatCount: "{{count}} songs for {{cells}} fields. Some will repeat.",
+    use: "Use these songs",
     loading: "Preparing songs",
     cancel: "Cancel",
     empty: "No playable solo songs found. Check your connection or try another selection.",

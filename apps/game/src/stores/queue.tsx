@@ -140,5 +140,5 @@ export function useQueueActions() {
       if (choice === "medley") void playMedley();
     });
   }
-  return { start, open, playlistMedley, next, play, finish, loading };
+  return { start, open, playlistMedley, playMedley, next, play, finish, loading };
 }

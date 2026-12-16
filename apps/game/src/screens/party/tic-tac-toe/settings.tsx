@@ -4,11 +4,10 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
 
-import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import { select, type MenuItem } from "~/components/menu";
 import Menu from "~/components/menu";
-import { usePartyDraw, usePartySource } from "~/components/party/song-pool";
+import { PartySetup, PartySetupHints, usePartyDraw, usePartySource } from "~/components/party/song-pool";
 import MarkGlyph from "~/components/tic-tac-toe/mark-glyph";
 import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
@@ -202,9 +201,11 @@ export default function TicTacToeSettingsScreen() {
     <Layout
       intent="secondary"
       header={<TitleBar title={t("party.ticTacToe.title")} onBack={onBack} />}
-      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
+      footer={<PartySetupHints picking={pool.picking()} />}
     >
-      <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+      <PartySetup pool={pool} board={gridSize()}>
+        <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+      </PartySetup>
       <Loading />
     </Layout>
   );

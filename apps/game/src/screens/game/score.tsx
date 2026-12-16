@@ -13,6 +13,7 @@ import { cn } from "~/lib/cn";
 import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
 import { t } from "~/lib/i18n";
+import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { playSound, type SoundName } from "~/lib/sound";
 import type { TierId } from "~/lib/utils/score";
 import { useQueueActions } from "~/stores/queue";
@@ -160,6 +161,13 @@ export default function ScoreScreen() {
   // list: Back returns to the songs, and the footer offers the next queued song if there is one.
   const sung = () => !isPartyRound();
   useNavigation(() => ({ actions: { back: sung() && !done() ? queue.finish : null } }));
+  // Like the footer's Next song: once the scores are in, after a sung round.
+  useRemoteQueueStart({
+    enabled: () => sung() && done(),
+    loading: queue.loading,
+    next: queue.next,
+    medley: queue.playMedley,
+  });
 
   const isWinner = (total: number) => round.players().length > 1 && total === round.topScore();
 

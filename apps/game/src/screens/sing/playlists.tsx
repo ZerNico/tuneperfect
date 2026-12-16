@@ -46,6 +46,7 @@ import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import type { Playlist } from "~/lib/library/types";
+import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
 import { reordered, toShuffled } from "~/lib/utils/array";
@@ -65,6 +66,7 @@ export default function PlaylistsScreen() {
   const search = route.useSearch();
   const navigate = useNavigate();
   const queue = useQueueActions();
+  useRemoteQueueStart({ enabled: () => true, loading: queue.loading, next: queue.next, medley: queue.playMedley });
   const current = createMemo(() => collectionsStore.playlist(search().id ?? ""));
   // Which way the last playlist switch went, for the slide.
   const [slide, setSlide] = createSignal(0);
@@ -104,14 +106,19 @@ export default function PlaylistsScreen() {
         { id: "shuffle", label: t("playlists.shuffle"), icon: IconShuffle },
       ],
     });
+    // A phone may have changed the playlist while the dialog was open. Play what it holds now.
+    const now = collectionsStore.playlist(playlist.id);
+    if (!action || !now) return;
+    const songs = playableRefs(playlistSlots(now, libraryStore));
+    const medley = songs.filter((ref) => ref.source === "local").length;
     // A round started here comes back to the screen it started from.
     lastPlaylist = playlist.id;
     const origin = { to: "/sing/playlists" as const, search: { id: search().id, from: search().from } };
-    if (action === "sing" || action === "shuffle") {
-      void queue.start(playlist.name, action === "shuffle" ? toShuffled(ready) : ready, origin);
+    if ((action === "sing" || action === "shuffle") && songs.length) {
+      void queue.start(now.name, action === "shuffle" ? toShuffled(songs) : songs, origin);
     }
     if (action === "medley") {
-      if (local >= 2) void queue.playlistMedley(playlist.songs, origin);
+      if (medley >= 2) void queue.playlistMedley(now.songs, origin);
       else notify({ intent: "info", message: t("playlists.medleyLocal") });
     }
   }

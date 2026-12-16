@@ -99,12 +99,19 @@ export function pickPlaylist(ref: SongRef) {
 
 async function pick(ref: SongRef) {
   const key = keyOf(ref);
+  // What each row offered: a phone may change the playlist while the dialog is open.
+  const members = new Set(
+    collectionsStore
+      .playlists()
+      .filter((playlist) => position(playlist, key) >= 0)
+      .map((playlist) => playlist.id),
+  );
   const id = await choose({
     title: t("playlists.saveSong"),
     description: `${ref.title} · ${ref.artist}`,
     items: [
       ...collectionsStore.playlists().map((playlist) => {
-        const member = position(playlist, key) >= 0;
+        const member = members.has(playlist.id);
         return {
           id: playlist.id,
           label: playlist.name,
@@ -123,8 +130,9 @@ async function pick(ref: SongRef) {
   const playlist = collectionsStore.playlist(id);
   if (!playlist) return;
   const index = position(playlist, key);
-  if (index >= 0) collectionsStore.removeAt(id, index);
-  else collectionsStore.add(id, [ref]);
+  if (members.has(id)) {
+    if (index >= 0) collectionsStore.removeAt(id, index);
+  } else if (index < 0) collectionsStore.add(id, [ref]);
   notify({ intent: "success", message: t(index >= 0 ? "playlists.removed" : "playlists.added") });
 }
 

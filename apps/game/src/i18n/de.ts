@@ -462,6 +462,8 @@ const de = {
     from: "Songs aus",
     candidates: "{{local}} lokal · {{online}} USDB · Nur Solo-Songs",
     repeat: "Einige Songs wiederholen sich",
+    repeatCount: "{{count}} Songs für {{cells}} Felder. Einige wiederholen sich.",
+    use: "Diese Songs nehmen",
     loading: "Songs werden vorbereitet",
     cancel: "Abbrechen",
     empty: "Keine spielbaren Solo-Songs gefunden. Prüfe deine Verbindung oder wähle eine andere Quelle.",

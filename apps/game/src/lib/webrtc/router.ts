@@ -2,6 +2,7 @@ import { implement } from "@orpc/server";
 import {
   CONTROL_CHANNEL_FEATURE,
   gameContract,
+  LIBRARY_FEATURE,
   PHONE_MIC_FEATURE,
   PHONE_TIMING_FEATURE,
   QUEUE_FEATURE,
@@ -15,6 +16,7 @@ import type { LocalSong } from "~/lib/ultrastar/song";
 
 import { songsStore } from "../../stores/songs";
 import { coverThumbnail } from "./cover-thumbnail";
+import { dispatchLibrary, watchLibrary, watchLibrarySongs } from "./library";
 import { dispatchQueue, searchQueue, watchQueue } from "./queue";
 
 export interface GameRouterContext {
@@ -51,7 +53,14 @@ export const gameRouter = os.router({
   ping: os.ping.handler(async () => ({
     timestamp: Date.now(),
     libraryVersion: currentLibrary().version,
-    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE, PHONE_MIC_FEATURE, PHONE_TIMING_FEATURE, QUEUE_FEATURE],
+    features: [
+      REMOTE_FEATURE,
+      CONTROL_CHANNEL_FEATURE,
+      PHONE_MIC_FEATURE,
+      PHONE_TIMING_FEATURE,
+      QUEUE_FEATURE,
+      LIBRARY_FEATURE,
+    ],
   })),
 
   songs: {
@@ -66,6 +75,14 @@ export const gameRouter = os.router({
     watch: os.queue.watch.handler(({ context, signal }) => watchQueue(context.userId, signal)),
     act: os.queue.act.handler(({ context, input }) => dispatchQueue(context.userId, input)),
     search: os.queue.search.handler(({ context, input }) => searchQueue(context.userId, input.query)),
+  },
+
+  library: {
+    watch: os.library.watch.handler(({ context, signal }) => watchLibrary(context.userId, signal)),
+    songs: os.library.songs.handler(({ context, input, signal }) =>
+      watchLibrarySongs(context.userId, input.source, signal),
+    ),
+    act: os.library.act.handler(({ context, input }) => dispatchLibrary(context.userId, input)),
   },
 
   remote: {

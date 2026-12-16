@@ -358,7 +358,7 @@ function Dropdown(props: { icon: JSX.Element; label: string; value: string; badg
 }
 
 /** Pick one option; the sheet closes on picking. */
-function OptionSheet(props: {
+export function OptionSheet(props: {
   title: string;
   options: { value: string; label: string }[];
   value: string | undefined;
