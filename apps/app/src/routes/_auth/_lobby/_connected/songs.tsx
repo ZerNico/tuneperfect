@@ -9,12 +9,14 @@ import IconX from "~icons/ph/x-bold";
 
 import PageHeader from "~/components/page-header";
 import SongCover from "~/components/song-cover";
+import { OnlineRequests, RequestButton, SongQueue } from "~/components/song-queue";
 import Button from "~/components/ui/button";
 import { useGameClient } from "~/contexts/game-client";
 import { useSongSearch } from "~/hooks/use-song-search";
 import { cn } from "~/lib/cn";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
+import { createQueue, QueueContext } from "~/lib/queue";
 import { HEADER_HEIGHT, setStuckBarHeight } from "~/lib/top-bar";
 import { createWindowVirtualizer } from "~/lib/virtual";
 
@@ -42,6 +44,11 @@ const COMPARE: Record<SortOption, (a: SongSummary, b: SongSummary) => number> = 
 /** The game's song library; the game client comes from the connected layout. */
 function SongsComponent() {
   const gameClient = useGameClient();
+  const queue = createQueue();
+  const [tab, setTab] = createSignal<"local" | "usdb" | "queue">("local");
+  const activeTab = () => (!queue.supported() || (tab() === "usdb" && !queue.state()?.online) ? "local" : tab());
+  const showingQueue = () => activeTab() === "queue";
+  const online = () => activeTab() === "usdb";
   const songsQuery = useQuery(() => songsQueryOptions(gameClient()));
 
   const [searchQuery, setSearchQuery] = createSignal("");
@@ -96,95 +103,140 @@ function SongsComponent() {
   );
 
   return (
-    <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4">
-      <PageHeader
-        back={{ to: "/", label: t("lobby.title") }}
-        title={t("songs.title")}
-        // Only once loaded: reading the list before would hold the whole page back.
-        tag={!songsQuery.isPending && !songsQuery.isLoadingError ? String(songsQuery.data.length) : undefined}
-        action={
-          <button
-            type="button"
-            aria-label={t("songs.refresh")}
-            class="flex size-11 cursor-pointer items-center justify-center rounded-[12px] bg-white/8 text-xl transition-colors hover:bg-white/12 disabled:opacity-50"
-            disabled={songsQuery.isFetching}
-            onClick={() => void songsQuery.refetch()}
-          >
-            <IconArrowClockwise class={{ "animate-spin": songsQuery.isFetching }} />
-          </button>
-        }
-      />
-
-      <div ref={setMarker} aria-hidden="true" />
-      <div ref={setBar} class="sticky top-16 z-6 flex flex-col gap-3 pt-1 pb-3">
-        <label class="flex h-11 items-center gap-2 rounded-[12px] bg-white/8 px-3 focus-within:ring-2 focus-within:ring-white/40">
-          <IconMagnifyingGlass class="shrink-0 text-white/45" />
-          <input
-            type="search"
-            value={searchQuery()}
-            onInput={(event) => setSearchQuery(event.currentTarget.value)}
-            placeholder={t("songs.searchPlaceholder")}
-            aria-label={t("songs.searchPlaceholder")}
-            enterkeyhint="search"
-            class="h-full min-w-0 grow bg-transparent text-white placeholder:text-white/45 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-          />
-          <Show when={searchQuery()}>
+    <QueueContext value={queue}>
+      <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4">
+        <PageHeader
+          back={{ to: "/", label: t("lobby.title") }}
+          title={t("songs.title")}
+          // Only once loaded: reading the list before would hold the whole page back.
+          tag={!songsQuery.isPending && !songsQuery.isLoadingError ? String(songsQuery.data.length) : undefined}
+          action={
             <button
               type="button"
-              aria-label={t("songs.clearSearch")}
-              class="-mr-1 flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-white/60 hover:text-white"
-              onClick={() => setSearchQuery("")}
+              aria-label={t("songs.refresh")}
+              class="flex size-11 cursor-pointer items-center justify-center rounded-[12px] bg-white/8 text-xl transition-colors hover:bg-white/12 disabled:opacity-50"
+              disabled={songsQuery.isFetching}
+              onClick={() => void songsQuery.refetch()}
             >
-              <IconX />
+              <IconArrowClockwise class={{ "animate-spin": songsQuery.isFetching }} />
             </button>
-          </Show>
-        </label>
+          }
+        />
 
-        <Show when={!searchQuery()}>
-          <div class="flex gap-1.5">
-            <For each={SORT_OPTIONS}>
-              {(option) => (
+        <div ref={setMarker} aria-hidden="true" />
+        <div ref={setBar} class="sticky top-16 z-6 flex flex-col gap-3 pt-1 pb-3">
+          <Show when={queue.supported()}>
+            <div class="flex gap-1.5">
+              <For each={["local", "usdb", "queue"] as const}>
+                {(id) => (
+                  <Show when={id !== "usdb" || queue.state()?.online}>
+                    <button
+                      type="button"
+                      class={cn(
+                        "h-11 grow cursor-pointer rounded-xl px-2 text-sm font-bold",
+                        activeTab() === id ? "gradient-accent text-white" : "bg-white/8 text-white/65",
+                      )}
+                      aria-pressed={activeTab() === id ? "true" : "false"}
+                      onClick={() => {
+                        setTab(id);
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      {id === "queue"
+                        ? `${t("queue.upNext")} · ${queue.state()?.count ?? 0}`
+                        : id === "usdb"
+                          ? "USDB"
+                          : t("queue.local")}
+                    </button>
+                  </Show>
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show when={!showingQueue()}>
+            <label class="flex h-11 items-center gap-2 rounded-[12px] bg-white/8 px-3 focus-within:ring-2 focus-within:ring-white/40">
+              <IconMagnifyingGlass class="shrink-0 text-white/45" />
+              <input
+                type="search"
+                value={searchQuery()}
+                onInput={(event) => setSearchQuery(event.currentTarget.value)}
+                placeholder={t("songs.searchPlaceholder")}
+                aria-label={t("songs.searchPlaceholder")}
+                enterkeyhint="search"
+                class="h-full min-w-0 grow bg-transparent text-white placeholder:text-white/45 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              <Show when={searchQuery()}>
                 <button
                   type="button"
-                  aria-pressed={sort() === option ? "true" : "false"}
-                  class={cn("cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-bold transition-colors", {
-                    "gradient-accent text-white": sort() === option,
-                    "bg-white/7 text-white/60 hover:text-white": sort() !== option,
-                  })}
-                  onClick={() => setSort(option)}
+                  aria-label={t("songs.clearSearch")}
+                  class="-mr-1 flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-white/60 hover:text-white"
+                  onClick={() => setSearchQuery("")}
                 >
-                  {t(`songs.sort.${option}`)}
+                  <IconX />
                 </button>
-              )}
-            </For>
-          </div>
-        </Show>
-      </div>
+              </Show>
+            </label>
 
-      {/* A failed refresh keeps the list it has; only a first load that failed replaces it. */}
-      <Show when={songsQuery.isRefetchError}>
-        <div class="mb-3 flex items-center justify-between gap-3 rounded-[12px] bg-white/7 py-2 pr-2 pl-4 text-sm">
-          <p class="text-white/70">{t("songs.loadFailed")}</p>
-          <Button class="h-9 px-4" onClick={() => songsQuery.refetch()}>
-            {t("error.retry")}
-          </Button>
+            <Show when={!searchQuery() && !online()}>
+              <div class="flex gap-1.5">
+                <For each={SORT_OPTIONS}>
+                  {(option) => (
+                    <button
+                      type="button"
+                      aria-pressed={sort() === option ? "true" : "false"}
+                      class={cn("cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-bold transition-colors", {
+                        "gradient-accent text-white": sort() === option,
+                        "bg-white/7 text-white/60 hover:text-white": sort() !== option,
+                      })}
+                      onClick={() => setSort(option)}
+                    >
+                      {t(`songs.sort.${option}`)}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </Show>
         </div>
-      </Show>
-      <Show
-        when={!songsQuery.isLoadingError}
-        fallback={
-          <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
-            <p class="text-white/70">{t("songs.loadFailed")}</p>
-            <Button onClick={() => void songsQuery.refetch()}>{t("error.retry")}</Button>
-          </div>
-        }
-      >
-        {/* Its own boundary: the list suspends until the game sent it, the search bar stays usable. */}
-        <Loading fallback={<SongListPlaceholder />}>
-          <SongResults songs={songs()} sort={sort()} searchQuery={searchQuery()} client={gameClient()} />
-        </Loading>
-      </Show>
-    </main>
+
+        <Show when={showingQueue()}>
+          <Show when={queue.state()} fallback={<SongListPlaceholder />}>
+            {(state) => <SongQueue state={state()} />}
+          </Show>
+        </Show>
+        <Show when={!showingQueue() && queue.state()}>
+          <p class="mb-3 text-sm text-white/60">{t(`queue.${queue.state()?.requestMode ?? "approval"}`)}</p>
+        </Show>
+        <Show when={online()}>
+          <OnlineRequests query={searchQuery()} />
+        </Show>
+        <Show when={!showingQueue() && !online()}>
+          {/* A failed refresh keeps the list it has; only a first load that failed replaces it. */}
+          <Show when={songsQuery.isRefetchError}>
+            <div class="mb-3 flex items-center justify-between gap-3 rounded-[12px] bg-white/7 py-2 pr-2 pl-4 text-sm">
+              <p class="text-white/70">{t("songs.loadFailed")}</p>
+              <Button class="h-9 px-4" onClick={() => songsQuery.refetch()}>
+                {t("error.retry")}
+              </Button>
+            </div>
+          </Show>
+          <Show
+            when={!songsQuery.isLoadingError}
+            fallback={
+              <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
+                <p class="text-white/70">{t("songs.loadFailed")}</p>
+                <Button onClick={() => void songsQuery.refetch()}>{t("error.retry")}</Button>
+              </div>
+            }
+          >
+            {/* Its own boundary: the list suspends until the game sent it, the search bar stays usable. */}
+            <Loading fallback={<SongListPlaceholder />}>
+              <SongResults songs={songs()} sort={sort()} searchQuery={searchQuery()} client={gameClient()} />
+            </Loading>
+          </Show>
+        </Show>
+      </main>
+    </QueueContext>
   );
 }
 
@@ -275,6 +327,7 @@ function SongList(props: { songs: SongSummary[]; client: GameClient }) {
             <Show when={row().song.year}>
               <span class="shrink-0 pr-1 text-sm text-white/40 tabular-nums">{row().song.year}</span>
             </Show>
+            <RequestButton songId={row().song.hash} title={row().song.title} />
           </li>
         )}
       </For>

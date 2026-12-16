@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal } from "solid-js";
 
 import type { Highscore } from "~/components/highscore-list";
+import { reference } from "~/lib/library/catalog";
 import { orpcAs } from "~/lib/orpc-as";
 import { highscoreQueryKeyRoot, highscoreQueryOptions } from "~/lib/queries";
 import { isGuestUser } from "~/lib/utils/user";
+import { collectionsStore } from "~/stores/collections";
 import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
 import { roundStore } from "~/stores/round";
@@ -93,7 +95,13 @@ export function useRoundResults() {
 
   /** Call once when the screen opens: the screen never waits for the network. */
   const commit = () => {
+    if (!roundStore.claimResults()) return;
     const hash = songHash();
+    collectionsStore.record(
+      results()
+        .filter((result) => result.scores.length)
+        .map((result) => reference(result.song.song)),
+    );
     void save({
       songHashes: results().map((result) => result.song.song.hash),
       highscore: tracksHighscore() && hash ? { hash, difficulty: difficulty() } : null,

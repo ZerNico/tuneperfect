@@ -28,7 +28,17 @@ export {
   topLayer,
 } from "./navigation-router";
 
-export const [keyMode, setKeyMode] = createSignal<"gamepad" | "keyboard">("keyboard");
+/**
+ * Dev only matters here: after a hot update Vite can serve this module under two URLs (with and without
+ * `?t=`), so two copies run side by side. The input listeners and the key mode live on the window,
+ * so a new copy replaces the old listeners instead of adding a second set that runs every press twice.
+ */
+const shared = globalThis as typeof globalThis & {
+  tuneperfectInput?: () => void;
+  tuneperfectKeyMode?: ReturnType<typeof createSignal<"gamepad" | "keyboard">>;
+};
+
+export const [keyMode, setKeyMode] = (shared.tuneperfectKeyMode ??= createSignal<"gamepad" | "keyboard">("keyboard"));
 
 /**
  * Whether the subtree below may take input. Something on its way out (a closing popup) stays on screen for its
@@ -56,14 +66,30 @@ const KEY_MAPPINGS = new Map<string, Action[]>([
   ["Escape", ["back"]],
   ["Enter", ["confirm"]],
   [" ", ["confirm"]],
+  ["l", ["library"]],
+  ["f", ["favorite"]],
+  ["q", ["queue-song"]],
+  ["u", ["open-queue"]],
+  // The generic search/filter actions also create and play playlists. Keep the
+  // letter shortcuts in the browser, and S as Skip during a round.
+  ["s", ["song-search", "skip"]],
+  ["/", ["song-search"]],
+  ["Shift+/", ["song-search"]], // e.g. Shift+7 on a German keyboard
+  ["Ctrl+f", ["song-search"]],
+  ["Meta+f", ["song-search"]],
+  ["t", ["song-filter"]],
+  ["r", ["random"]],
+  ["PageUp", ["page-up"]],
+  ["PageDown", ["page-down"]],
+  ["Shift+ArrowLeft", ["previous-artist"]],
+  ["Shift+ArrowRight", ["next-artist"]],
   ["F3", ["search"]],
   ["F4", ["filter"]],
   ["F5", ["random"]],
   ["F6", ["sort-left", "filter-left", "zoom-out"]],
   ["F7", ["sort-right", "filter-right", "zoom-in"]],
-  ["F1", ["add-to-medley", "joker-1"]],
-  ["F2", ["remove-from-medley", "joker-2"]],
-  ["s", ["skip"]],
+  ["F1", ["joker-1"]],
+  ["F2", ["joker-2"]],
   ["Backspace", ["clear"]],
   ["Meta+Enter", ["fullscreen"]],
   ["Alt+Enter", ["fullscreen"]],
@@ -71,8 +97,6 @@ const KEY_MAPPINGS = new Map<string, Action[]>([
   ["k", ["instrumental"]],
   ["Tab", ["menu"]],
   ["Shift+d", ["start-random-medley"]],
-  ["PageUp", ["medley-up"]],
-  ["PageDown", ["medley-down"]],
 ]);
 
 const GAMEPAD_MAPPINGS = new Map<GamepadButton, Action[]>([
@@ -82,14 +106,14 @@ const GAMEPAD_MAPPINGS = new Map<GamepadButton, Action[]>([
   ["DPAD_DOWN", ["down"]],
   ["B", ["back"]],
   ["A", ["confirm"]],
+  ["RS", ["favorite"]],
   ["START", ["menu"]],
   ["SELECT", ["random"]],
   ["Y", ["filter"]],
   ["X", ["search", "skip", "clear"]],
-  ["LB", ["sort-left", "filter-left", "zoom-out", "joker-1", "instrumental"]],
-  ["RB", ["sort-right", "filter-right", "zoom-in", "joker-2"]],
-  ["LT", ["remove-from-medley"]],
-  ["RT", ["add-to-medley"]],
+  ["LB", ["library", "filter-left", "zoom-out", "joker-1", "instrumental"]],
+  ["RB", ["open-queue", "filter-right", "zoom-in", "joker-2"]],
+  ["RT", ["queue-song"]],
 ]);
 
 /** How long a phone's tap counts as held: long enough for press feedback, short of a hold. */
@@ -103,8 +127,6 @@ const getAxisAction = (button: GamepadButton, direction: number): Action | undef
       return direction > 0 ? "right" : "left";
     case "L_AXIS_Y":
       return direction > 0 ? "down" : "up";
-    case "R_AXIS_Y":
-      return direction > 0 ? "medley-down" : "medley-up";
     default:
       return undefined;
   }
@@ -136,7 +158,9 @@ const cancelWhere = (predicate: (id: string) => boolean) => {
   for (const id of heldWhere(predicate)) cancel(id);
 };
 
-createRoot(() => {
+// Keyboard and gamepad input for the whole app, set up once (see `shared`).
+shared.tuneperfectInput?.();
+shared.tuneperfectInput = createRoot((dispose) => {
   createEventListener(document, "keydown", (event) => {
     if (isInputPassthrough(event)) return;
 
@@ -205,24 +229,22 @@ createRoot(() => {
       cancelWhere((id) => id.startsWith(`pad:${gamepadId}:`) || id.startsWith(`axis:${gamepadId}:`));
     },
   });
+  return dispose;
 });
 
 const remoteReleaseTimers = new Map<string, number>();
 
+const remotePressId = (userId: string, action: string) => `remote:${userId}:${action}`;
+
 /**
- * A button on a phone with full control (see `lib/remote`), going down, up, or both (a tap). It
+ * A button on a phone with full control (see `lib/remote`) going down, or a tap (down and up). It
  * behaves like a key: held, it repeats, and everything reacting on key up works the same. Doesn't
  * change `keyMode`: the key hints stay on what's used at the game itself.
  */
-export function pressRemote(userId: string, action: Action, state: "down" | "up" | "tap") {
-  const id = `remote:${userId}:${action}`;
+export function pressRemote(userId: string, action: Action, state: "down" | "tap") {
+  const id = remotePressId(userId, action);
   window.clearTimeout(remoteReleaseTimers.get(id));
   remoteReleaseTimers.delete(id);
-
-  if (state === "up") {
-    release(id);
-    return;
-  }
   press(id, { origin: "remote", originalKey: action, actions: [action] });
   remoteReleaseTimers.set(
     id,
@@ -236,6 +258,14 @@ export function pressRemote(userId: string, action: Action, state: "down" | "up"
       state === "tap" ? REMOTE_TAP_MS : REMOTE_HOLD_MAX_MS,
     ),
   );
+}
+
+/** A phone's button coming up. Any action name: releasing one that was never pressed does nothing. */
+export function releaseRemote(userId: string, action: string) {
+  const id = remotePressId(userId, action);
+  window.clearTimeout(remoteReleaseTimers.get(id));
+  remoteReleaseTimers.delete(id);
+  release(id);
 }
 
 /**

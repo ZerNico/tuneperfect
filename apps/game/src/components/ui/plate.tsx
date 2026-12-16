@@ -22,6 +22,8 @@ export interface PlateProps {
   children?: JSX.Element;
   onClick?: () => void;
   onMouseEnter?: () => void;
+  /** Keep keyboard focus when a popup opens underneath a stationary pointer. */
+  onHoverMove?: () => void;
   disabled?: boolean;
 }
 
@@ -42,6 +44,9 @@ export default function Plate(props: PlateProps) {
       disabled={props.disabled}
       onClick={() => props.onClick?.()}
       onMouseEnter={() => props.onMouseEnter?.()}
+      onPointerMove={(event) => {
+        if (event.movementX || event.movementY) props.onHoverMove?.();
+      }}
       class={cn(
         "shrink-0 cursor-pointer text-left transition-[scale] duration-150 ease-out",
         props.size === "sm" ? "h-11 text-sm" : "h-16",

@@ -1,0 +1,142 @@
+import type { ActResult, QueueAction, QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
+
+import { t } from "~/lib/i18n";
+import { reference } from "~/lib/library/catalog";
+import type { SongRef } from "~/lib/library/types";
+import { phoneMics } from "~/lib/phone-mic";
+import { singerSpots } from "~/lib/phone-mic/spots";
+import { singerId } from "~/lib/queue/lineup";
+import { type QueueItem, queueSongId } from "~/lib/queue/session";
+import { roundSummary } from "~/lib/queue/summary";
+import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
+import { voiceCount } from "~/lib/ultrastar/song";
+import { getVoiceName } from "~/lib/utils/song";
+import { isApiUser } from "~/lib/utils/user";
+import { watchState } from "~/lib/utils/watch-state";
+import { libraryStore } from "~/stores/library";
+import { lobbyStore } from "~/stores/lobby";
+import { queueStore } from "~/stores/queue-state";
+import { songsStore } from "~/stores/songs";
+
+const member = (userId: string) => queueStore.online().find((user) => user.id === userId);
+const fullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
+const summary = (ref: SongRef): QueueSong => ({ songId: queueSongId(ref), title: ref.title, artist: ref.artist });
+function row(item: QueueItem) {
+  return { ...roundSummary(item), id: item.id, requester: item.requester, available: queueStore.playable(item) };
+}
+
+function stateFor(userId: string): QueueState {
+  if (!member(userId))
+    return {
+      full: false,
+      requestMode: "disabled",
+      online: false,
+      count: 0,
+      current: null,
+      upcoming: [],
+      requests: [],
+      nextId: null,
+      voices: [],
+      players: [],
+      spots: [],
+    };
+  const full = fullControl(userId);
+  const { current, upcoming, requests } = queueStore.state();
+  const next = queueStore.next();
+  const song = next && queueStore.chart(next);
+  const singers = next ? queueStore.lineupFor(next).singers : [];
+  // Long playlists are managed on the TV. Don't resend thousands of rows for every singer change.
+  const visible = upcoming.slice(0, 100);
+  if (next && !visible.includes(next)) visible.push(next);
+  return {
+    full,
+    requestMode: full ? "open" : lobbyStore.requestMode(),
+    online:
+      libraryStore.status() === "ready" ||
+      (libraryStore.status() === "syncing" && libraryStore.entries("usdb").length > 0),
+    count: upcoming.length,
+    current: current ? row(current) : null,
+    upcoming: visible.map(row),
+    requests: requests.filter((request) => full || request.voters.some((voter) => voter.userId === userId)).map(row),
+    nextId: next?.id ?? null,
+    voices: song ? Array.from({ length: voiceCount(song) }, (_, index) => getVoiceName(song, index)) : [],
+    players: full
+      ? queueStore.users().map((user) => ({
+          id: singerId(user),
+          name: user.username ?? t("lobby.unknownPlayer"),
+          phone: isApiUser(user),
+        }))
+      : [],
+    spots: singerSpots().map((spot, index) => {
+      const singer = singers[index];
+      const phone = spot.kind === "phone";
+      return {
+        phone,
+        singer: singer
+          ? {
+              id: full ? singerId(singer.player) : undefined,
+              name: singer.player.username ?? t("lobby.unknownPlayer"),
+              voice: singer.voice,
+              self: isApiUser(singer.player) && singer.player.id === userId,
+              offline: phone && !phoneMics.isConnected(singer.player.id),
+            }
+          : null,
+      };
+    }),
+  };
+}
+
+export function watchQueue(userId: string, signal?: AbortSignal) {
+  // oxlint-disable-next-line solid/reactivity -- watchState tracks it in its own root
+  return watchState(() => stateFor(userId), { signal });
+}
+
+export function searchQueue(userId: string, query: string) {
+  if (!member(userId)) return [];
+  return libraryStore
+    .search("usdb", query.trim())
+    .slice(0, 30)
+    .filter(libraryStore.playable)
+    .map((entry) => summary(entry.ref));
+}
+
+function lookup(id: string) {
+  if (/^usdb:\d{1,10}$/.test(id)) {
+    return libraryStore.resolve({ source: "usdb", songId: Number(id.slice(5)), artist: "", title: "" });
+  }
+  const song = songsStore.songsByHash().get(id);
+  return song && libraryStore.resolve(reference(song));
+}
+
+/** Never trust the phone's last view or let it choose the requesting/volunteering user. */
+export function dispatchQueue(userId: string, action: QueueAction): ActResult {
+  const user = member(userId);
+  if (!user) return NOT_ALLOWED;
+  const result = (changed: boolean) => (changed ? OK : STALE);
+  if (action.type === "request") {
+    const mode = fullControl(userId) ? "control" : lobbyStore.requestMode();
+    if (mode === "disabled") return NOT_ALLOWED;
+    const entry = lookup(action.songId);
+    if (!entry || !libraryStore.playable(entry) || queueSongId(entry.ref) !== action.songId) return UNAVAILABLE;
+    return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode));
+  }
+  if (action.type === "withdraw") return result(queueStore.review(action.id, false, userId));
+  const next = queueStore.next();
+  if (action.type === "volunteer")
+    return result(!!next && action.id === next.id && queueStore.volunteer(next, user, action.sing, action.voice));
+  if (!fullControl(userId)) return NOT_ALLOWED;
+  switch (action.type) {
+    case "review":
+      return result(queueStore.review(action.id, action.accept));
+    case "remove":
+      return result(queueStore.remove(action.id));
+    case "move":
+      return result(queueStore.move(action.id, action.by));
+    case "assign": {
+      if (!next || action.id !== next.id) return STALE;
+      const player = queueStore.users().find((user) => singerId(user) === action.player);
+      if (action.player !== null && !player) return STALE;
+      return result(queueStore.assign(next, action.spot, player ? { player, voice: action.voice } : null, "phone"));
+    }
+  }
+}

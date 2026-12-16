@@ -15,6 +15,8 @@ import { t } from "~/lib/i18n";
 
 interface VirtualKeyboardProps {
   inputRef: HTMLInputElement;
+  /** Use the enclosing popup's padding and glass instead of a floating panel. */
+  embedded?: boolean;
   layer?: number;
   onClose?: () => void;
 }
@@ -173,7 +175,11 @@ export function VirtualKeyboard(props: VirtualKeyboardProps) {
   });
 
   return (
-    <div class="grid grid-cols-[repeat(10,2.4cqw)] gap-1.5 rounded-[1.4cqw] glass p-3 text-white">
+    <div
+      class={cn("grid grid-cols-[repeat(10,2.4cqw)] gap-1.5 text-white", {
+        "rounded-[1.4cqw] glass p-3": !props.embedded,
+      })}
+    >
       <For each={activeKeys()}>
         {(row, rowIndex) => (
           <For each={row}>

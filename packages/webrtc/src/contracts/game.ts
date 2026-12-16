@@ -3,7 +3,10 @@ import { oc } from "@orpc/contract";
 import * as v from "valibot";
 
 import { micContract } from "./mic";
+import { queueContract } from "./queue";
 import { remoteContract } from "./remote";
+
+export * from "./queue";
 
 export * from "./mic";
 export * from "./remote";
@@ -53,6 +56,8 @@ export const gameContract = {
   remote: remoteContract,
   /** Only games listing `PHONE_MIC_FEATURE` in `ping` answer these. */
   mic: micContract,
+  /** Only games listing `QUEUE_FEATURE` in `ping` answer these. */
+  queue: queueContract,
 };
 
 export type GameContract = typeof gameContract;

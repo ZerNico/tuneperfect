@@ -21,6 +21,9 @@ export default function PopupContainer() {
         // Memos: rows are rebuilt on every stack change, and the popup must not be rendered again for that.
         const item = createMemo(() => row().item);
         const leaving = createMemo(() => row().leaving);
+        const panel = () => item().config.backdrop === "panel";
+        // Keep the queue mounted behind its song actions without stacking two glass panels.
+        const covered = () => panel() && !leaving() && popup.stack().at(-1)?.id !== item().id;
         const handleBackdropClick = () => {
           if (!leaving() && !item().config.modal) item().resolve(null);
         };
@@ -30,15 +33,22 @@ export default function PopupContainer() {
             class={cn("fixed inset-0", {
               "pointer-events-none": leaving(),
               "opacity-0 transition-opacity duration-150": leaving() && effectsEnabled(),
-              invisible: leaving() && !effectsEnabled(),
+              invisible: covered() || (leaving() && !effectsEnabled()),
             })}
+            data-backdrop={item().config.backdrop}
             style={{ "z-index": 50 + index() }}
           >
             {/* The blur animates via CSS keyframes: fading opacity instead makes Chromium skip the blur until
                 the fade ends. */}
             <div class="absolute inset-0 animate-backdrop-in" onClick={handleBackdropClick} />
 
+            {/* Popups built around a glass panel close on a click beside it, like Back. */}
             <div
+              onClick={(event) => {
+                const target = event.target as Element;
+                if (leaving() || target.closest("[data-popup-panel]")) return;
+                if (event.currentTarget.querySelector("[data-popup-panel]")) item().resolve(null);
+              }}
               class={cn("relative z-10 h-full w-full", {
                 "transition-[opacity,scale] duration-200 starting:scale-95 starting:opacity-0": effectsEnabled(),
                 "scale-95": leaving() && effectsEnabled(),

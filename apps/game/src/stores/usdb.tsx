@@ -20,6 +20,20 @@ export type { UsdbSearchEntry } from "~/lib/native/types.gen";
 
 const buildSearchIndex = (items: UsdbSearchEntry[]) => createSongSearchIndex(items, "songId");
 
+// Build off to the side in short batches. Readers keep using the old index until the
+// new catalog and its corresponding index can be published together.
+async function indexCatalog(items: UsdbSearchEntry[]) {
+  const index = buildSearchIndex([]);
+  // MiniSearch's addAllAsync chains zero-delay timers. Chromium clamps those to
+  // 4 ms after a few batches. Yield to input and painting without the timer floor.
+  const chunkSize = 400;
+  for (let start = 0; start < items.length; start += chunkSize) {
+    if (start) await globalThis.scheduler?.yield();
+    index.addAll(items.slice(start, start + chunkSize));
+  }
+  return index;
+}
+
 const usdbSettingsSchema = v.object({
   version: v.literal("1.0.0"),
   credentials: v.object({
@@ -92,7 +106,9 @@ function createUsdbStore() {
     });
   const [sessionActive, setSessionActive] = createSignal(false);
   const [syncing, setSyncing] = createSignal(false);
-  const [syncProgress, setSyncProgress] = createSignal<{ fetched: number; total: number } | null>(null);
+  const [syncProgress, setSyncProgress] = createSignal<{ fetched: number; total: number; indexing?: boolean } | null>(
+    null,
+  );
   const [initialized, setInitialized] = createSignal(false);
 
   /** Shows a catalog; `nextIndex` when its search index was rebuilt (an incremental sync updates it in place). */
@@ -110,7 +126,19 @@ function createUsdbStore() {
 
   const credentials = () => settings.credentials;
 
+  let generation = 0;
+  let signingIn: Promise<boolean> | undefined;
+  let syncInFlight: Promise<boolean> | undefined;
+  /** Outdates running work: its results are dropped and the next sync starts fresh. */
+  const cancelSync = () => {
+    generation++;
+    syncInFlight = undefined;
+    setSyncing(false);
+    setSyncProgress(null);
+  };
   const setCredentials = (username: string, password: string) => {
+    cancelSync();
+    signingIn = undefined;
     setSettings((draft) => {
       draft.credentials = { username, password };
       draft.loggedIn = false;
@@ -120,21 +148,33 @@ function createUsdbStore() {
 
   const initializeSettings = () => usdbSettingsStore.initialize();
 
+  let cleared = false;
   let initializing: Promise<void> | undefined;
   const initialize = () =>
     (initializing ??= (async () => {
       await usdbSettingsStore.initialize();
       const data = await loadCatalog();
-      // A sync that finished meanwhile is newer.
-      if (current === EMPTY_CATALOG) publish(data, buildSearchIndex(data.catalog));
+      let cachedIndex;
+      try {
+        cachedIndex = await indexCatalog(data.catalog);
+      } catch (error) {
+        // A corrupt cache (e.g. duplicate document ids) mustn't prevent a fresh sync.
+        console.warn("Could not index cached USDB songs", error);
+        setInitialized(true);
+        return;
+      }
+      // A sync or an explicit clear that finished meanwhile takes precedence.
+      if (current === EMPTY_CATALOG && !cleared) publish(data, cachedIndex);
       setInitialized(true);
     })());
 
-  const login = async (): Promise<boolean> => {
+  const startLogin = async (): Promise<boolean> => {
+    const started = generation;
     const { username, password } = credentials();
     if (!username || !password) return false;
 
     const [error, success, isDefined] = await safe(native.usdb.login({ username, password }));
+    if (generation !== started) return false;
     if (!error && success) {
       setLoggedIn(true);
       setSessionActive(true);
@@ -152,6 +192,15 @@ function createUsdbStore() {
     return false;
   };
 
+  function login() {
+    if (signingIn) return signingIn;
+    const flight = startLogin().finally(() => {
+      if (signingIn === flight) signingIn = undefined;
+    });
+    signingIn = flight;
+    return flight;
+  }
+
   const logout = async () => {
     try {
       await native.usdb.logout();
@@ -160,10 +209,6 @@ function createUsdbStore() {
     }
     setCredentials("", "");
   };
-
-  // Bumped by clearing the catalog: a sync that started before must not merge its changes into the empty one
-  // (it would save a watermark that skips everything it never had).
-  let generation = 0;
 
   const runSync = async (force: boolean): Promise<boolean> => {
     const started = generation;
@@ -182,7 +227,9 @@ function createUsdbStore() {
           lastMtime: isFullSync ? 0 : current.lastMtime,
           lastSongIds: isFullSync ? [] : current.lastSongIds,
         }),
-        setSyncProgress,
+        (progress) => {
+          if (started === generation) setSyncProgress(progress);
+        },
       );
 
       if (generation !== started) return false;
@@ -191,8 +238,11 @@ function createUsdbStore() {
       let nextCatalog: UsdbSearchEntry[];
       let nextIndex = index;
       if (isFullSync) {
+        if (!entries.length) return false;
+        setSyncProgress({ fetched: entries.length, total: entries.length, indexing: true });
         nextCatalog = entries;
-        nextIndex = buildSearchIndex(entries);
+        nextIndex = await indexCatalog(entries);
+        if (generation !== started) return false;
       } else {
         const merged = mergeCatalog(current.catalog, entries);
         // The index is updated in place; the new catalog array tells readers to search again.
@@ -204,21 +254,17 @@ function createUsdbStore() {
       const next: CatalogData = { catalog: nextCatalog, ...catalogWatermark(nextCatalog) };
       publish(next, nextIndex);
       await saveCatalog(next);
-
-      if (isFullSync) {
-        setSyncProgress({ fetched: nextCatalog.length, total: nextCatalog.length });
-      }
       return true;
     } catch (error) {
       console.error("Catalog sync error:", error);
       return false;
     } finally {
-      setSyncing(false);
-      setSyncProgress(null);
+      if (started === generation) {
+        setSyncing(false);
+        setSyncProgress(null);
+      }
     }
   };
-
-  let syncInFlight: Promise<boolean> | undefined;
 
   /**
    * Fetches new and changed songs (everything on the first or a forced sync). Resolves whether it succeeded.
@@ -228,14 +274,16 @@ function createUsdbStore() {
     if (syncInFlight) return syncInFlight;
     if (!sessionActive()) return Promise.resolve(false);
 
-    syncInFlight = runSync(force).finally(() => {
-      syncInFlight = undefined;
+    const flight = runSync(force).finally(() => {
+      if (syncInFlight === flight) syncInFlight = undefined;
     });
-    return syncInFlight;
+    syncInFlight = flight;
+    return flight;
   };
 
   const clearCatalog = async () => {
-    generation += 1;
+    cancelSync();
+    cleared = true;
     publish(EMPTY_CATALOG, buildSearchIndex([]));
     await saveCatalog(EMPTY_CATALOG);
   };

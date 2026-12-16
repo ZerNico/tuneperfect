@@ -1,0 +1,73 @@
+import { eventIterator, oc } from "@orpc/contract";
+import * as v from "valibot";
+
+import { ActResultSchema } from "./remote";
+
+/** An independent surface, available even while the TV is playing a song. */
+export const QUEUE_FEATURE = "song-queue";
+
+const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
+const index = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(3));
+const song = v.object({
+  /** Public library id: local hash or `usdb:<number>`. Never a filename. */
+  songId: id,
+  title: v.string(),
+  artist: v.string(),
+});
+const entry = v.object({
+  ...song.entries,
+  /** Identifies this occurrence, including repeats of the same song. */
+  id,
+  available: v.boolean(),
+  requester: v.optional(v.string()),
+});
+export const requestModeSchema = v.picklist(["open", "approval", "disabled"]);
+export type RequestMode = v.InferOutput<typeof requestModeSchema>;
+
+const state = v.object({
+  full: v.boolean(),
+  /** Effective policy for this peer. */
+  requestMode: requestModeSchema,
+  online: v.boolean(),
+  count: v.number(),
+  current: v.nullable(entry),
+  upcoming: v.array(entry),
+  requests: v.array(entry),
+  nextId: v.nullable(id),
+  voices: v.array(v.string()),
+  players: v.array(v.object({ id, name: v.string(), phone: v.boolean() })),
+  spots: v.array(
+    v.object({
+      phone: v.boolean(),
+      singer: v.nullable(
+        v.object({
+          id: v.optional(id),
+          name: v.string(),
+          voice: index,
+          self: v.boolean(),
+          offline: v.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+const action = v.variant("type", [
+  v.object({ type: v.literal("request"), songId: id }),
+  v.object({ type: v.literal("withdraw"), id }),
+  v.object({ type: v.literal("volunteer"), id, sing: v.boolean(), voice: index }),
+  v.object({ type: v.literal("assign"), id, spot: index, player: v.nullable(id), voice: index }),
+  v.object({ type: v.literal("review"), id, accept: v.boolean() }),
+  v.object({ type: v.literal("move"), id, by: v.picklist([-1, 1]) }),
+  v.object({ type: v.literal("remove"), id }),
+]);
+
+export type QueueState = v.InferOutput<typeof state>;
+export type QueueAction = v.InferOutput<typeof action>;
+export type QueueSong = v.InferOutput<typeof song>;
+
+export const queueContract = {
+  watch: oc.output(eventIterator(state)),
+  act: oc.input(action).output(ActResultSchema),
+  /** A small page of matches, rather than shipping a second entire catalog on connect. */
+  search: oc.input(v.object({ query: v.pipe(v.string(), v.maxLength(120)) })).output(v.array(song)),
+};

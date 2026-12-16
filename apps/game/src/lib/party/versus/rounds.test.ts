@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { User } from "~/lib/types";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
-import { emptyState, resolveDuel, type State } from "./rounds";
+import { emptyState, resolveDuel, spendJoker, type State } from "./rounds";
 
 const user = (id: string): User => ({ type: "local", id, username: id });
 const [a, b, c] = [user("a"), user("b"), user("c")];
@@ -31,6 +31,20 @@ describe("versus rounds", () => {
     expect(next.rounds).toEqual({});
     expect(next.matchups).toHaveLength(2);
     expect(next.playedSongs).toEqual([song]);
+  });
+
+  it("keeps spent jokers and the selected pool through a failed round, resetting jokers only for the next pair", () => {
+    const before = spendJoker({ ...state(), pool: { source: "favorites", songs: [song] } }, 1);
+    const failed = resolveDuel(before, { kind: "failed", song });
+    expect(failed.spentJokers).toEqual([0, 1]);
+    expect(failed.pool).toBe(before.pool);
+    const next = resolveDuel(failed, {
+      kind: "scored",
+      song: { ...song, hash: "ok" },
+      players: [a, b],
+      scores: [1, 2],
+    });
+    expect(next.spentJokers).toEqual([0, 0]);
   });
 
   it("marks a failed song once and keeps the matchup", () => {

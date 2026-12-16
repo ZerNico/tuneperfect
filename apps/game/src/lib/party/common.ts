@@ -2,37 +2,29 @@ import { t } from "~/lib/i18n";
 import { canSingOnPhone, duelSpots, singerSpots, spotSelection } from "~/lib/phone-mic/spots";
 import { notify } from "~/lib/toast";
 import type { User } from "~/lib/types";
-import { isLocalSong, type LocalSong } from "~/lib/ultrastar/song";
+import type { Song } from "~/lib/ultrastar/song";
 import { getRoundTotalScores } from "~/lib/utils/score";
 import { lobbyStore } from "~/stores/lobby";
 import { type PlayerSelection, roundStore } from "~/stores/round";
-import { songsStore } from "~/stores/songs";
 
 /** Party modes, keyed like their `party.*` translations. */
 export type PartyMode = "versus" | "ticTacToe";
 /** The side determines colour and jokers, not the physical microphone. */
 export type DuelSlot = 0 | 1;
 
-/** Songs party modes play: a single voice, so both players sing the same part. */
-export function partySongs(): LocalSong[] {
-  return songsStore.songs().filter((song) => song.voiceCount === 1);
-}
-
 /** Everyone who can join a party game: the lobby's online users and the local players added to it. */
 export function partyUsers(lobbyUsers: User[] | undefined): User[] {
   return [...(lobbyUsers ?? []), ...lobbyStore.localPlayersInLobby()];
 }
 
-/** Checks what every party mode needs to start (players, two player spots, songs); tells the user what's missing. */
+/** Check the players before spending time preparing the selected song pool. */
 export function validatePartyStart(users: User[], mode: PartyMode): boolean {
   const error =
     users.length < 2
       ? t(`party.${mode}.notEnoughPlayers`)
       : singerSpots().length < 2
         ? t(`party.${mode}.microphoneRequired`)
-        : partySongs().length === 0
-          ? t(`party.${mode}.noSongs`)
-          : null;
+        : null;
 
   if (error) {
     notify({ message: error, intent: "error" });
@@ -79,13 +71,12 @@ type RoundResult = ReturnType<typeof roundStore.results>[number];
 
 export type DuelResult =
   /** The song couldn't be played (or the result is unusable): no winner, the song should be replaced. */
-  | { kind: "failed"; song: LocalSong | null }
-  | { kind: "scored"; song: LocalSong; players: [User, User]; scores: [number, number] };
+  | { kind: "failed"; song: Song | null }
+  | { kind: "scored"; song: Song; players: [User, User]; scores: [number, number] };
 
 /** Reads a duel's round result: both players' total scores, or `failed` when the round produced none. */
 export function readDuelResult(result: RoundResult): DuelResult {
   const song = result.song.song;
-  if (!isLocalSong(song)) return { kind: "failed", song: null };
 
   const voice = song.voices[0];
   const [a, b] = result.song.players;

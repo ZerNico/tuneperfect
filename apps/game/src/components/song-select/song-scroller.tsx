@@ -106,7 +106,13 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
     const length = items.length;
     if (length === 0) return [];
 
-    const { start, end } = visibleRange();
+    let { start, end } = visibleRange();
+    // Fewer songs than slots: show each one once around the centre, not the same covers repeated.
+    if (length < end - start + 1) {
+      const centre = currentPosition();
+      start = centre - Math.floor((length - 1) / 2);
+      end = start + length - 1;
+    }
     const result: VisibleItem<T>[] = [];
     for (let position = start; position <= end; position++) {
       const songIndex = mod(position, length);

@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
+import { requestModeSchema } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, Show } from "solid-js";
+import * as v from "valibot";
 import IconRefreshCw from "~icons/ph/arrows-clockwise-bold";
 import IconClub from "~icons/ph/flag-banner-fill";
+import IconQueue from "~icons/ph/queue-fill";
 
 import JoinPanel from "~/components/join-panel";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
+import { choose } from "~/components/playlists/dialog";
 import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import CardGrid, { type GridCard } from "~/components/ui/card-grid";
@@ -23,6 +27,16 @@ export default function LobbyScreen() {
   // Online users and clubs show up once they're there: local players stay usable while the API is slow or down.
   const lobbyData = () => queryDataOr(lobbyQuery, null);
   const clubs = () => queryDataOr(availableClubsQuery, []);
+
+  const chooseRequests = async () => {
+    const mode = await choose({
+      title: t("lobby.songRequests"),
+      description: t("lobby.requestHint"),
+      selected: lobbyStore.requestMode(),
+      items: requestModeSchema.options.map((id) => ({ id, label: t(`lobby.requests.${id}`) })),
+    });
+    if (v.is(requestModeSchema, mode)) lobbyStore.setRequestMode(mode);
+  };
 
   const recreateLobby = () => {
     lobbyStore.clearLobby();
@@ -73,6 +87,13 @@ export default function LobbyScreen() {
 
     if (lobbyStore.lobby()) {
       cards.push({
+        id: "song-requests",
+        label: t("lobby.songRequests"),
+        subtitle: t(`lobby.requests.${lobbyStore.requestMode()}`),
+        visual: <IconQueue />,
+        action: chooseRequests,
+      });
+      cards.push({
         id: "recreate",
         label: t("lobby.recreateLobby"),
         visual: <IconRefreshCw />,
@@ -86,7 +107,14 @@ export default function LobbyScreen() {
   return (
     <Layout
       intent="secondary"
-      header={<TitleBar title={t("lobby.title")} onBack={onBack} />}
+      header={
+        <div class="flex items-center justify-between gap-4">
+          <TitleBar title={t("lobby.title")} onBack={onBack} />
+          <Show when={lobbyStore.lobby() && lobbyQuery.isError}>
+            <output class="text-lg font-bold text-white/75">{t("lobby.playersUpdateFailed")}</output>
+          </Show>
+        </div>
+      }
       footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
     >
       <div class="flex h-full min-h-0 items-center gap-[3cqw]">

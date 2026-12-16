@@ -33,7 +33,7 @@ function LobbyLayout() {
   const phoneMic = createPhoneMic(gameConnection);
 
   return (
-    <GameConnectionProvider client={gameConnection.client}>
+    <GameConnectionProvider client={gameConnection.client} features={gameConnection.features}>
       <RemoteProvider remote={remote}>
         <PhoneMicProvider mic={phoneMic}>
           <Outlet />

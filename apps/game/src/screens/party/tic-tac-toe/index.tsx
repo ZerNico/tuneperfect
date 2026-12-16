@@ -6,7 +6,8 @@ import TagChip from "~/components/fx/tag-chip";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
-import SongPlayer from "~/components/song-player";
+import PartyPreview from "~/components/party/preview";
+import { usePartyDraw } from "~/components/party/song-pool";
 import Board from "~/components/tic-tac-toe/board";
 import MarkGlyph from "~/components/tic-tac-toe/mark-glyph";
 import TitleBar from "~/components/title-bar";
@@ -17,15 +18,15 @@ import { useNavigation } from "~/hooks/navigation";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
-import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
+import { buildDuelPlayers, slotColor } from "~/lib/party/common";
+import { boardDrawSize, type PartyPool } from "~/lib/party/song-pool";
 import { NOT_ALLOWED, STALE, UNAVAILABLE, useRemoteSurface } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
 import type { User } from "~/lib/types";
-import { type LocalSong } from "~/lib/ultrastar/song";
+import type { Song } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
 import { getCurrentSinger, getTeam, type Mark, type Team, ticTacToeStore } from "~/stores/party/tic-tac-toe";
 import { useRoundActions } from "~/stores/round";
-import { settingsStore } from "~/stores/settings";
 
 /**
  * Manual singer selection: on the board, or a team choosing its singer for a cell. Team O only ever chooses once
@@ -41,6 +42,7 @@ const BOARD: Picking = { kind: "board" };
 export default function TicTacToeScreen() {
   const navigate = useNavigate();
   const roundActions = useRoundActions();
+  const { draw, Loading } = usePartyDraw();
   const onBack = () => navigate({ to: "/party/tic-tac-toe/settings" });
 
   const state = () => ticTacToeStore.state();
@@ -58,6 +60,9 @@ export default function TicTacToeScreen() {
   const board = () => state().board;
   const winner = () => state().winner;
   const gridSize = () => state().gridSize;
+  const exhausted = () => !state().pool.songs.length;
+  const redraw = (ready: (pool: PartyPool) => void) =>
+    void draw(state().pool.source, boardDrawSize(gridSize()), ready, state().failedSongs);
   const singerMode = () => state().singerMode;
   const turn = () => state().currentTurn;
 
@@ -88,7 +93,7 @@ export default function TicTacToeScreen() {
   const focusedIndex = () => pickingCell() ?? cursor();
   const focusedCell = () => board()[focusedIndex()];
   // Preview the song on the highlighted empty cell.
-  const selectedSong = createMemo<LocalSong | null>(() => {
+  const selectedSong = createMemo<Song | null>(() => {
     if (winner()) return null;
     const cell = focusedCell();
     if (!cell || cell.owner !== null) return null;
@@ -257,8 +262,7 @@ export default function TicTacToeScreen() {
 
   // Phones of the team on turn pick the cell (the cursor on screen follows them), and choose their
   // singer in manual mode. The other team watches.
-  const songInfo = (song: LocalSong | null) =>
-    song ? { hash: song.hash, title: song.title, artist: song.artist } : null;
+  const songInfo = (song: Song | null) => (song ? { hash: song.hash, title: song.title, artist: song.artist } : null);
   const teamOf = (userId: string) =>
     (["x", "o"] as const).find((mark) => getTeam(state(), mark).players.some((player) => player.id === userId));
   /** Whether `userId` may move on the board now. */
@@ -271,7 +275,7 @@ export default function TicTacToeScreen() {
   useRemoteSurface({
     panel: (userId) => {
       const mark = teamOf(userId);
-      if (!mark || winner()) return null;
+      if (!mark || winner() || exhausted()) return null;
 
       const cellIndex = pickingCell();
       if (cellIndex !== null) {
@@ -338,8 +342,10 @@ export default function TicTacToeScreen() {
       type: "button",
       label: t("party.ticTacToe.playAgain"),
       action: () => {
-        ticTacToeStore.playAgain(partySongs());
-        setCursor(0);
+        redraw((pool) => {
+          ticTacToeStore.playAgain(pool);
+          setCursor(0);
+        });
       },
     },
     { type: "button", label: t("party.ticTacToe.exit"), action: () => navigate({ to: "/party" }) },
@@ -391,6 +397,11 @@ export default function TicTacToeScreen() {
       footer={
         <div class="flex items-center justify-between gap-8">
           <KeyHints hints={["back", "navigate", "confirm"]} />
+          <Show when={exhausted()}>
+            <Button selected size="sm" gradient="gradient-party" onClick={() => redraw(ticTacToeStore.refill)}>
+              {t("songPool.redraw")}
+            </Button>
+          </Show>
           <Show when={!winner() && pickingCell() === null && selectedSong()}>
             <Button
               selected
@@ -407,12 +418,13 @@ export default function TicTacToeScreen() {
       background={
         <Show when={selectedSong()} keyed>
           {(song) => (
-            <SongPlayer
-              mode="preview"
-              volume={settingsStore.getVolume("preview")}
-              class="h-full w-full opacity-40"
-              playing
+            <PartyPreview
               song={song}
+              onError={() => {
+                if (song !== selectedSong() || state().contestedCell !== null) return;
+                cancelPicking();
+                ticTacToeStore.replaceUnavailable(focusedIndex());
+              }}
             />
           )}
         </Show>
@@ -453,7 +465,11 @@ export default function TicTacToeScreen() {
                 <div class="flex h-[8.5cqw] flex-col justify-end">
                   <Show
                     when={selectedSong()}
-                    fallback={<span class="text-3xl text-display text-white/50">{t("party.ticTacToe.taken")}</span>}
+                    fallback={
+                      <span class="text-3xl text-display text-white/50">
+                        {exhausted() ? t("songPool.exhausted") : t("party.ticTacToe.taken")}
+                      </span>
+                    }
                   >
                     {(song) => (
                       <>
@@ -461,7 +477,9 @@ export default function TicTacToeScreen() {
                           <span class="truncate text-2xl font-semibold">{song().artist}</span>
                           <Show when={focusedIndex() === state().lastRerolled}>
                             <TagChip
-                              label={t("party.ticTacToe.tieReroll")}
+                              label={
+                                state().replacedUnavailable ? t("songPool.replaced") : t("party.ticTacToe.tieReroll")
+                              }
                               class={cn("shrink-0 text-sm", { "animate-stamp": effectsEnabled() })}
                             />
                           </Show>
@@ -522,6 +540,7 @@ export default function TicTacToeScreen() {
           </Show>
         </div>
       </div>
+      <Loading />
     </Layout>
   );
 }

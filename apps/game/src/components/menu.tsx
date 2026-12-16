@@ -135,12 +135,12 @@ export default function Menu(props: MenuProps) {
   createEffect(
     () => {
       const start = props.initialIndex;
-      return start !== undefined && start < props.items.length ? start : undefined;
+      return start !== undefined && start < props.items.length ? positionOf(start) : undefined;
     },
     (start) => {
       if (startApplied || start === undefined) return;
       startApplied = true;
-      select(start);
+      list.select(Math.max(0, start), "instant");
     },
   );
 

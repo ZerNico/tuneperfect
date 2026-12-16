@@ -32,6 +32,11 @@ export default function SettingsScreen() {
         : []),
       {
         type: "button",
+        label: t("playlists.title"),
+        action: () => navigate({ to: "/sing/playlists", search: { from: "settings" } }),
+      },
+      {
+        type: "button",
         label: t("settings.sections.microphones.title"),
         action: () => navigate({ to: "/settings/microphones" }),
       },

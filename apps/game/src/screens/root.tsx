@@ -10,10 +10,12 @@ import { useWakeLock } from "~/hooks/use-wake-lock";
 import { cn } from "~/lib/cn";
 import { native } from "~/lib/native/client";
 import { useRemoteScreen } from "~/lib/remote";
+import { useLibrarySync } from "~/stores/library";
 import { useWebRTCAutoConnect } from "~/stores/webrtc";
 
 export default function RootScreen() {
   useWakeLock();
+  useLibrarySync();
   useWebRTCAutoConnect();
   const location = useLocation();
   useRemoteScreen(() => location().pathname);

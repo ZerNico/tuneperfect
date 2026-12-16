@@ -3,8 +3,9 @@ import TagChip from "~/components/fx/tag-chip";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
-import { isLocalSong, isUsdbSong, type Song } from "~/lib/ultrastar/song";
+import { isLocalSong, type Song } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
+import { libraryStore } from "~/stores/library";
 
 // The card leaves with a diagonal wipe to the right.
 const CLIP_VISIBLE = "polygon(-20% 0, 120% 0, 120% 100%, 0% 100%)";
@@ -29,9 +30,7 @@ interface SongIntroProps {
 export default function SongIntro(props: SongIntroProps) {
   const coverUrl = () => {
     const song = props.song;
-    if (isUsdbSong(song)) return song.coverUrl ?? "";
-    if (isLocalSong(song)) return song.coverUrl ?? song.backgroundUrl ?? "";
-    return "";
+    return libraryStore.coverUrl(song) ?? (isLocalSong(song) ? song.backgroundUrl : undefined) ?? undefined;
   };
 
   return (

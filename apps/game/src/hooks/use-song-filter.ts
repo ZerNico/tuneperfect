@@ -4,7 +4,7 @@ import { type Accessor, createEffect, createMemo, createSignal, untrack } from "
 
 import { facetKeys, normalizeText } from "~/lib/utils/song-facets";
 
-export type SortOption = "artist" | "title" | "year" | "date" | "views";
+export type SortOption = "artist" | "title" | "year" | "date" | "views" | "order";
 export type SearchFieldScope = "all" | "artist" | "title" | "year" | "genre" | "language" | "edition" | "creator";
 
 export type SongTypeFilter = "all" | "solo" | "duet";
@@ -47,11 +47,9 @@ export interface SongLike {
   language?: string | string[] | null;
   edition?: string | string[] | null;
   creator?: string | string[] | null;
-  /** Number of sung parts; more than one is a duet. Present on LocalSong; absent on online entries (never duets here). */
+  /** Number of sung parts; more than one is a duet. Online rows have no count until their chart loads. */
   voiceCount?: number | null;
 }
-
-export const isDuet = (song: SongLike) => (song.voiceCount ?? 0) > 1;
 
 const SEARCH_FIELDS = ["title", "artist", "genre", "language", "edition", "creator"] as const;
 
@@ -148,6 +146,7 @@ function computeSortKeys(items: SongLike[]): SortKeys {
 const sortCache = new WeakMap<readonly SongLike[], { keys: SortKeys; sorted: Map<SortOption, readonly SongLike[]> }>();
 
 function cachedSort<T extends SongLike>(items: T[], sortOption: SortOption): T[] {
+  if (sortOption === "order") return items;
   let entry = sortCache.get(items);
   if (!entry) {
     entry = { keys: computeSortKeys(items), sorted: new Map() };
@@ -183,8 +182,8 @@ const DEBOUNCE_THRESHOLD = 1000;
 interface UseSongFilterOptions<T extends SongLike> {
   items: Accessor<T[]>;
   getId: (item: T) => string;
-  /** Prebuilt index over `items` (see `createSongSearchIndex`). */
-  searchIndex: Accessor<MiniSearch<T>>;
+  voiceCount?: (item: T) => number | undefined;
+  searchKeys: (query: string, scope: Exclude<SearchFieldScope, "year">) => Set<string>;
   sortOption: Accessor<SortOption>;
   searchQuery: Accessor<string>;
   searchFieldScope: Accessor<SearchFieldScope>;
@@ -194,8 +193,11 @@ interface UseSongFilterOptions<T extends SongLike> {
 /**
  * Sorts the library once per sort option, then filters the sorted list, so
  * typing and changing filters never re-sort. Results keep the sort order.
+ * `flush` applies a query still waiting for the debounce, e.g. when the search closes.
  */
-export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<T>): Accessor<T[]> {
+export function useSongFilter<T extends SongLike>(
+  options: UseSongFilterOptions<T>,
+): Accessor<T[]> & { flush: () => void } {
   // Starts from the current query: a browser that keeps its search must not flash unfiltered.
   const [debouncedSearchQuery, setDebouncedSearchQuery] = createSignal(untrack(options.searchQuery));
 
@@ -221,7 +223,7 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
 
   const sortedItems = createMemo(() => cachedSort(options.items(), options.sortOption()));
 
-  return createMemo(() => {
+  const results = createMemo(() => {
     const songs = sortedItems();
     const filters = options.filters();
     const query = debouncedSearchQuery().trim();
@@ -232,7 +234,10 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
 
     if (filters.type !== "all") {
       const duet = filters.type === "duet";
-      predicates.push((song) => isDuet(song) === duet);
+      predicates.push((song) => {
+        const count = options.voiceCount ? options.voiceCount(song) : song.voiceCount;
+        return count != null && (duet ? count > 1 : count === 1);
+      });
     }
 
     if (filters.decade !== null) {
@@ -253,7 +258,7 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
         if (Number.isNaN(year)) return [];
         predicates.push((song) => song.year === year);
       } else {
-        const ids = searchSongIds(options.searchIndex(), query, scope);
+        const ids = options.searchKeys(query, scope);
         predicates.push((song) => ids.has(options.getId(song)));
       }
     }
@@ -261,4 +266,9 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
     if (predicates.length === 0) return songs;
     return songs.filter((song) => predicates.every((predicate) => predicate(song)));
   });
+  const flush = () => {
+    debouncedSetQuery.clear();
+    setDebouncedSearchQuery(untrack(options.searchQuery));
+  };
+  return Object.assign(results, { flush });
 }

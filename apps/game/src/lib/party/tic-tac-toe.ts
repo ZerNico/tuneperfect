@@ -1,8 +1,9 @@
 import type { User } from "~/lib/types";
-import type { LocalSong } from "~/lib/ultrastar/song";
+import type { Song } from "~/lib/ultrastar/song";
 import { toShuffled } from "~/lib/utils/array";
 
 import type { DuelResult } from "./common";
+import type { PartyPool } from "./song-pool";
 
 // Tic Tac Toe rules as pure functions on an immutable state; the store only holds the current state.
 
@@ -20,11 +21,14 @@ export interface Team {
 }
 
 export interface Cell {
-  song: LocalSong | null;
+  song: Song | null;
   owner: Mark | null;
 }
 
 export interface State {
+  pool: PartyPool;
+  failedSongs: string[];
+  replacedUnavailable: boolean;
   teams: [Team, Team];
   board: Cell[];
   gridSize: number;
@@ -113,6 +117,9 @@ function isBoardFull(board: Cell[]): boolean {
 
 export function emptyState(): State {
   return {
+    pool: { source: "local", songs: [] },
+    failedSongs: [],
+    replacedUnavailable: false,
     teams: [
       { mark: "x", players: [], order: [], rotationIndex: 0 },
       { mark: "o", players: [], order: [], rotationIndex: 0 },
@@ -135,7 +142,7 @@ export function emptyState(): State {
 const shuffledOrder = (count: number): number[] => toShuffled([...Array(count).keys()]);
 
 /** Picks a random song for a cell, avoiding ones already on the board when possible. */
-function pickSong(songs: LocalSong[], used: LocalSong[]): LocalSong | null {
+function pickSong(songs: Song[], used: Song[]): Song | null {
   if (songs.length === 0) return null;
   const usedHashes = new Set(used.map((song) => song.hash));
   const available = songs.filter((song) => !usedHashes.has(song.hash));
@@ -150,16 +157,17 @@ export interface GameOptions {
 }
 
 /** A fresh board of random songs; a random team starts. */
-export function newGame(teams: [Team, Team], songs: LocalSong[], options: GameOptions): State {
-  const used: LocalSong[] = [];
+export function newGame(teams: [Team, Team], pool: PartyPool, options: GameOptions): State {
+  const used: Song[] = [];
   const board = Array.from({ length: options.gridSize * options.gridSize }, (): Cell => {
-    const song = pickSong(songs, used);
+    const song = pickSong(pool.songs, used);
     if (song) used.push(song);
     return { song, owner: null };
   });
 
   return {
     ...emptyState(),
+    pool,
     gridSize: options.gridSize,
     winLength: options.winLength,
     singerMode: options.singerMode,
@@ -195,16 +203,44 @@ export function claimCell(state: State, index: number, mark: Mark): State {
 }
 
 /** Replaces the song on a cell with a new random one (after a tie or a failed round). */
-export function rerollCell(state: State, index: number, songs: LocalSong[]): State {
+function rerollCell(state: State, index: number, songs: Song[]): State {
   const current = state.board[index]?.song ?? null;
-  const used = state.board.map((cell) => cell.song).filter((song): song is LocalSong => song !== null);
+  const used = state.board.map((cell) => cell.song).filter((song): song is Song => song !== null);
   // Never re-pick the exact song we're replacing when any alternative exists, otherwise a
   // broken/unplayable song could be rolled onto the same cell again and again.
   const candidates = current ? songs.filter((song) => song.hash !== current.hash) : songs;
   const pool = candidates.length > 0 ? candidates : songs;
   const song = pickSong(pool, used);
   const board = state.board.map((cell, i) => (i === index ? { ...cell, song } : cell));
-  return { ...state, board, contestedCell: null, lastClaimed: null, lastRerolled: index };
+  return { ...state, board, contestedCell: null, lastClaimed: null, lastRerolled: index, replacedUnavailable: false };
+}
+
+/** Replace every unclaimed copy of a broken chart on small boards, never a mark or a singer's turn. */
+export function replaceUnavailable(state: State, index: number): State {
+  const hash = state.board[index]?.song?.hash;
+  if (!hash || state.board[index]?.owner !== null || state.winner) return state;
+  const songs = state.pool.songs.filter((song) => song.hash !== hash);
+  let next = state;
+  for (const [i, cell] of state.board.entries()) {
+    if (!cell.owner && cell.song?.hash === hash) next = rerollCell(next, i, songs);
+  }
+  return {
+    ...next,
+    pool: { ...state.pool, songs },
+    failedSongs: [...state.failedSongs, hash],
+    lastRerolled: index,
+    replacedUnavailable: true,
+  };
+}
+
+/** An exhausted draw leaves the free cells empty until the players request another batch. */
+export function refillBoard(state: State, pool: PartyPool): State {
+  let next = { ...state, pool };
+  for (const [i, cell] of state.board.entries()) {
+    if (!cell.owner && !cell.song) next = rerollCell(next, i, pool.songs);
+  }
+  // The last reroll's chip keeps its reason: a tie stays a tie.
+  return { ...next, lastRerolled: state.lastRerolled, replacedUnavailable: state.replacedUnavailable };
 }
 
 /**
@@ -228,18 +264,17 @@ export function nextTurn(state: State): State {
  * Applies a duel's result to the contested cell: the higher score claims it (and the turn passes unless that
  * ended the game). A tie or a failed round puts a new song on the cell to be sung again.
  */
-export function resolveDuel(state: State, result: DuelResult, songs: LocalSong[]): State {
+export function resolveDuel(state: State, result: DuelResult): State {
   const cell = state.contestedCell;
   if (cell === null) return state;
 
   if (result.kind === "failed") {
-    console.warn("Tic Tac Toe: the round produced no result, re-rolling the cell");
-    return rerollCell(state, cell, songs);
+    return replaceUnavailable(state, cell);
   }
 
   // Team x always sings on the first side.
   const [xScore, oScore] = result.scores;
-  if (xScore === oScore) return rerollCell(state, cell, songs);
+  if (xScore === oScore) return rerollCell(state, cell, state.pool.songs);
 
   const claimed = claimCell(state, cell, xScore > oScore ? "x" : "o");
   return claimed.winner ? claimed : nextTurn(claimed);

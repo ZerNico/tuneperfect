@@ -1,14 +1,14 @@
 import IconFilter from "~icons/ph/sliders-horizontal-bold";
-import IconF4Key from "~icons/sing/f4-key";
-import IconGamepadY from "~icons/sing/gamepad-y";
 
 import { t } from "~/lib/i18n";
 
 import ChipButton from "../ui/chip-button";
-import KeyGlyph from "../ui/key-glyph";
+import { SongShortcut } from "./song-shortcut";
 
 interface FilterButtonProps {
   onClick: () => void;
+  /** Shown briefly instead of the title, e.g. after a quick sort change. */
+  status?: string | null;
 }
 
 export function FilterButton(props: FilterButtonProps) {
@@ -16,10 +16,10 @@ export function FilterButton(props: FilterButtonProps) {
     <ChipButton
       icon={IconFilter}
       label={t("sing.filter.title")}
-      hint={<KeyGlyph keyboard={IconF4Key} gamepad={IconGamepadY} />}
+      hint={<SongShortcut action="filter" />}
       onClick={() => props.onClick()}
     >
-      {t("sing.filter.title")}
+      <output class="contents">{props.status ?? t("sing.filter.title")}</output>
     </ChipButton>
   );
 }

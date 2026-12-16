@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { type Accessor, createSignal, For, Show } from "solid-js";
 import IconDuet from "~icons/ph/users-fill";
 
 import { type ClassValue, cn } from "~/lib/cn";
@@ -45,44 +45,49 @@ interface Layer {
  * text drifts up and out, then the new one rises in (artist, title, badges), so
  * fast scrolling stays calm instead of flashing.
  */
-export function SongTitle(props: SongTitleProps) {
-  const [layers, setLayers] = createSignal<Layer[]>([]);
-  let nextId = 0;
-  const exitTimers = new Set<ReturnType<typeof setTimeout>>();
-  onSettled(() => () => exitTimers.forEach(clearTimeout));
-
-  // Keyed by id: a fresh SongInfo object for the same song must not replay the transition.
-  const song = createMemo(() => props.song ?? null, { equals: (a, b) => a?.id === b?.id });
-
-  createEffect(
-    // The effects setting only matters for the next change, it doesn't replay this one.
-    () => ({ song: song(), animate: untrack(effectsEnabled) }),
-    ({ song, animate }) => {
-      const now = performance.now();
-      setLayers((current) => {
-        // Layers that never got to appear (fast scrolling) are dropped right away.
-        const kept = animate
-          ? current
-              .filter((layer) => layer.leaving || now - layer.createdAt >= EXIT_MS)
-              .map((layer) => (layer.leaving ? layer : { ...layer, leaving: true }))
-          : [];
-        return song ? [...kept, { id: nextId++, song, leaving: false, createdAt: now }] : kept;
-      });
-
-      if (animate) {
-        const timer = setTimeout(() => {
-          exitTimers.delete(timer);
-          setLayers((current) => current.filter((layer) => !layer.leaving));
-        }, EXIT_MS);
-        exitTimers.add(timer);
-      }
-    },
-  );
+function SongLayers(props: { song: SongInfo | null | undefined; children: (song: Accessor<SongInfo>) => JSX.Element }) {
+  // Derive the new layer in the same update as the selection. Only the outgoing
+  // layer's lifetime is controlled by its animation, never by a second clock.
+  const [layers, setLayers] = createSignal<Layer[]>((previous = []) => {
+    const song = props.song;
+    const current = previous.find((layer) => !layer.leaving);
+    if (current && current.song.id === song?.id) return previous;
+    const now = performance.now();
+    const next = effectsEnabled()
+      ? previous
+          .filter((layer) => layer.leaving || now - layer.createdAt >= EXIT_MS)
+          .map((layer) => (layer.leaving ? layer : { ...layer, leaving: true }))
+      : [];
+    if (song) next.push({ id: (previous.at(-1)?.id ?? 0) + 1, song, leaving: false, createdAt: now });
+    return next;
+  });
 
   return (
-    // Fixed height for artist + two title lines + badges, with each layer anchored to
-    // the bottom: one- and two-line titles swap without moving anything around them.
-    <div class="relative grid h-[12.5cqw]">
+    // Keyed by id: a layer that starts leaving keeps its elements, the class change starts its exit.
+    <For each={layers()} keyed={(layer) => layer.id}>
+      {(layer) => (
+        <div
+          inert={layer().leaving}
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget || !layer().leaving) return;
+            const id = layer().id;
+            setLayers((current) => current.filter((l) => l.id !== id));
+          }}
+          class={cn("col-start-1 row-start-1 flex h-full min-w-0 flex-col justify-end", {
+            "pointer-events-none animate-title-out": layer().leaving,
+          })}
+        >
+          {props.children(() => layer().song)}
+        </div>
+      )}
+    </For>
+  );
+}
+
+export function SongTitle(props: SongTitleProps) {
+  return (
+    // Reserve room for two lines, with each layer anchored to the bottom.
+    <div class="relative grid min-h-[12.7cqw]">
       {/* Soft scrim keeps the title readable over bright preview videos. `closest-side` fades it out
           inside its box, so the box edge never shows as a line next to the song grid. */}
       <div
@@ -92,51 +97,46 @@ export function SongTitle(props: SongTitleProps) {
             "radial-gradient(closest-side, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.26) 35%, rgb(0 0 0 / 0.12) 72%, transparent)",
         }}
       />
-      {/* Keyed by id: a layer that starts leaving keeps its elements, the class change starts its exit. */}
-      <For each={layers()} keyed={(layer) => layer.id}>
-        {(layer) => (
-          <div
-            class={cn("col-start-1 row-start-1 flex h-full flex-col justify-end", {
-              "pointer-events-none animate-title-out": layer().leaving,
-            })}
-          >
+      <SongLayers song={props.song}>
+        {(song) => (
+          <>
             <p
               class={cn("truncate text-[1.4cqw] leading-tight font-bold text-white/80", {
-                "animate-title-in [animation-delay:100ms]": !layer().leaving && effectsEnabled(),
+                "animate-title-in [animation-delay:100ms]": effectsEnabled(),
               })}
             >
-              {layer().song.artist}
+              {song().artist}
             </p>
             <div class={cn("max-w-full", props.maxWidthClass)}>
               <span
                 class={cn(
                   "mt-[0.3cqw] line-clamp-2 pb-[0.1em] text-[3.8cqw] leading-[1.05] font-black tracking-tight",
-                  { "animate-title-in [animation-delay:130ms]": !layer().leaving && effectsEnabled() },
+                  { "animate-title-in [animation-delay:130ms]": effectsEnabled() },
                 )}
               >
-                {layer().song.title}
+                {song().title}
               </span>
             </div>
             <div
               class={cn("mt-[0.5cqw] flex h-[1.8cqw] origin-left items-center gap-[0.5cqw]", {
-                "animate-badge-in": !layer().leaving && effectsEnabled(),
+                "animate-badge-in": effectsEnabled(),
               })}
             >
-              <Show when={layer().song.isNew}>
+              <Show when={song().isNew}>
                 <span class={["gradient-sing bg-linear-to-r", CHIP]}>{t("sing.badge.new")}</span>
               </Show>
-              <For each={layer().song.meta}>{(value) => <span class={["bg-white/15", CHIP]}>{value}</span>}</For>
-              <Show when={layer().song.duet}>
+              <For each={song().meta}>{(value) => <span class={["bg-white/15", CHIP]}>{value}</span>}</For>
+              <Show when={song().duet}>
                 <span class={["bg-white/15", CHIP]}>
                   <IconDuet />
                   {t("sing.badge.duet")}
                 </span>
               </Show>
-              {layer().song.extras}
+              {song().extras}
             </div>
-          </div>
+          </>
         )}
-      </For>
+      </SongLayers>
     </div>
   );
 }

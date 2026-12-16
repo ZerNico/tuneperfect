@@ -1,0 +1,144 @@
+import { useNavigate } from "@tanstack/solid-router";
+import { createSignal, onCleanup } from "solid-js";
+
+import { confirmMedley, confirmNewSession, showQueue } from "~/components/queue/manager";
+import { t } from "~/lib/i18n";
+import type { SongRef } from "~/lib/library/types";
+import { hasPhoneSlots, singerSpots } from "~/lib/phone-mic/spots";
+import type { QueueItem, QueueOrigin } from "~/lib/queue/session";
+import { notify } from "~/lib/toast";
+import type { Song } from "~/lib/ultrastar/song";
+import { libraryStore } from "~/stores/library";
+import { queueStore } from "~/stores/queue-state";
+import { medleyRound, roundStore, useRoundActions } from "~/stores/round";
+import { selectionStore } from "~/stores/selection";
+
+export { queueStore };
+
+export function checkSpots() {
+  if (singerSpots().length) return true;
+  notify({ message: t(hasPhoneSlots() ? "home.phonesNeedLobby" : "home.microphoneRequired"), intent: "error" });
+  return false;
+}
+
+export function useQueueActions() {
+  const navigate = useNavigate();
+  const { startRound, returnRound } = useRoundActions();
+  const [loading, setLoading] = createSignal(false);
+  let busy = false;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  function leave() {
+    const id = roundStore.settings()?.queueItemId;
+    if (id) queueStore.leave(id);
+  }
+  function finish() {
+    // Back also cancels a pending Next song load, before the route has finished leaving.
+    disposed = true;
+    leave();
+    returnRound();
+  }
+  /** Starts the round the TV confirmed in singer selection. Vacated spots are forgotten. */
+  function play(item: QueueItem, songs: Song[]) {
+    const song = songs[0];
+    if (!song || songs.length !== (item.medley?.length ?? 1)) return false;
+    const { lineup, singers, players } = queueStore.lineupFor(item, song);
+    if (!players.length || queueStore.next() !== item) return false;
+    if (
+      !queueStore.play(
+        item.id,
+        lineup.map((slot, i) => singers[i] && slot),
+      )
+    )
+      return false;
+    try {
+      startRound({
+        songs: item.medley ? medleyRound(songs, players, "short") : [{ song, players, mode: "single", length: "full" }],
+        returnTo: queueStore.state().returnTo,
+        queueItemId: item.id,
+      });
+      return true;
+    } catch {
+      queueStore.leave(item.id, true);
+      if (item.ref) libraryStore.markFailed(item.ref);
+      notify({ message: t("game.songFailed"), intent: "error" });
+      return false;
+    }
+  }
+  async function prepare(item: QueueItem) {
+    if (busy || disposed || !checkSpots()) return;
+    busy = true;
+    setLoading(true);
+    try {
+      const songs = await queueStore.load(item);
+      if (disposed || queueStore.next()?.id !== item.id) {
+        if (item.medley) queueStore.cancelMedley(item.id);
+        return;
+      }
+      const current = queueStore.next()!;
+      leave();
+      selectionStore.set(songs, current.medley ? "medley" : "single", current.id, queueStore.state().returnTo);
+      await navigate({ to: "/sing/select" });
+    } catch {
+      if (item.medley) queueStore.cancelMedley(item.id);
+      if (disposed) return;
+      if (item.ref) libraryStore.markFailed(item.ref);
+      notify({ message: t("game.songFailed"), intent: "error" });
+    } finally {
+      busy = false;
+      if (!disposed) setLoading(false);
+    }
+  }
+  /** Always through singer selection, prefilled with the song's own singers or the last ones. */
+  function next() {
+    const item = queueStore.next();
+    if (item) return prepare(item);
+  }
+  async function start(name: string, refs: SongRef[], returnTo: QueueOrigin) {
+    if (!checkSpots() || busy) return;
+    if (!refs.some(queueStore.available)) {
+      notify({ message: t("queue.unavailable"), intent: "error" });
+      return;
+    }
+    if (queueStore.count() && !(await confirmNewSession())) return;
+    if (disposed) return;
+    const item = queueStore.begin(name, refs, returnTo);
+    if (item) await prepare(item);
+  }
+  async function playMedley() {
+    if (busy || disposed) return;
+    const songs = queueStore.medleySongs();
+    if (songs.length < 2) return notify({ intent: "info", message: t("queue.localOnly") });
+    const skipped = queueStore.count() - songs.length;
+    if (skipped && !(await confirmMedley(songs.length, skipped))) return;
+    if (disposed || busy || !checkSpots()) return;
+    const staged = queueStore.stageMedley(songs);
+    if (!staged) return notify({ intent: "warning", message: t("queue.changed") });
+    await prepare(staged);
+  }
+  // Playlists are saved lists, not the live queue. Play a snapshot without replacing it.
+  async function playlistMedley(refs: SongRef[], origin: QueueOrigin) {
+    const songs = refs.flatMap((ref) => {
+      const entry = libraryStore.resolve(ref);
+      return entry?.local && libraryStore.playable(entry) ? [entry.local] : [];
+    });
+    if (songs.length < 2 || busy || disposed) return;
+    if (refs.length !== songs.length && !(await confirmMedley(songs.length, refs.length - songs.length, true))) return;
+    if (disposed || !checkSpots()) return;
+    selectionStore.set(songs, "medley", undefined, origin);
+    void navigate({ to: "/sing/select" });
+  }
+  /** `afterRound`: opened from the score screen, where the next song is one press away. */
+  function open(afterRound = false) {
+    if (busy) return;
+    void showQueue(afterRound).then((choice) => {
+      if (disposed) return;
+      if (choice === "play") void next();
+      if (choice === "medley") void playMedley();
+    });
+  }
+  return { start, open, playlistMedley, next, play, finish, loading };
+}

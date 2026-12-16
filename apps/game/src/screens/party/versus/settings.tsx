@@ -5,9 +5,11 @@ import { createMemo, createSignal, untrack } from "solid-js";
 import Layout from "~/components/layout";
 import type { MenuItem } from "~/components/menu";
 import Menu from "~/components/menu";
+import { usePartyDraw, usePartySource } from "~/components/party/song-pool";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { partyUsers, validatePartyStart } from "~/lib/party/common";
+import { versusDrawSize } from "~/lib/party/song-pool";
 import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { type Settings, versusStore } from "~/stores/party/versus";
 
@@ -20,17 +22,25 @@ export default function VersusSettingsScreen() {
   // Restarting keeps the options of the game being replaced.
   const [settings, setSettings] = createSignal<Settings>(untrack(() => versusStore.settings()) ?? { jokers: 5 });
 
+  const last = untrack(() => versusStore.state());
+  const pool = usePartySource(last.playing ? last.pool.source : undefined);
+  const { draw, Loading } = usePartyDraw();
+
   const startRound = () => {
     // Without the lobby (offline, or still loading) only the local players play.
     const users = partyUsers(queryDataOr(lobbyQuery, null)?.users);
     if (!validatePartyStart(users, "versus")) return;
 
-    versusStore.startRound(settings(), users);
-    navigate({ to: "/party/versus" });
+    const options = settings();
+    void draw(pool.source(), versusDrawSize(users.length, options.jokers), (songs) => {
+      versusStore.startRound(options, users, songs);
+      navigate({ to: "/party/versus" });
+    });
   };
 
   // A memo: the labels follow the language.
   const baseMenuItems = createMemo((): MenuItem[] => [
+    ...pool.items(),
     {
       type: "slider",
       label: t("party.versus.jokers"),
@@ -44,7 +54,7 @@ export default function VersusSettingsScreen() {
 
   // Decided once on entry: starting sets `playing`, which would otherwise swap the menu
   // to Restart/Continue while this page is still transitioning out.
-  const resuming = untrack(() => versusStore.state().playing);
+  const resuming = last.playing;
 
   const menuItems = (): MenuItem[] => {
     if (resuming) {
@@ -82,6 +92,7 @@ export default function VersusSettingsScreen() {
   return (
     <Layout intent="secondary" header={<TitleBar title={t("party.versus.title")} onBack={onBack} />}>
       <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+      <Loading />
     </Layout>
   );
 }

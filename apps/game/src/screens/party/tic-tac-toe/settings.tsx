@@ -8,6 +8,7 @@ import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import { select, type MenuItem } from "~/components/menu";
 import Menu from "~/components/menu";
+import { usePartyDraw, usePartySource } from "~/components/party/song-pool";
 import MarkGlyph from "~/components/tic-tac-toe/mark-glyph";
 import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
@@ -16,7 +17,8 @@ import Panel from "~/components/ui/panel";
 import { useNavigation } from "~/hooks/navigation";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
-import { buildDuelPlayers, partySongs, partyUsers, slotColor, validatePartyStart } from "~/lib/party/common";
+import { buildDuelPlayers, partyUsers, slotColor, validatePartyStart } from "~/lib/party/common";
+import { boardDrawSize } from "~/lib/party/song-pool";
 import { canSingOnPhone } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { notify } from "~/lib/toast";
@@ -72,6 +74,9 @@ export default function TicTacToeSettingsScreen() {
   );
   const [singerMode, setSingerMode] = createSignal<SingerMode>(last.singerMode);
 
+  const pool = usePartySource(last.playing ? last.pool.source : undefined, () => gridSize() ** 2);
+  const { draw, Loading } = usePartyDraw();
+
   const getAssignment = (user: User): Assignment => assignments()[user.id] ?? "none";
 
   const setAssignment = (user: User, assignment: Assignment) => {
@@ -111,8 +116,11 @@ export default function TicTacToeSettingsScreen() {
       { mark: "o", players: teamOPlayers, order: [], rotationIndex: 0 },
     ];
 
-    ticTacToeStore.startGame(teams, partySongs(), gridSize(), winLength(), singerMode());
-    navigate({ to: "/party/tic-tac-toe" });
+    const options = { gridSize: gridSize(), winLength: winLength(), singerMode: singerMode() };
+    void draw(pool.source(), boardDrawSize(options.gridSize), (songs) => {
+      ticTacToeStore.startGame(teams, songs, options);
+      navigate({ to: "/party/tic-tac-toe" });
+    });
   };
 
   const teamSize = (assignment: Assignment) => users().filter((user) => getAssignment(user) === assignment).length;
@@ -142,6 +150,7 @@ export default function TicTacToeSettingsScreen() {
     }
 
     return [
+      ...pool.items(),
       select({
         label: t("party.ticTacToe.gridSize"),
         value: () => gridSize(),
@@ -196,6 +205,7 @@ export default function TicTacToeSettingsScreen() {
       footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
     >
       <Menu items={menuItems()} onBack={onBack} gradient="gradient-party" />
+      <Loading />
     </Layout>
   );
 }

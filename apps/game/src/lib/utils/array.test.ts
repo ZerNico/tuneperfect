@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nearestSurvivorIndex } from "./array";
+import { nearestSurvivorIndex, reordered } from "./array";
 
 const id = (item: string) => item;
 
@@ -22,5 +22,16 @@ describe("nearestSurvivorIndex", () => {
 
   it("follows a neighbour whose position moved", () => {
     expect(nearestSurvivorIndex(["a", "b", "c"], ["new", "a", "c"], "b", id)).toBe(2);
+  });
+});
+
+describe("reordered", () => {
+  it("previews an upward or downward drop from the original order, without changing the saved slots", () => {
+    const slots = [0, 1, 2, 3];
+    expect(reordered(slots, 0, 2)).toEqual([1, 2, 0, 3]);
+    expect(reordered(slots, 3, 0)).toEqual([3, 0, 1, 2]);
+    expect(reordered(slots, 1, 1)).toBe(slots);
+    expect(reordered(slots, 0, 4)).toBe(slots);
+    expect(slots).toEqual([0, 1, 2, 3]);
   });
 });

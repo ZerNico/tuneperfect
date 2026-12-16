@@ -1,3 +1,4 @@
+import { requestModeSchema, type RequestMode } from "@tuneperfect/webrtc/contracts/game";
 import { createSignal, snapshot, untrack } from "solid-js";
 import * as v from "valibot";
 
@@ -20,6 +21,7 @@ const lobbyStoreSchema = v.object({
   localPlayerIds: v.optional(v.array(v.string()), []),
   /** Online players allowed to control the whole game from their phone. */
   remoteControlIds: v.optional(v.array(v.string()), []),
+  requestMode: v.optional(requestModeSchema, "open"),
 });
 
 type LobbyStore = v.InferOutput<typeof lobbyStoreSchema>;
@@ -30,6 +32,7 @@ const defaultLobbySettings: LobbyStore = {
   data: null,
   localPlayerIds: [],
   remoteControlIds: [],
+  requestMode: "open",
 };
 
 const lobbyStoreInstance = createPersistentStore({
@@ -122,6 +125,11 @@ function createLobbyStore() {
     localPlayersInLobby,
     remoteControlIds,
     setRemoteControl,
+    requestMode: () => state.requestMode,
+    setRequestMode: (mode: RequestMode) =>
+      setState((draft) => {
+        draft.requestMode = mode;
+      }),
     selectedClubId,
     setSelectedClubId,
   };

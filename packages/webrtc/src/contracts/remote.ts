@@ -112,6 +112,7 @@ export const NAV_ACTIONS = [
   "filter-right",
   "zoom-in",
   "zoom-out",
+  // Current games don't have these four anymore; they stay so phones keep working with older games.
   "add-to-medley",
   "remove-from-medley",
   "medley-up",
@@ -156,6 +157,11 @@ const ExtrasSchema = v.object({
         v.object({ id: v.string(), label: v.string(), value: v.nullable(v.string()), options: v.array(OptionSchema) }),
       ),
       song: v.nullable(SongSchema),
+      /** Full-control phones can open the song select's menu, with the TV song's options at the top. */
+      options: v.optional(v.boolean()),
+      /** State of the TV song. Omitted when the game doesn't offer that action. */
+      favorite: v.optional(v.boolean()),
+      queued: v.optional(v.boolean()),
     }),
   ),
 });
@@ -196,6 +202,10 @@ export const ActionSchema = v.variant("type", [
   v.object({ type: v.literal("ticTacToe.singerPick"), index: v.number() }),
   // Extras (with full control).
   v.object({ type: v.literal("text"), surface: v.string(), value: v.pipe(v.string(), v.maxLength(TEXT_MAX_LENGTH)) }),
+  v.object({ type: v.literal("songs.options"), surface: v.string(), hash: v.string() }),
+  // Ask for the desired state so a second phone's tap can't undo the first one's.
+  v.object({ type: v.literal("songs.favorite"), surface: v.string(), hash: v.string(), favorite: v.boolean() }),
+  v.object({ type: v.literal("songs.queue"), surface: v.string(), hash: v.string() }),
   v.object({ type: v.literal("songs.sort"), surface: v.string(), sort: v.string() }),
   v.object({ type: v.literal("songs.scope"), surface: v.string(), scope: v.string() }),
   v.object({ type: v.literal("songs.filter"), surface: v.string(), filter: v.string(), value: v.nullable(v.string()) }),

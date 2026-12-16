@@ -1,8 +1,8 @@
 import { createSignal } from "solid-js";
 
 import type { DuelResult } from "~/lib/party/common";
+import type { PartyPool } from "~/lib/party/song-pool";
 import * as rules from "~/lib/party/tic-tac-toe";
-import type { LocalSong } from "~/lib/ultrastar/song";
 
 export {
   type Cell,
@@ -27,14 +27,8 @@ function createTicTacToeStore() {
   // One immutable state: every change is a single write of the next state, computed by the rules.
   const [state, setState] = createSignal<State>(rules.emptyState());
 
-  const startGame = (
-    teams: [rules.Team, rules.Team],
-    songs: LocalSong[],
-    gridSize: number,
-    winLength: number,
-    singerMode: rules.SingerMode,
-  ) => {
-    setState(rules.newGame(teams, songs, { gridSize, winLength, singerMode }));
+  const startGame = (teams: [rules.Team, rules.Team], pool: PartyPool, options: rules.GameOptions) => {
+    setState(rules.newGame(teams, pool, options));
   };
 
   const setContestedCell = (index: number) => {
@@ -42,15 +36,24 @@ function createTicTacToeStore() {
   };
 
   /** Applies the result of the round sung for the contested cell. */
-  const resolveDuel = (result: DuelResult, songs: LocalSong[]) => {
-    setState((prev) => rules.resolveDuel(prev, result, songs));
+  const resolveDuel = (result: DuelResult) => {
+    setState((prev) => rules.resolveDuel(prev, result));
+  };
+
+  const replaceUnavailable = (index: number) => {
+    setState((prev) => rules.replaceUnavailable(prev, index));
+  };
+
+  const refill = (pool: PartyPool) => {
+    setState((prev) => rules.refillBoard(prev, pool));
   };
 
   /** A new game with the same teams and rules on a fresh board. */
-  const playAgain = (songs: LocalSong[]) => {
-    setState(({ teams, gridSize, winLength, singerMode }) =>
-      rules.newGame(teams, songs, { gridSize, winLength, singerMode }),
-    );
+  const playAgain = (pool: PartyPool) => {
+    setState(({ teams, gridSize, winLength, singerMode, failedSongs }) => ({
+      ...rules.newGame(teams, pool, { gridSize, winLength, singerMode }),
+      failedSongs,
+    }));
   };
 
   const reset = () => {
@@ -63,6 +66,8 @@ function createTicTacToeStore() {
     startGame,
     setContestedCell,
     resolveDuel,
+    replaceUnavailable,
+    refill,
     playAgain,
     reset,
   };

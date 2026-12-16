@@ -1,7 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { type Extras, TEXT_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import IconBooks from "~icons/ph/books-fill";
 import IconCheck from "~icons/ph/check-bold";
+import IconOptions from "~icons/ph/dots-three-bold";
+import IconHeart from "~icons/ph/heart-bold";
+import IconHeartFill from "~icons/ph/heart-fill";
+import IconListPlus from "~icons/ph/list-plus-bold";
 import IconMagnifyingGlass from "~icons/ph/magnifying-glass-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
 import IconSliders from "~icons/ph/sliders-horizontal-bold";
@@ -128,9 +133,12 @@ export function TextExtraField(props: {
 export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
   const remote = useRemote();
   const client = useGameConnection();
-  const [sheet, setSheet] = createSignal<"scope" | "sort" | "filters" | null>(null);
+  const [sheet, setSheet] = createSignal<"scope" | "sort" | "filters" | "library" | null>(null);
   const surface = () => props.songs.surface;
-  const active = () => props.songs.filters.filter((candidate) => candidate.value !== null);
+  const pool = () => props.songs.filters.find((item) => item.id === "pool");
+  // The pool travels in the existing extras format for older phones, but is a separate choice.
+  const filters = createMemo(() => props.songs.filters.filter((candidate) => candidate.id !== "pool"));
+  const active = () => filters().filter((candidate) => candidate.value !== null);
   const setFilter = (id: string, value: string | null) =>
     void remote.act({ type: "songs.filter", surface: surface(), filter: id, value });
   const labelOf = (options: { value: string; label: string }[], value: string | null | undefined) =>
@@ -165,6 +173,44 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
                 <span class="truncate font-bold">{song().title}</span>
                 <span class="truncate text-sm text-white/60">{song().artist}</span>
               </span>
+              <div class="flex shrink-0 gap-1.5 empty:hidden">
+                <Show when={props.songs.favorite !== undefined}>
+                  <SongButton
+                    label={t(props.songs.favorite ? "remote.songs.unfavorite" : "remote.songs.favorite")}
+                    onClick={() =>
+                      void remote.act({
+                        type: "songs.favorite",
+                        surface: surface(),
+                        hash: song().hash,
+                        favorite: !props.songs.favorite,
+                      })
+                    }
+                  >
+                    <Show when={props.songs.favorite} fallback={<IconHeart />}>
+                      <IconHeartFill class="text-red-400" />
+                    </Show>
+                  </SongButton>
+                </Show>
+                <Show when={props.songs.queued !== undefined}>
+                  <SongButton
+                    disabled={props.songs.queued}
+                    label={props.songs.queued ? t("queue.queued") : t("queue.addSong", { title: song().title })}
+                    onClick={() => void remote.act({ type: "songs.queue", surface: surface(), hash: song().hash })}
+                  >
+                    <Show when={props.songs.queued} fallback={<IconListPlus />}>
+                      <IconCheck class="text-green-300" />
+                    </Show>
+                  </SongButton>
+                </Show>
+                <Show when={props.songs.options}>
+                  <SongButton
+                    label={t("remote.songs.options")}
+                    onClick={() => void remote.act({ type: "songs.options", surface: surface(), hash: song().hash })}
+                  >
+                    <IconOptions class="text-2xl" />
+                  </SongButton>
+                </Show>
+              </div>
             </>
           )}
         </Show>
@@ -192,6 +238,16 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
         )}
       </Show>
 
+      <Show when={pool()}>
+        {(library) => (
+          <Dropdown
+            icon={<IconBooks />}
+            label={library().label}
+            value={labelOf(library().options, library().value)}
+            onClick={() => setSheet("library")}
+          />
+        )}
+      </Show>
       <div class="grid grid-cols-2 gap-2">
         <Dropdown
           icon={<IconSortAscending />}
@@ -199,7 +255,7 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
           value={labelOf(props.songs.sorts, props.songs.sort)}
           onClick={() => setSheet("sort")}
         />
-        <Show when={props.songs.filters.length > 0}>
+        <Show when={filters().length > 0}>
           <Dropdown
             icon={<IconSliders />}
             label={t("remote.songs.filters")}
@@ -247,10 +303,35 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
           onClose={close}
         />
       </Show>
+      <Show when={sheet() === "library" && pool()}>
+        {(library) => (
+          <OptionSheet
+            title={library().label}
+            options={library().options}
+            value={library().value ?? undefined}
+            onPick={(value) => setFilter("pool", value)}
+            onClose={close}
+          />
+        )}
+      </Show>
       <Show when={sheet() === "filters"}>
-        <FilterSheet songs={props.songs} onClose={close} onFilter={setFilter} />
+        <FilterSheet filters={filters()} onClose={close} onFilter={setFilter} />
       </Show>
     </div>
+  );
+}
+
+function SongButton(props: { label: string; disabled?: boolean; onClick: () => void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="grid size-11 cursor-pointer place-items-center rounded-lg bg-white/10 text-xl disabled:cursor-default max-[360px]:w-10"
+      aria-label={props.label}
+      disabled={props.disabled}
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+    </button>
   );
 }
 
@@ -314,16 +395,16 @@ function OptionSheet(props: {
 
 /** Every filter in one sheet, each as a row of options: a tap applies it on the TV. */
 function FilterSheet(props: {
-  songs: SongsExtra;
+  filters: SongsExtra["filters"];
   onClose: () => void;
   onFilter: (id: string, value: string | null) => void;
 }) {
-  const anyActive = () => props.songs.filters.some((item) => item.value !== null);
+  const anyActive = () => props.filters.some((item) => item.value !== null);
 
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("remote.songs.filters")}>
       <div class="flex flex-col gap-5">
-        <For each={props.songs.filters}>
+        <For each={props.filters}>
           {(item) => (
             <Section label={item.label}>
               <Chip active={item.value === null} onClick={() => props.onFilter(item.id, null)}>
@@ -344,7 +425,7 @@ function FilterSheet(props: {
             type="button"
             class="flex h-12 shrink-0 cursor-pointer items-center justify-center rounded-[12px] bg-white/8 font-bold text-red-300 transition-colors hover:bg-white/12"
             onClick={() => {
-              for (const item of props.songs.filters) if (item.value !== null) props.onFilter(item.id, null);
+              for (const item of props.filters) if (item.value !== null) props.onFilter(item.id, null);
             }}
           >
             {t("remote.songs.clearFilters")}
