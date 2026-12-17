@@ -8,7 +8,7 @@ import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import type { LocalSong } from "~/lib/ultrastar/song";
 import { collectionsStore, initializeCollections } from "~/stores/collections";
 
-import { dispatchLibrary, watchLibrary, watchLibrarySongs } from "./library";
+import { dispatchLibrary, pageLibrary, watchLibrary, watchLibrarySongs } from "./library";
 
 const local = {
   title: "Local",
@@ -21,6 +21,12 @@ const local = {
 const localEntry = libraryEntry(local);
 const usdbRef: SongRef = { source: "usdb", songId: 42, title: "Online", artist: "Band" };
 const usdbEntry: LibraryEntry = { key: "usdb:42", ref: usdbRef, title: "Online", artist: "Band", coverUrl: null };
+/** USDB's catalog: 120 songs, every tenth one by Abba. */
+const catalog: LibraryEntry[] = Array.from({ length: 120 }, (_, i) => {
+  const artist = i % 10 ? "Band" : "Abba";
+  const ref: SongRef = { source: "usdb", songId: 1000 + i, title: `Song ${i}`, artist };
+  return { key: `usdb:${1000 + i}`, ref, title: ref.title, artist, coverUrl: null, year: 1970 + (i % 30) };
+});
 
 const [controllers, setControllers] = createSignal<string[]>(["host"]);
 const [requestMode, setRequestMode] = createSignal<RequestMode>("open");
@@ -53,7 +59,10 @@ vi.mock("~/stores/library", () => ({
           ? usdbEntry
           : undefined,
     playable: (entry: LibraryEntry) => !!entry.local || usdbOnline,
+    coverUrl: (entry?: LibraryEntry) => entry?.coverUrl ?? null,
     entries: () => [localEntry],
+    search: (source: string, query: string) =>
+      source === "usdb" ? catalog.filter((entry) => entry.artist.toLowerCase().includes(query.toLowerCase())) : [],
   },
 }));
 vi.mock("~/stores/lobby", () => ({
@@ -269,5 +278,58 @@ describe("phone library", () => {
     expect(dispatchLibrary("host", { type: "playlist.remove", playlist: id, songId: "hash1" }).ok).toBe(true);
     flush();
     expect(collectionsStore.playlist(id)?.songs).toEqual([]);
+  });
+
+  it("pages through USDB for lobby members, filtered by the query", () => {
+    const first = pageLibrary("guest", { source: "usdb", query: "", offset: 0, limit: 50 });
+    expect(first.total).toBe(120);
+    expect(first.songs).toHaveLength(50);
+    expect(first.songs[0]).toEqual({
+      songId: "usdb:1000",
+      title: "Song 0",
+      artist: "Abba",
+      available: true,
+      year: 1970,
+    });
+    const last = pageLibrary("guest", { source: "usdb", query: "", offset: 100, limit: 50 });
+    // The last page: fewer songs, and no more after it.
+    expect(last.songs.map((song) => song.songId)).toEqual(catalog.slice(100).map((entry) => entry.key));
+    expect(100 + last.songs.length).toBe(last.total);
+    expect(pageLibrary("guest", { source: "usdb", query: "", offset: 200, limit: 50 }).songs).toEqual([]);
+
+    const abba = pageLibrary("guest", { source: "usdb", query: "  abba ", offset: 5, limit: 50 });
+    expect(abba.total).toBe(12);
+    expect(abba.songs.map((song) => song.title)).toEqual([
+      "Song 50",
+      "Song 60",
+      "Song 70",
+      "Song 80",
+      "Song 90",
+      "Song 100",
+      "Song 110",
+    ]);
+
+    usdbOnline = false;
+    expect(pageLibrary("guest", { source: "usdb", query: "", offset: 0, limit: 1 }).songs[0]?.available).toBe(false);
+    expect(pageLibrary("stranger", { source: "usdb", query: "", offset: 0, limit: 50 })).toEqual({
+      total: 0,
+      songs: [],
+    });
+  });
+
+  it("sends USDB covers for phones to load, never local paths or other schemes", async () => {
+    try {
+      usdbEntry.coverUrl = "https://usdb.example/data/cover/42.jpg";
+      const id = collectionsStore.create("Covers", [localEntry.ref, usdbRef])!;
+      flush();
+      const songs = await first(watchLibrarySongs("host", `playlist:${id}`));
+      expect(songs?.songs.map((song) => song.coverUrl)).toEqual([undefined, "https://usdb.example/data/cover/42.jpg"]);
+      usdbEntry.coverUrl = "javascript:alert(1)";
+      flush();
+      const unsafe = await first(watchLibrarySongs("host", `playlist:${id}`));
+      expect(unsafe?.songs[1]?.coverUrl).toBeUndefined();
+    } finally {
+      usdbEntry.coverUrl = null;
+    }
   });
 });

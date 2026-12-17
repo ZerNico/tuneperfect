@@ -9,6 +9,8 @@ import { t } from "~/lib/i18n";
 /** What the title panel shows for a song, independent of where it comes from. */
 export interface SongInfo {
   id: string;
+  /** A USDB song's cover, for phones (they load it themselves). */
+  coverUrl?: string;
   artist: string;
   title: string;
   /** Small muted chips, e.g. year, genre, language. */

@@ -9,6 +9,7 @@ import {
 } from "@ui-sdk/solid/dialog";
 import IconX from "~icons/ph/x-bold";
 
+import { iconButtonVariants } from "~/components/ui/icon-button";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
@@ -54,14 +55,11 @@ function DialogRoot(props: DialogProps) {
       >
         <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-2">
           <DialogTitle class="text-xl font-bold">{props.title}</DialogTitle>
-          <DialogClose
-            aria-label={t("common.close")}
-            class="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-          >
+          <DialogClose aria-label={t("common.close")} class={cn(iconButtonVariants({ intent: "ghost" }), "-mr-2")}>
             <IconX />
           </DialogClose>
         </div>
-        <div class="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div class="flex min-h-0 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           {props.children}
         </div>
       </DialogContent>

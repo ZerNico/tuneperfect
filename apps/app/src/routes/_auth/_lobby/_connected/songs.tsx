@@ -1,19 +1,36 @@
+import { Dynamic } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
 import type { GameClient, SongSummary } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, snapshot } from "solid-js";
 import IconArrowClockwise from "~icons/ph/arrow-clockwise-bold";
-import IconCaret from "~icons/ph/caret-down-bold";
+import IconCaretDown from "~icons/ph/caret-down-bold";
+import IconCaretRight from "~icons/ph/caret-right-bold";
+import IconCheck from "~icons/ph/check-bold";
+import IconClock from "~icons/ph/clock-counter-clockwise-bold";
+import IconGlobe from "~icons/ph/globe-bold";
+import IconHeart from "~icons/ph/heart-bold";
+import IconInfo from "~icons/ph/info-bold";
 import IconMagnifyingGlass from "~icons/ph/magnifying-glass-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
+import IconPlaylist from "~icons/ph/playlist-bold";
+import IconPlus from "~icons/ph/plus-bold";
+import IconQueue from "~icons/ph/queue-bold";
+import IconSort from "~icons/ph/sort-ascending-bold";
+import IconVinyl from "~icons/ph/vinyl-record-bold";
 import IconX from "~icons/ph/x-bold";
 
 import PageHeader from "~/components/page-header";
+import { LoadError } from "~/components/query-boundary";
 import { OptionSheet } from "~/components/remote/extras";
 import SongCover from "~/components/song-cover";
-import { LibrarySongs, PlaylistSheet, QueueControls, SongActions } from "~/components/song-library";
-import { OnlineRequests, RequestButton, SongQueue } from "~/components/song-queue";
+import { LibrarySongs, PlaylistSheet, QueueControls, SongActions, UsdbSongs } from "~/components/song-library";
+import { byline, OnlineRequests, RequestButton, SongQueue } from "~/components/song-queue";
 import Button from "~/components/ui/button";
+import Dialog from "~/components/ui/dialog";
+import EmptyState from "~/components/ui/empty-state";
+import IconButton from "~/components/ui/icon-button";
+import SectionHeading from "~/components/ui/section-heading";
 import { useGameClient } from "~/contexts/game-client";
 import { useSongSearch } from "~/hooks/use-song-search";
 import { cn } from "~/lib/cn";
@@ -31,8 +48,6 @@ export const Route = createFileRoute("/_auth/_lobby/_connected/songs")({
 type SortOption = "artist" | "title" | "year" | "newest";
 const SORT_OPTIONS: SortOption[] = ["artist", "title", "year", "newest"];
 const SORT_STORAGE_KEY = "songs-sort";
-/** The source picker's "New playlist" entry; never a source id. */
-const NEW_PLAYLIST = "new";
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
@@ -47,6 +62,15 @@ const COMPARE: Record<SortOption, (a: SongSummary, b: SongSummary) => number> = 
   newest: (a, b) => (b.addedAt ?? -Infinity) - (a.addedAt ?? -Infinity) || byArtist(a, b),
 };
 
+interface Source {
+  value: string;
+  label: string;
+  icon: typeof IconVinyl;
+  /** How many songs it has, once known. */
+  count?: number;
+  playlist?: boolean;
+}
+
 /** The game's song library; the game client comes from the connected layout. */
 function SongsComponent() {
   const gameClient = useGameClient();
@@ -55,24 +79,34 @@ function SongsComponent() {
   const [view, setView] = createSignal<"songs" | "queue">("songs");
   const [source, setSource] = createSignal("local");
   const [picker, setPicker] = createSignal(false);
+  const [sorter, setSorter] = createSignal(false);
+  const songsQuery = useQuery(() => songsQueryOptions(gameClient()));
+  // Only once loaded: reading the list before would hold the whole page back.
+  const localCount = () => (!songsQuery.isPending && !songsQuery.isLoadingError ? songsQuery.data.length : undefined);
+  /** USDB's size, from its first page (searches only tell how many songs match). */
+  const [usdbCount, setUsdbCount] = createSignal<number>();
+  const usdbAvailable = () => !!queue.state()?.online;
+
   // Local and USDB, then the TV's favorites, recently played and playlists (only games with the library send those).
-  const sources = createMemo(() => [
-    { value: "local", label: t("queue.local") },
-    ...(queue.state()?.online ? [{ value: "usdb", label: "USDB" }] : []),
+  const sources = createMemo((): Source[] => [
+    { value: "local", label: t("queue.local"), icon: IconVinyl, count: localCount() },
+    ...(usdbAvailable() ? [{ value: "usdb", label: "USDB", icon: IconGlobe, count: usdbCount() }] : []),
     ...(library.state()?.sources ?? []).map((item) => ({
       value: item.id,
       label: item.kind === "playlist" ? item.name : t(`library.${item.kind}`),
+      icon: item.kind === "favorites" ? IconHeart : item.kind === "recent" ? IconClock : IconPlaylist,
+      count: item.count,
+      playlist: item.kind === "playlist",
     })),
   ]);
   // A source that's gone (USDB went offline, a deleted playlist) falls back to the local songs.
   const activeSource = () =>
     queue.supported() && sources().some((item) => item.value === source()) ? source() : "local";
+  const current = () => sources().find((item) => item.value === activeSource()) ?? sources()[0]!;
   const showingQueue = () => queue.supported() && view() === "queue";
-  const online = () => !showingQueue() && activeSource() === "usdb";
-  const collection = () => (!showingQueue() && !["local", "usdb"].includes(activeSource()) ? activeSource() : null);
-  const local = () => !showingQueue() && activeSource() === "local";
-  const sourceLabel = () => sources().find((item) => item.value === activeSource())?.label ?? "";
-  const songsQuery = useQuery(() => songsQueryOptions(gameClient()));
+  const online = () => activeSource() === "usdb";
+  const collection = () => (!["local", "usdb"].includes(activeSource()) ? activeSource() : null);
+  const local = () => activeSource() === "local";
 
   const [searchQuery, setSearchQuery] = createSignal("");
   // Remembered on this phone across visits.
@@ -83,6 +117,24 @@ function SongsComponent() {
   const setSort = (option: SortOption) => {
     setSortSignal(option);
     localStorage.setItem(SORT_STORAGE_KEY, option);
+  };
+  // Only the local songs sort here: searching ranks by relevance, playlists keep their own order.
+  const sortable = () => local() && !searchQuery().trim();
+
+  // Up next is a view of its own; the song list stays as it was (source, search, scroll) to come back to.
+  let songsScroll = 0;
+  const openQueue = () => {
+    songsScroll = window.scrollY;
+    setView("queue");
+    window.scrollTo(0, 0);
+  };
+  const closeQueue = () => {
+    setView("songs");
+    requestAnimationFrame(() => window.scrollTo(0, songsScroll));
+  };
+  const pickSource = (value: string) => {
+    setSource(value);
+    window.scrollTo(0, 0);
   };
 
   // The whole list as one plain value. Sorting and searching go through every song anyway, so following each of
@@ -107,7 +159,7 @@ function SongsComponent() {
       rootMargin: `-${HEADER_HEIGHT}px 0px 0px 0px`,
     });
     intersection.observe(markerElement);
-    // The sort chips hide while searching, so the bar's height changes.
+    // The bar hides with the song list while Up next shows.
     const resize = new ResizeObserver(() => setBarHeight(barElement.offsetHeight));
     resize.observe(barElement);
 
@@ -119,7 +171,7 @@ function SongsComponent() {
   });
   // A block, not the setter itself: an effect's second function may only return a cleanup.
   createEffect(
-    () => (stuck() ? barHeight() : 0),
+    () => (stuck() && !showingQueue() ? barHeight() : 0),
     (height) => {
       setStuckBarHeight(height);
     },
@@ -129,65 +181,87 @@ function SongsComponent() {
     <QueueContext value={queue}>
       <LibraryContext value={library}>
         <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4">
-          <PageHeader
-            back={{ to: "/", label: t("lobby.title") }}
-            title={t("songs.title")}
-            // Only once loaded: reading the list before would hold the whole page back.
-            tag={!songsQuery.isPending && !songsQuery.isLoadingError ? String(songsQuery.data.length) : undefined}
-            action={
+          <Show when={showingQueue()}>
+            <PageHeader back={{ onClick: closeQueue, label: t("songs.backToSongs") }} title={t("queue.upNext")} />
+            <Show when={queue.state()} fallback={<SongListPlaceholder />}>
+              {(state) => (
+                <div class="flex flex-col gap-6">
+                  <QueueControls />
+                  <Show
+                    when={state().count || state().current || state().requests.length}
+                    fallback={
+                      <EmptyState
+                        accent
+                        icon={<IconQueue />}
+                        title={t("queue.emptyTitle")}
+                        description={t("queue.emptyHint")}
+                        action={
+                          <Button intent="gradient" class="px-6" onClick={closeQueue}>
+                            {t("queue.browse")}
+                          </Button>
+                        }
+                      />
+                    }
+                  >
+                    <SongQueue state={state()} />
+                  </Show>
+                </div>
+              )}
+            </Show>
+          </Show>
+
+          {/* Hidden, not unmounted, while Up next shows: loaded USDB pages and the scroll position stay. */}
+          <div class={cn("flex grow flex-col", showingQueue() && "hidden")}>
+            <PageHeader
+              back={{ to: "/", label: t("lobby.title") }}
+              title={t("songs.title")}
+              action={
+                <div class="flex min-w-0 items-center gap-2">
+                  <Show when={queue.supported()}>
+                    <button
+                      type="button"
+                      class="flex h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-[12px] bg-white/10 px-3 text-[15px] font-bold transition-colors hover:bg-white/15"
+                      onClick={openQueue}
+                    >
+                      <IconQueue class="shrink-0 text-lg text-green-300" />
+                      <span class="truncate">{t("songs.upNext")}</span>
+                      <span class="shrink-0 text-green-300 tabular-nums">{queue.state()?.count ?? 0}</span>
+                    </button>
+                  </Show>
+                  <IconButton
+                    label={t("songs.refresh")}
+                    disabled={songsQuery.isFetching}
+                    onClick={() => void songsQuery.refetch()}
+                  >
+                    <IconArrowClockwise class={{ "animate-spin": songsQuery.isFetching }} />
+                  </IconButton>
+                </div>
+              }
+            />
+
+            {/* The songs' source: a tap picks another one. */}
+            <Show when={queue.supported()}>
               <button
                 type="button"
-                aria-label={t("songs.refresh")}
-                class="flex size-11 cursor-pointer items-center justify-center rounded-[12px] bg-white/8 text-xl transition-colors hover:bg-white/12 disabled:opacity-50"
-                disabled={songsQuery.isFetching}
-                onClick={() => void songsQuery.refetch()}
+                class="mb-3 flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-[12px] bg-white/8 px-3 text-start transition-colors hover:bg-white/12"
+                aria-haspopup="dialog"
+                aria-label={`${t("library.source")}: ${current().label}`}
+                onClick={() => setPicker(true)}
               >
-                <IconArrowClockwise class={{ "animate-spin": songsQuery.isFetching }} />
+                <Dynamic component={current().icon} class="shrink-0 text-xl text-green-300" />
+                <span class="min-w-0 grow truncate">
+                  <span class="text-[17px] font-bold">{current().label}</span>
+                  <Show when={current().count !== undefined}>
+                    <span class="text-sm text-white/60 tabular-nums"> · {current().count}</span>
+                  </Show>
+                </span>
+                <IconCaretDown class="shrink-0 text-white/70" />
               </button>
-            }
-          />
-
-          <div ref={setMarker} aria-hidden="true" />
-          <div ref={setBar} class="sticky top-16 z-6 flex flex-col gap-3 pt-1 pb-3">
-            <Show when={queue.supported()}>
-              <div class="grid grid-cols-2 gap-1.5">
-                {/* The songs' source: a tap picks another one, or comes back to it from Up next. */}
-                <button
-                  type="button"
-                  class={cn(
-                    "flex h-11 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold",
-                    showingQueue() ? "bg-white/8 text-white/65" : "gradient-accent text-white",
-                  )}
-                  aria-label={`${t("library.source")}: ${sourceLabel()}`}
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    if (showingQueue()) {
-                      setView("songs");
-                      window.scrollTo(0, 0);
-                    } else setPicker(true);
-                  }}
-                >
-                  <span class="truncate">{sourceLabel()}</span>
-                  <IconCaret class="shrink-0 opacity-70" />
-                </button>
-                <button
-                  type="button"
-                  class={cn(
-                    "h-11 min-w-0 cursor-pointer truncate rounded-xl px-2 text-sm font-bold",
-                    showingQueue() ? "gradient-accent text-white" : "bg-white/8 text-white/65",
-                  )}
-                  aria-pressed={showingQueue() ? "true" : "false"}
-                  onClick={() => {
-                    setView("queue");
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  {`${t("queue.upNext")} · ${queue.state()?.count ?? 0}`}
-                </button>
-              </div>
             </Show>
-            <Show when={!showingQueue()}>
-              <label class="flex h-11 items-center gap-2 rounded-[12px] bg-white/8 px-3 focus-within:ring-2 focus-within:ring-white/40">
+
+            <div ref={setMarker} aria-hidden="true" />
+            <div ref={setBar} class="sticky top-16 z-6 flex gap-2 pt-1 pb-3">
+              <label class="flex h-11 min-w-0 grow items-center gap-2 rounded-[12px] bg-white/8 px-3 focus-within:ring-2 focus-within:ring-white/40">
                 <IconMagnifyingGlass class="shrink-0 text-white/45" />
                 <input
                   type="search"
@@ -209,95 +283,169 @@ function SongsComponent() {
                   </button>
                 </Show>
               </label>
+              <Show when={sortable()}>
+                <button
+                  type="button"
+                  class="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-sm font-bold transition-colors hover:bg-white/12"
+                  aria-haspopup="dialog"
+                  aria-label={`${t("songs.sortBy")}: ${t(`songs.sort.${sort()}`)}`}
+                  onClick={() => setSorter(true)}
+                >
+                  <IconSort class="text-lg" />
+                  {t(`songs.sort.${sort()}`)}
+                </button>
+              </Show>
+            </div>
 
-              <Show when={!searchQuery() && local()}>
-                <div class="flex gap-1.5">
-                  <For each={SORT_OPTIONS}>
-                    {(option) => (
-                      <button
-                        type="button"
-                        aria-pressed={sort() === option ? "true" : "false"}
-                        class={cn("cursor-pointer rounded-[8px] px-3 py-1.5 text-sm font-bold transition-colors", {
-                          "gradient-accent text-white": sort() === option,
-                          "bg-white/7 text-white/60 hover:text-white": sort() !== option,
-                        })}
-                        onClick={() => setSort(option)}
-                      >
-                        {t(`songs.sort.${option}`)}
-                      </button>
-                    )}
-                  </For>
+            <Show when={queue.state()}>
+              {(state) => (
+                <p class="mb-3 flex items-center gap-2 text-sm text-white/60">
+                  <IconInfo class="shrink-0" />
+                  {t(`queue.${state().requestMode}`)}
+                </p>
+              )}
+            </Show>
+            <Show when={online()}>
+              <Show
+                when={library.supported()}
+                fallback={
+                  <OnlineRequests
+                    query={searchQuery()}
+                    actions={(song) => <SongActions songId={song.songId} title={song.title} artist={song.artist} />}
+                  />
+                }
+              >
+                <UsdbSongs query={searchQuery()} onTotal={setUsdbCount} />
+              </Show>
+            </Show>
+            <Show when={collection()}>{(id) => <LibrarySongs source={id()} query={searchQuery()} />}</Show>
+            <Show when={local()}>
+              {/* A failed refresh keeps the list it has; only a first load that failed replaces it. */}
+              <Show when={songsQuery.isRefetchError}>
+                <div class="mb-3 flex items-center justify-between gap-3 rounded-[12px] bg-white/7 py-2 pr-2 pl-4 text-sm">
+                  <p class="text-white/70">{t("songs.loadFailed")}</p>
+                  <Button size="compact" onClick={() => songsQuery.refetch()}>
+                    {t("error.retry")}
+                  </Button>
                 </div>
+              </Show>
+              <Show
+                when={!songsQuery.isLoadingError}
+                fallback={<LoadError message={t("songs.loadFailed")} onRetry={() => songsQuery.refetch()} />}
+              >
+                {/* Its own boundary: the list suspends until the game sent it, the search bar stays usable. */}
+                <Loading fallback={<SongListPlaceholder />}>
+                  <SongResults songs={songs()} sort={sort()} searchQuery={searchQuery()} client={gameClient()} />
+                </Loading>
+              </Show>
+              {/* Not here? The same search on USDB, one tap away. */}
+              <Show when={usdbAvailable() && searchQuery().trim()}>
+                {(query) => (
+                  <button
+                    type="button"
+                    class="mb-5 flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-[12px] bg-white/8 px-3 text-start font-bold transition-colors hover:bg-white/12"
+                    onClick={() => pickSource("usdb")}
+                  >
+                    <IconGlobe class="shrink-0 text-xl text-green-300" />
+                    <span class="min-w-0 grow truncate">{t("songs.searchUsdb", { query: query() })}</span>
+                    <IconCaretRight class="shrink-0 text-white/60" />
+                  </button>
+                )}
               </Show>
             </Show>
           </div>
 
-          <Show when={showingQueue()}>
-            <Show when={queue.state()} fallback={<SongListPlaceholder />}>
-              {(state) => (
-                <div class="flex flex-col gap-3">
-                  <QueueControls />
-                  <SongQueue state={state()} />
-                </div>
-              )}
-            </Show>
-          </Show>
-          <Show when={!showingQueue() && queue.state()}>
-            <p class="mb-3 text-sm text-white/60">{t(`queue.${queue.state()?.requestMode ?? "approval"}`)}</p>
-          </Show>
-          <Show when={online()}>
-            <OnlineRequests
-              query={searchQuery()}
-              actions={(song) => <SongActions songId={song.songId} title={song.title} artist={song.artist} />}
-            />
-          </Show>
-          <Show when={collection()}>{(id) => <LibrarySongs source={id()} query={searchQuery()} />}</Show>
-          <Show when={local()}>
-            {/* A failed refresh keeps the list it has; only a first load that failed replaces it. */}
-            <Show when={songsQuery.isRefetchError}>
-              <div class="mb-3 flex items-center justify-between gap-3 rounded-[12px] bg-white/7 py-2 pr-2 pl-4 text-sm">
-                <p class="text-white/70">{t("songs.loadFailed")}</p>
-                <Button class="h-9 px-4" onClick={() => songsQuery.refetch()}>
-                  {t("error.retry")}
-                </Button>
-              </div>
-            </Show>
-            <Show
-              when={!songsQuery.isLoadingError}
-              fallback={
-                <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
-                  <p class="text-white/70">{t("songs.loadFailed")}</p>
-                  <Button onClick={() => void songsQuery.refetch()}>{t("error.retry")}</Button>
-                </div>
-              }
-            >
-              {/* Its own boundary: the list suspends until the game sent it, the search bar stays usable. */}
-              <Loading fallback={<SongListPlaceholder />}>
-                <SongResults songs={songs()} sort={sort()} searchQuery={searchQuery()} client={gameClient()} />
-              </Loading>
-            </Show>
-          </Show>
           <PlaylistSheet />
           <Show when={picker()}>
-            <OptionSheet
-              title={t("library.source")}
-              options={[
-                ...sources(),
-                ...(library.full() ? [{ value: NEW_PLAYLIST, label: `+ ${t("library.newPlaylist")}` }] : []),
-              ]}
+            <SourceSheet
+              sources={sources()}
               value={activeSource()}
-              onPick={(value) => {
-                if (value === NEW_PLAYLIST) return library.pick(null);
-                setSource(value);
-                setView("songs");
-                window.scrollTo(0, 0);
-              }}
+              canCreate={library.full()}
+              onPick={pickSource}
+              onCreate={() => library.pick(null)}
               onClose={() => setPicker(false)}
+            />
+          </Show>
+          <Show when={sorter()}>
+            <OptionSheet
+              title={t("songs.sortBy")}
+              options={SORT_OPTIONS.map((option) => ({ value: option, label: t(`songs.sort.${option}`) }))}
+              value={sort()}
+              onPick={(value) => setSort(value as SortOption)}
+              onClose={() => setSorter(false)}
             />
           </Show>
         </main>
       </LibraryContext>
     </QueueContext>
+  );
+}
+
+/** Where the songs come from: the game's own, USDB, then the TV's saved lists, with a playlist to start. */
+function SourceSheet(props: {
+  sources: Source[];
+  value: string;
+  canCreate: boolean;
+  onPick: (value: string) => void;
+  onCreate: () => void;
+  onClose: () => void;
+}) {
+  const pick = (value: string) => {
+    props.onPick(value);
+    props.onClose();
+  };
+  const row = (source: Source) => (
+    <button
+      type="button"
+      class={cn(
+        "flex min-h-13 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8",
+        { "bg-white/10": source.value === props.value },
+      )}
+      onClick={() => pick(source.value)}
+    >
+      <Dynamic
+        component={source.icon}
+        class={cn("shrink-0 text-xl", source.value === props.value ? "text-green-300" : "text-white/60")}
+      />
+      <span class="min-w-0 grow truncate">{source.label}</span>
+      <Show when={source.count !== undefined}>
+        <span class="shrink-0 text-sm font-normal text-white/60 tabular-nums">{source.count}</span>
+      </Show>
+      <Show when={source.value === props.value}>
+        <IconCheck class="shrink-0 text-green-300" />
+      </Show>
+    </button>
+  );
+  const playlists = () => props.sources.filter((source) => source.playlist);
+  return (
+    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("library.source")}>
+      <div class="-mx-2 flex flex-col gap-1">
+        <For each={props.sources.filter((source) => !source.playlist)} keyed={(source) => source.value}>
+          {(source) => row(source())}
+        </For>
+        <Show when={playlists().length || props.canCreate}>
+          <SectionHeading level={3} class="mt-2 border-t border-white/10 px-3 pt-4 pb-1">
+            {t("library.playlists")}
+          </SectionHeading>
+        </Show>
+        <For each={playlists()} keyed={(source) => source.value}>
+          {(source) => row(source())}
+        </For>
+        <Show when={props.canCreate}>
+          <button
+            type="button"
+            class="flex min-h-13 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold text-green-300 transition-colors hover:bg-white/8"
+            onClick={() => {
+              props.onCreate();
+              props.onClose();
+            }}
+          >
+            <IconPlus class="shrink-0 text-xl" />
+            <span class="min-w-0 grow truncate">{t("library.newPlaylist")}</span>
+          </button>
+        </Show>
+      </div>
+    </Dialog>
   );
 }
 
@@ -312,12 +460,7 @@ function SongResults(props: { songs: SongSummary[]; sort: SortOption; searchQuer
     <Show
       when={filteredSongs().length > 0}
       fallback={
-        <div class="flex flex-col items-center gap-2 py-12 text-center text-white/50">
-          <IconMusicNotes class="text-4xl" />
-          <Show when={props.songs.length} fallback={<p>{t("songs.noSongs")}</p>}>
-            <p>{t("songs.noResults")}</p>
-          </Show>
-        </div>
+        <EmptyState icon={<IconMusicNotes />} title={t(props.songs.length ? "songs.noResults" : "songs.noSongs")} />
       }
     >
       <SongList songs={filteredSongs()} client={props.client} />
@@ -357,7 +500,7 @@ function SongList(props: { songs: SongSummary[]; client: GameClient }) {
   };
   onSettled(() => {
     measureOffset();
-    // Content above the list changes height (the sort chips hide while searching).
+    // Content above the list changes height (the sort button hides while searching, the page hides behind Up next).
     const observer = new ResizeObserver(measureOffset);
     if (list?.parentElement) observer.observe(list.parentElement);
     return () => observer.disconnect();
@@ -383,11 +526,8 @@ function SongList(props: { songs: SongSummary[]; client: GameClient }) {
             <SongCover hash={row().song.hash} client={props.client} class="size-12 rounded-[8px]" />
             <div class="flex min-w-0 grow flex-col">
               <span class="truncate text-[16px] font-bold">{row().song.title}</span>
-              <span class="truncate text-sm text-white/55">{row().song.artist}</span>
+              <span class="truncate text-sm text-white/55">{byline(row().song.artist, row().song.year)}</span>
             </div>
-            <Show when={row().song.year}>
-              <span class="shrink-0 pr-1 text-sm text-white/40 tabular-nums">{row().song.year}</span>
-            </Show>
             <RequestButton songId={row().song.hash} title={row().song.title} />
             <SongActions songId={row().song.hash} title={row().song.title} artist={row().song.artist} />
           </li>

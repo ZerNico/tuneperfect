@@ -1,6 +1,8 @@
 import {
   LIBRARY_SONG_LIMIT,
   type LibraryAction,
+  type LibraryPage,
+  type LibraryPageResult,
   type LibraryResult,
   type LibrarySong,
   type LibrarySongs,
@@ -15,6 +17,7 @@ import { queueStarter } from "~/lib/queue/remote-start";
 import { queueSongId } from "~/lib/queue/session";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
 import { watchState } from "~/lib/utils/watch-state";
+import { phoneCover } from "~/lib/webrtc/cover";
 import { collectionsStore } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
@@ -34,6 +37,8 @@ const row = (ref: SongRef, entry = libraryStore.resolve(ref)): LibrarySong => ({
   title: entry?.title ?? ref.title,
   artist: entry?.artist ?? ref.artist,
   available: playable(entry),
+  ...(entry?.year ? { year: entry.year } : {}),
+  ...phoneCover(entry),
 });
 const playlistId = (source: string) => (source.startsWith("playlist:") ? source.slice(9) : undefined);
 
@@ -99,6 +104,19 @@ export function watchLibrary(userId: string, signal?: AbortSignal) {
 export function watchLibrarySongs(userId: string, source: string, signal?: AbortSignal) {
   // oxlint-disable-next-line solid/reactivity -- watchState tracks it in its own root
   return watchState(() => (member(userId) ? songsFor(source) : null), { signal });
+}
+
+/**
+ * One page of USDB, in the catalog's order: all of it without a query, else the songs matching it. Searched again
+ * for each page, so a phone never needs more than the page it shows.
+ */
+export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResult {
+  if (!member(userId)) return { total: 0, songs: [] };
+  const entries = libraryStore.search(input.source, input.query.trim());
+  return {
+    total: entries.length,
+    songs: entries.slice(input.offset, input.offset + input.limit).map((entry) => row(entry.ref, entry)),
+  };
 }
 
 /**

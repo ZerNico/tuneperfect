@@ -13,6 +13,8 @@ const song = v.object({
   songId: id,
   title: v.string(),
   artist: v.string(),
+  /** A USDB song's cover image, loaded by the phone itself. Local covers come from `songs.cover`. */
+  coverUrl: v.optional(v.pipe(v.string(), v.url())),
 });
 const entry = v.object({
   ...song.entries,

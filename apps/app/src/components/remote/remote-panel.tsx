@@ -8,6 +8,7 @@ import IconMusicNotes from "~icons/ph/music-notes-fill";
 import SongCover from "~/components/song-cover";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
+import EmptyState from "~/components/ui/empty-state";
 import { useGameConnection } from "~/contexts/game-client";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
@@ -69,13 +70,12 @@ export default function RemotePanel(props: { panel: Panel; titled?: boolean }) {
 /** Nothing to do here, with a reason. */
 export function Notice(props: { title: string; children?: JSX.Element }) {
   return (
-    <div class="flex flex-col items-center gap-2 rounded-[16px] bg-white/7 px-5 py-8 text-center">
-      <IconMonitor class="mb-1 text-3xl text-white/50" />
-      <span class="text-lg font-bold">{props.title}</span>
-      <Show when={props.children}>
-        <span class="text-[15px] text-white/60">{props.children}</span>
-      </Show>
-    </div>
+    <EmptyState
+      icon={<IconMonitor />}
+      title={props.title}
+      description={props.children}
+      class="rounded-[16px] bg-white/7 px-5 py-8"
+    />
   );
 }
 
@@ -83,7 +83,10 @@ export function Notice(props: { title: string; children?: JSX.Element }) {
  * A song with its cover. Always the same height: while there's none (the versus reel is spinning, a
  * taken cell) it shows `empty` instead, so the buttons below don't jump.
  */
-function SongLine(props: { song: { hash: string; title: string; artist: string } | null; empty?: string }) {
+function SongLine(props: {
+  song: { hash: string; title: string; artist: string; coverUrl?: string } | null;
+  empty?: string;
+}) {
   const client = useGameConnection();
   return (
     <div class="flex h-12 min-w-0 items-center gap-3">
@@ -100,7 +103,7 @@ function SongLine(props: { song: { hash: string; title: string; artist: string }
       >
         {(song) => (
           <>
-            <SongCover hash={song().hash} client={client()} class="size-12 rounded-[8px]" />
+            <SongCover hash={song().hash} url={song().coverUrl} client={client()} class="size-12 rounded-[8px]" />
             <div class="flex min-w-0 flex-col">
               <span class="truncate font-bold">{song().title}</span>
               <span class="truncate text-sm text-white/60">{song().artist}</span>
@@ -264,7 +267,14 @@ function BoardPanel(props: { panel: PanelOf<"ticTacToe.board">; titled: boolean 
               onClick={() => void tapCursor(index)}
             >
               <Show when={cell().song}>
-                {(song) => <SongCover hash={song().hash} client={client()} class="absolute inset-0 size-full" />}
+                {(song) => (
+                  <SongCover
+                    hash={song().hash}
+                    url={song().coverUrl}
+                    client={client()}
+                    class="absolute inset-0 size-full"
+                  />
+                )}
               </Show>
               <Show when={cell().owner}>
                 {(owner) => (

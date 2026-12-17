@@ -9,6 +9,8 @@ import { songCoverQueryOptions } from "~/lib/game-query";
 
 interface SongCoverProps {
   hash: string;
+  /** A USDB song's cover image, loaded straight from there instead of through the game. */
+  url?: string;
   client: GameClient | null;
   class?: string;
 }
@@ -21,8 +23,9 @@ export default function SongCover(props: SongCoverProps) {
 
   const cover = useQuery(() => ({
     ...songCoverQueryOptions(props.client, props.hash),
-    enabled: !!props.client && inView(),
+    enabled: !!props.client && !props.url && inView(),
   }));
+  const [failed, setFailed] = createSignal(false);
 
   return (
     <div ref={setElement} class={cn("relative shrink-0 overflow-hidden bg-white/8", props.class)} aria-hidden="true">
@@ -30,11 +33,33 @@ export default function SongCover(props: SongCoverProps) {
         Own Loading boundary: reading a loading query suspends the nearest one, and without this that is the
         page's, which blanks the whole list (and resets the scroll) every time a cover starts loading.
       */}
-      <Loading fallback={<Placeholder />}>
-        <Show when={cover.data} fallback={<Placeholder />}>
-          {(src) => <img src={src()} alt="" class="size-full object-cover" />}
-        </Show>
-      </Loading>
+      <Show
+        when={props.url && !failed() ? props.url : undefined}
+        fallback={
+          <Loading fallback={<Placeholder />}>
+            <Show when={cover.data} fallback={<Placeholder />}>
+              {(src) => <img src={src()} alt="" class="size-full object-cover" />}
+            </Show>
+          </Loading>
+        }
+      >
+        {(src) => (
+          <>
+            <Placeholder />
+            {/* Only once it stays on screen, like the game's covers: scrolling past doesn't request each one. */}
+            <Show when={inView()}>
+              <img
+                src={src()}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                class="absolute inset-0 size-full object-cover"
+                onError={() => setFailed(true)}
+              />
+            </Show>
+          </>
+        )}
+      </Show>
     </div>
   );
 }

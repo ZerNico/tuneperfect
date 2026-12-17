@@ -38,9 +38,8 @@ export interface RemoteExtras {
   } | null;
   /** The song select's sort, filters and actions on the selected song. */
   songs?: () =>
-    | (Omit<NonNullable<Extras["songs"]>, "surface" | "options" | "favorite" | "queued"> & {
+    | (Omit<NonNullable<Extras["songs"]>, "surface" | "favorite" | "queued"> & {
         songActions?: {
-          options: () => void;
           favorite: boolean;
           toggleFavorite: () => void;
           queued: boolean;
@@ -139,7 +138,6 @@ const currentExtras = (): Extras => {
           scopes: songs.value.scopes,
           filters: songs.value.filters,
           song: songs.value.song,
-          options: !!songs.actions,
           favorite: songs.actions?.favorite,
           queued: songs.actions?.queued,
         }
@@ -160,8 +158,7 @@ const actExtra = (action: ExtraAction): ActResult => {
   if ("hash" in action) {
     const { actions } = songs;
     if (!actions || songs.value.song?.hash !== action.hash) return STALE;
-    if (action.type === "songs.options") actions.options();
-    else if (action.type === "songs.queue") actions.addToQueue();
+    if (action.type === "songs.queue") actions.addToQueue();
     else {
       if (actions.favorite === action.favorite) return STALE;
       actions.toggleFavorite();

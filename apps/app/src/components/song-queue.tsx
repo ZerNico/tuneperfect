@@ -5,12 +5,16 @@ import IconDown from "~icons/ph/arrow-down-bold";
 import IconUp from "~icons/ph/arrow-up-bold";
 import IconCaret from "~icons/ph/caret-down-bold";
 import IconCheck from "~icons/ph/check-bold";
-import IconPlus from "~icons/ph/plus-bold";
+import IconListPlus from "~icons/ph/list-plus-bold";
+import IconMusicNotes from "~icons/ph/music-notes-fill";
 import IconRemove from "~icons/ph/x-bold";
 
 import SongCover, { SongCoverPlaceholder } from "~/components/song-cover";
 import Button from "~/components/ui/button";
 import DropdownMenu from "~/components/ui/dropdown-menu";
+import EmptyState from "~/components/ui/empty-state";
+import IconButton from "~/components/ui/icon-button";
+import SectionHeading from "~/components/ui/section-heading";
 import { t } from "~/lib/i18n";
 import { QueueContext } from "~/lib/queue";
 
@@ -25,16 +29,14 @@ export function RequestButton(props: { songId: string; title: string }) {
         <Show
           when={pending()}
           fallback={
-            <button
-              type="button"
-              class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-white/10 text-lg"
-              aria-label={t(state()?.requestMode === "open" ? "queue.addSong" : "queue.requestSong", {
+            <IconButton
+              label={t(state()?.requestMode === "open" ? "queue.addSong" : "queue.requestSong", {
                 title: props.title,
               })}
               onClick={() => void act({ type: "request", songId: props.songId })}
             >
-              <IconPlus />
-            </button>
+              <IconListPlus />
+            </IconButton>
           }
         >
           <span class="px-2 text-sm font-bold text-white/75">{t("queue.sent")}</span>
@@ -44,19 +46,32 @@ export function RequestButton(props: { songId: string; title: string }) {
   );
 }
 
-export function Label(props: { song: QueueSong; detail?: string }) {
+/** A song row's second line: the artist, and the year when there is one ("ABBA · 1976"). */
+export function byline(artist: string, year?: number | null) {
+  return year ? `${artist} · ${year}` : artist;
+}
+
+export function Label(props: { song: QueueSong & { year?: number | null }; detail?: string }) {
   const queue = useContext(QueueContext);
   return (
     <>
+      {/* USDB songs bring their cover's address. Local ones ask the game, medleys have none. */}
       <Show
-        when={!props.song.songId.startsWith("usdb:") && !props.song.songId.startsWith("medley:")}
-        fallback={<SongCoverPlaceholder class="size-11 rounded-lg" />}
+        when={
+          props.song.coverUrl || !(props.song.songId.startsWith("usdb:") || props.song.songId.startsWith("medley:"))
+        }
+        fallback={<SongCoverPlaceholder class="size-12 rounded-[8px]" />}
       >
-        <SongCover hash={props.song.songId} client={queue.client()} class="size-11 rounded-lg" />
+        <SongCover
+          hash={props.song.songId}
+          url={props.song.coverUrl}
+          client={queue.client()}
+          class="size-12 rounded-[8px]"
+        />
       </Show>
       <div class="min-w-0 grow leading-tight">
-        <p class="truncate font-bold">{props.song.title}</p>
-        <p class="truncate text-sm text-white/60">{props.song.artist}</p>
+        <p class="truncate text-[16px] font-bold">{props.song.title}</p>
+        <p class="truncate text-sm text-white/55">{byline(props.song.artist, props.song.year)}</p>
         <Show when={props.detail}>
           <p class="truncate text-sm text-white/75">{props.detail}</p>
         </Show>
@@ -95,10 +110,19 @@ export function OnlineRequests(props: { query: string; actions?: (song: QueueSon
     <div class="flex flex-col gap-1">
       <For
         each={results()}
-        fallback={<p class="py-6 text-center text-white/60">{results() ? t("songs.noResults") : "…"}</p>}
+        fallback={
+          <Show
+            when={results()}
+            fallback={
+              <For each={[0, 1, 2, 3]}>{() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}</For>
+            }
+          >
+            <EmptyState icon={<IconMusicNotes />} title={t("songs.noResults")} />
+          </Show>
+        }
       >
         {(song) => (
-          <div class="flex items-center gap-3 rounded-xl bg-white/6 p-2">
+          <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
             <Label song={song} detail={song.songId.replace("usdb:", "USDB #")} />
             <RequestButton songId={song.songId} title={song.title} />
             {props.actions?.(song)}
@@ -113,112 +137,119 @@ export function SongQueue(props: { state: QueueState }) {
   const { act } = useContext(QueueContext);
   const next = () => props.state.upcoming.find((song) => song.id === props.state.nextId);
   return (
-    <div class="flex flex-col gap-3 pb-5">
-      <Show when={props.state.current}>
-        {(song) => (
-          <div class="flex items-center gap-3">
-            <Label song={song()} detail={t("queue.current")} />
-          </div>
-        )}
-      </Show>
-      <Show when={next()}>
-        {(song) => (
-          <section class="flex flex-col gap-3 rounded-2xl bg-white/9 p-4">
-            <h2 class="text-sm font-bold text-white/70">{t("queue.upNext")}</h2>
-            <div class="flex items-center gap-3">
-              <Label song={song()} detail={song().requester} />
-            </div>
-            <Show when={song().id} keyed>
-              {(id) => <Singers id={id} state={props.state} />}
-            </Show>
-          </section>
-        )}
-      </Show>
-      <h2 class="pt-2 text-lg font-black">
-        {t("queue.title")} · {props.state.count}
-      </h2>
-      <For
-        each={props.state.upcoming}
-        keyed={(item) => item.id}
-        fallback={<p class="text-white/60">{t("queue.empty")}</p>}
-      >
-        {(item, index) => (
-          <div class="flex items-center gap-2 rounded-xl bg-white/6 p-2">
-            <Label song={item()} detail={item().available ? item().requester : t("queue.missing")} />
-            <Show when={props.state.full}>
-              <div class="flex shrink-0">
-                <button
-                  type="button"
-                  class="grid size-10 cursor-pointer place-items-center disabled:opacity-30"
-                  disabled={!index()}
-                  aria-label={t("queue.up")}
-                  onClick={() => void act({ type: "move", id: item().id, by: -1 })}
-                >
-                  <IconUp />
-                </button>
-                <button
-                  type="button"
-                  class="grid size-10 cursor-pointer place-items-center disabled:opacity-30"
-                  disabled={index() + 1 >= props.state.count}
-                  aria-label={t("queue.down")}
-                  onClick={() => void act({ type: "move", id: item().id, by: 1 })}
-                >
-                  <IconDown />
-                </button>
-                <button
-                  type="button"
-                  class="grid size-10 cursor-pointer place-items-center"
-                  aria-label={t("queue.remove")}
-                  onClick={() => void act({ type: "remove", id: item().id })}
-                >
-                  <IconRemove />
-                </button>
-              </div>
-            </Show>
-          </div>
-        )}
-      </For>
-      <Show when={props.state.count > props.state.upcoming.length}>
-        <p class="text-sm text-white/60">{t("queue.more")}</p>
-      </Show>
-      <Show when={props.state.requests.length}>
-        <h2 class="pt-2 text-lg font-black">
-          {t("queue.requests")} · {props.state.requests.length}
-        </h2>
-        <For each={props.state.requests} keyed={(item) => item.id}>
-          {(item) => (
-            <div class="flex flex-col gap-2 rounded-xl bg-white/6 p-3">
+    <div class="flex flex-col gap-6 pb-5">
+      <Show when={props.state.current || next()}>
+        <div class="flex flex-col gap-3">
+          <Show when={props.state.current}>
+            {(song) => (
               <div class="flex items-center gap-3">
-                <Label song={item()} detail={item().requester} />
+                <Label song={song()} detail={t("queue.current")} />
               </div>
-              <div class="flex gap-2">
-                <Show
-                  when={props.state.full}
-                  fallback={
-                    <Button class="h-10 grow text-sm" onClick={() => act({ type: "withdraw", id: item().id })}>
-                      {t("queue.withdraw")}
-                    </Button>
-                  }
-                >
-                  <Button
-                    class="h-10 grow px-3 text-sm"
-                    onClick={() => act({ type: "review", id: item().id, accept: false })}
-                  >
-                    {t("queue.decline")}
-                  </Button>
-                  <Button
-                    class="h-10 grow px-3 text-sm"
-                    intent="gradient"
-                    disabled={!item().available}
-                    onClick={() => act({ type: "review", id: item().id, accept: true })}
-                  >
-                    {t("queue.accept")}
-                  </Button>
+            )}
+          </Show>
+          <Show when={next()}>
+            {(song) => (
+              <section class="flex flex-col gap-3 rounded-[16px] bg-white/9 p-4">
+                <SectionHeading>{t("queue.upNext")}</SectionHeading>
+                <div class="flex items-center gap-3">
+                  <Label song={song()} detail={song().requester} />
+                </div>
+                <Show when={song().id} keyed>
+                  {(id) => <Singers id={id} state={props.state} />}
+                </Show>
+              </section>
+            )}
+          </Show>
+        </div>
+      </Show>
+      <section class="flex flex-col gap-2">
+        <SectionHeading count={props.state.count}>{t("queue.title")}</SectionHeading>
+        <div class="flex flex-col gap-1">
+          <For
+            each={props.state.upcoming}
+            keyed={(item) => item.id}
+            fallback={<EmptyState compact title={t("queue.empty")} />}
+          >
+            {(item, index) => (
+              <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
+                <Label song={item()} detail={item().available ? item().requester : t("queue.missing")} />
+                <Show when={props.state.full}>
+                  <div class="flex shrink-0">
+                    <IconButton
+                      intent="ghost"
+                      label={t("queue.up")}
+                      disabled={!index()}
+                      onClick={() => void act({ type: "move", id: item().id, by: -1 })}
+                    >
+                      <IconUp />
+                    </IconButton>
+                    <IconButton
+                      intent="ghost"
+                      label={t("queue.down")}
+                      disabled={index() + 1 >= props.state.count}
+                      onClick={() => void act({ type: "move", id: item().id, by: 1 })}
+                    >
+                      <IconDown />
+                    </IconButton>
+                    <IconButton
+                      intent="ghost"
+                      label={t("queue.remove")}
+                      onClick={() => void act({ type: "remove", id: item().id })}
+                    >
+                      <IconRemove />
+                    </IconButton>
+                  </div>
                 </Show>
               </div>
-            </div>
-          )}
-        </For>
+            )}
+          </For>
+        </div>
+        <Show when={props.state.count > props.state.upcoming.length}>
+          <p class="pt-1 text-sm text-white/60">{t("queue.more")}</p>
+        </Show>
+      </section>
+      <Show when={props.state.requests.length}>
+        <section class="flex flex-col gap-2">
+          <SectionHeading count={props.state.requests.length}>{t("queue.requests")}</SectionHeading>
+          <div class="flex flex-col gap-1">
+            <For each={props.state.requests} keyed={(item) => item.id}>
+              {(item) => (
+                <div class="flex flex-col gap-2 rounded-[12px] bg-white/6 p-2">
+                  <div class="flex items-center gap-3">
+                    <Label song={item()} detail={item().requester} />
+                  </div>
+                  <div class="flex gap-2">
+                    <Show
+                      when={props.state.full}
+                      fallback={
+                        <Button size="compact" class="grow" onClick={() => act({ type: "withdraw", id: item().id })}>
+                          {t("queue.withdraw")}
+                        </Button>
+                      }
+                    >
+                      <Button
+                        size="compact"
+                        class="grow px-3"
+                        onClick={() => act({ type: "review", id: item().id, accept: false })}
+                      >
+                        {t("queue.decline")}
+                      </Button>
+                      <Button
+                        size="compact"
+                        class="grow px-3"
+                        intent="gradient"
+                        disabled={!item().available}
+                        onClick={() => act({ type: "review", id: item().id, accept: true })}
+                      >
+                        {t("queue.accept")}
+                      </Button>
+                    </Show>
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </section>
       </Show>
     </div>
   );
@@ -252,7 +283,7 @@ function Singers(props: { state: QueueState; id: string }) {
               }
             >
               <div class="flex flex-col gap-1">
-                <span class="text-xs font-bold text-white/65">
+                <span class="text-sm font-bold text-white/70">
                   {label()} {singer()?.offline && t("queue.offline")}
                 </span>
                 <div class="flex gap-2">
@@ -286,17 +317,18 @@ function Singers(props: { state: QueueState; id: string }) {
           when={props.state.voices.length > 1}
           fallback={
             <Show when={!me()}>
-              <Button class="h-11" intent="gradient" onClick={() => volunteer(true)}>
+              <Button size="compact" intent="gradient" onClick={() => volunteer(true)}>
                 {t("queue.sing")}
               </Button>
             </Show>
           }
         >
-          <p class="text-sm font-bold">{t("queue.voice")}</p>
+          <p class="text-sm font-bold text-white/70">{t("queue.voice")}</p>
           <For each={props.state.voices}>
             {(voice, i) => (
               <Button
-                class="h-11 px-2 text-sm"
+                size="compact"
+                class="px-2"
                 intent={me()?.voice === i() ? "gradient" : "primary"}
                 onClick={() => volunteer(true, i())}
               >
@@ -306,7 +338,7 @@ function Singers(props: { state: QueueState; id: string }) {
           </For>
         </Show>
         <Show when={me()}>
-          <Button class="h-11" onClick={() => volunteer(false)}>
+          <Button size="compact" onClick={() => volunteer(false)}>
             {t("queue.sitOut")}
           </Button>
         </Show>

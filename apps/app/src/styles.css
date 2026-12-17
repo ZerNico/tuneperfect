@@ -236,6 +236,27 @@
 html,
 body {
   overscroll-behavior: none;
+  /* Never sideways: nothing on a phone screen is meant to scroll horizontally. */
+  overflow-x: clip;
+}
+
+/* Thin, translucent scrollbars that fit the dark surfaces, instead of the browser's white ones. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+}
+/* Safari doesn't support scrollbar-color yet. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.22) padding-box;
 }
 
 /* On body (not the app root) so portalled dialogs, menus and toasts get it too. */

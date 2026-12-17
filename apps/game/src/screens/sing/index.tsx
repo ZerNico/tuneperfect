@@ -34,6 +34,7 @@ import type { Song } from "~/lib/ultrastar/song";
 import { toShuffled } from "~/lib/utils/array";
 import { isDuet } from "~/lib/utils/song";
 import { firstFacetValue } from "~/lib/utils/song-facets";
+import { phoneCover } from "~/lib/webrtc/cover";
 import { collectionsStore } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 import { localStore } from "~/stores/local";
@@ -48,6 +49,7 @@ function describeSong(item: LibraryEntry): SongInfo {
   return {
     // The title ID also goes to phones. Never use a filesystem path here.
     id: item.local?.hash ?? `usdb:${entry?.songId}`,
+    ...phoneCover(item),
     artist: item.artist,
     title: item.title,
     meta: [

@@ -390,7 +390,6 @@ export function SongBrowser(props: SongBrowserProps) {
       return {
         songActions: item
           ? {
-              options: () => setOpenPanel("menu"),
               favorite: collectionsStore.favorite(item.ref),
               toggleFavorite: () => props.onToggleFavorite(item),
               queued: queueStore.queued(item.ref),
@@ -417,7 +416,15 @@ export function SongBrowser(props: SongBrowserProps) {
           },
           ...filterOptions().map((filter) => ({ ...filter, value: filterValue(currentFilters, filter.id) })),
         ],
-        song: item && info ? { hash: info.id, title: info.title, artist: info.artist } : null,
+        song:
+          item && info
+            ? {
+                hash: info.id,
+                title: info.title,
+                artist: info.artist,
+                ...(info.coverUrl ? { coverUrl: info.coverUrl } : {}),
+              }
+            : null,
         setSort: (sort) => {
           const option = sortOptions().find((candidate) => candidate === sort);
           if (!option) return STALE;

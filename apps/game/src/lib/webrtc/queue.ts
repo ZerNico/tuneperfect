@@ -13,6 +13,7 @@ import { voiceCount } from "~/lib/ultrastar/song";
 import { getVoiceName } from "~/lib/utils/song";
 import { isApiUser } from "~/lib/utils/user";
 import { watchState } from "~/lib/utils/watch-state";
+import { phoneCover } from "~/lib/webrtc/cover";
 import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
 import { queueStore } from "~/stores/queue-state";
@@ -20,9 +21,21 @@ import { songsStore } from "~/stores/songs";
 
 const member = (userId: string) => queueStore.online().find((user) => user.id === userId);
 const fullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
-const summary = (ref: SongRef): QueueSong => ({ songId: queueSongId(ref), title: ref.title, artist: ref.artist });
+const summary = (ref: SongRef): QueueSong => ({
+  songId: queueSongId(ref),
+  title: ref.title,
+  artist: ref.artist,
+  ...phoneCover(libraryStore.resolve(ref)),
+});
 function row(item: QueueItem) {
-  return { ...roundSummary(item), id: item.id, requester: item.requester, available: queueStore.playable(item) };
+  const cover = item.medley || !item.ref ? {} : phoneCover(libraryStore.resolve(item.ref));
+  return {
+    ...roundSummary(item),
+    ...cover,
+    id: item.id,
+    requester: item.requester,
+    available: queueStore.playable(item),
+  };
 }
 
 function stateFor(userId: string): QueueState {

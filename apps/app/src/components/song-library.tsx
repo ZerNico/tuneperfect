@@ -1,10 +1,14 @@
 import {
+  type GameClient,
+  LIBRARY_PAGE_LIMIT,
+  LIBRARY_QUERY_MAX_LENGTH,
+  type LibraryPageResult,
   type LibrarySongs as LibrarySongList,
   PLAYLIST_NAME_MAX_LENGTH,
   type RequestMode,
   requestModeSchema,
 } from "@tuneperfect/webrtc/contracts/game";
-import { createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import IconCaret from "~icons/ph/caret-down-bold";
 import IconOptions from "~icons/ph/dots-three-bold";
 import IconHeart from "~icons/ph/heart-bold";
@@ -16,12 +20,16 @@ import IconPlaylist from "~icons/ph/playlist-bold";
 import IconPlus from "~icons/ph/plus-bold";
 import IconRemove from "~icons/ph/x-bold";
 
+import { LoadError } from "~/components/query-boundary";
 import { OptionSheet } from "~/components/remote/extras";
 import { Label, RequestButton } from "~/components/song-queue";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
 import DropdownMenu from "~/components/ui/dropdown-menu";
+import EmptyState from "~/components/ui/empty-state";
+import { iconButtonVariants } from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
+import SectionHeading, { ControlLabel } from "~/components/ui/section-heading";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
 import { QueueContext } from "~/lib/queue";
@@ -38,7 +46,7 @@ export function SongActions(props: { songId: string; title: string; artist: stri
         trigger={
           <DropdownMenu.Trigger
             aria-label={t("library.songOptions", { title: props.title })}
-            class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-xl text-white/75 hover:bg-white/8"
+            class={iconButtonVariants({ intent: "ghost" })}
           >
             <IconOptions />
           </DropdownMenu.Trigger>
@@ -57,7 +65,7 @@ export function SongActions(props: { songId: string; title: string; artist: stri
           {t(favorite() ? "library.unfavorite" : "library.favorite")}
         </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => library.pick({ songId: props.songId, title: props.title })}>
-          <IconListPlus class="shrink-0" />
+          <IconPlaylist class="shrink-0" />
           {t("library.addToPlaylist")}
         </DropdownMenu.Item>
         <Show when={props.playlist}>
@@ -108,27 +116,19 @@ export function LibrarySongs(props: { source: string; query: string }) {
   return (
     <div class="flex flex-col gap-1 pb-5">
       <Show when={library.full() && playlist() && list()?.songs.some((song) => song.available)}>
-        <Button class="mb-2 h-11 text-sm" onClick={() => queueAll(playlist()!)}>
+        <Button size="compact" class="mb-2" onClick={() => queueAll(playlist()!)}>
           <IconListPlus />
           {t("library.queueAll")}
         </Button>
       </Show>
-      <Show
-        when={list() !== undefined}
-        fallback={<For each={[0, 1, 2, 3]}>{() => <div class="h-15 animate-pulse rounded-xl bg-white/6" />}</For>}
-      >
+      <Show when={list() !== undefined} fallback={<RowPlaceholders count={4} />}>
         <For
           each={songs()}
           keyed={(song) => song.songId}
-          fallback={
-            <div class="flex flex-col items-center gap-2 py-12 text-center text-white/50">
-              <IconMusicNotes class="text-4xl" />
-              <p>{empty()}</p>
-            </div>
-          }
+          fallback={<EmptyState icon={<IconMusicNotes />} title={empty()} />}
         >
           {(song) => (
-            <div class="flex items-center gap-2 rounded-xl bg-white/6 p-2">
+            <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
               <Label song={song()} detail={song().available ? undefined : t("queue.missing")} />
               <Show when={song().available}>
                 <RequestButton songId={song().songId} title={song().title} />
@@ -140,6 +140,154 @@ export function LibrarySongs(props: { source: string; query: string }) {
         <Show when={(list()?.count ?? 0) > (list()?.songs.length ?? 0)}>
           <p class="pt-2 text-sm text-white/60">{t("library.more")}</p>
         </Show>
+      </Show>
+    </div>
+  );
+}
+
+function RowPlaceholders(props: { count: number }) {
+  return (
+    <For each={Array.from({ length: props.count })}>
+      {() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}
+    </For>
+  );
+}
+
+/**
+ * USDB page by page: the whole catalog without a query, else what matches it. The next page loads when the end of
+ * the list comes near; a new query starts again from the first one.
+ */
+export function UsdbSongs(props: { query: string; onTotal?: (total: number) => void }) {
+  const library = useContext(LibraryContext);
+  const query = createMemo(() => props.query.trim().slice(0, LIBRARY_QUERY_MAX_LENGTH));
+  /** The songs so far; `loaded` counts the catalog rows asked for (a song in two pages shows once). */
+  const [list, setList] = createSignal<LibraryPageResult & { loaded: number }>();
+  const [busy, setBusy] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  const [near, setNear] = createSignal(false);
+  const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
+  const more = () => {
+    const page = list();
+    return !!page && page.loaded < page.total;
+  };
+
+  // Plain mirrors of the signals: a setter's value only reads back after the flush.
+  let search: { game: GameClient; query: string; controller: AbortController } | undefined;
+  let loaded = 0;
+  let inFlight = false;
+  function load(offset: number) {
+    const current = search;
+    if (!current || inFlight) return;
+    inFlight = true;
+    setBusy(true);
+    setFailed(false);
+    const { signal } = current.controller;
+    current.game.library
+      .page({ source: "usdb", query: current.query, offset, limit: LIBRARY_PAGE_LIMIT }, { signal })
+      .then(
+        (page) => {
+          if (signal.aborted) return;
+          inFlight = false;
+          const rows = offset + page.songs.length;
+          loaded = rows;
+          setList((previous) => {
+            if (!offset || !previous) return { ...page, loaded: rows };
+            // The catalog may have changed between two pages: a song never shows twice.
+            const shown = new Set(previous.songs.map((song) => song.songId));
+            const songs = [...previous.songs, ...page.songs.filter((song) => !shown.has(song.songId))];
+            return { total: page.total, songs, loaded: rows };
+          });
+          setBusy(false);
+          if (!current.query) props.onTotal?.(page.total);
+        },
+        () => {
+          if (signal.aborted) return;
+          inFlight = false;
+          setBusy(false);
+          setFailed(true);
+        },
+      );
+  }
+
+  createEffect(
+    () => ({ game: library.client(), query: query() }),
+    (next, previous) => {
+      setList(undefined);
+      setFailed(false);
+      const controller = new AbortController();
+      search = { ...next, controller };
+      loaded = 0;
+      inFlight = false;
+      // Typing waits a moment; the first page and a cleared search load at once.
+      const timer = setTimeout(() => load(0), previous && next.query ? 250 : 0);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    },
+  );
+  // Close to the end of the list (or the whole list fits on screen): the next page.
+  createEffect(
+    () => sentinel(),
+    (element) => {
+      if (!element) return;
+      const observer = new IntersectionObserver(([entry]) => setNear(!!entry?.isIntersecting), {
+        rootMargin: "0px 0px 800px 0px",
+      });
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        setNear(false);
+      };
+    },
+  );
+  createEffect(
+    () => near() && more() && !busy() && !failed(),
+    (next) => {
+      if (next) load(loaded);
+    },
+  );
+
+  return (
+    <div class="flex flex-col gap-1 pb-5">
+      <Show
+        when={list()}
+        fallback={
+          <Show when={failed()} fallback={<RowPlaceholders count={4} />}>
+            <LoadError message={t("songs.usdbFailed")} onRetry={() => load(0)} />
+          </Show>
+        }
+      >
+        {(page) => (
+          <>
+            <For
+              each={page().songs}
+              keyed={(song) => song.songId}
+              fallback={
+                <EmptyState icon={<IconMusicNotes />} title={t(query() ? "songs.noResults" : "songs.usdbEmpty")} />
+              }
+            >
+              {(song) => (
+                <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
+                  <Label song={song()} detail={song().available ? undefined : t("queue.missing")} />
+                  <Show when={song().available}>
+                    <RequestButton songId={song().songId} title={song().title} />
+                  </Show>
+                  <SongActions songId={song().songId} title={song().title} artist={song().artist} />
+                </div>
+              )}
+            </For>
+            <Show when={more()}>
+              <div ref={setSentinel} class="flex flex-col gap-1">
+                <Show when={failed()} fallback={<RowPlaceholders count={2} />}>
+                  <Button size="compact" class="mt-2" onClick={() => load(loaded)}>
+                    {t("error.retry")}
+                  </Button>
+                </Show>
+              </div>
+            </Show>
+          </>
+        )}
       </Show>
     </div>
   );
@@ -200,7 +348,9 @@ export function PlaylistSheet() {
                   )}
                 </For>
               </div>
-              <h3 class="pt-1 text-sm font-bold text-white/60">{t("library.newPlaylist")}</h3>
+              <SectionHeading level={3} class="pt-1">
+                {t("library.newPlaylist")}
+              </SectionHeading>
             </>
           )}
         </Show>
@@ -243,10 +393,11 @@ export function QueueControls() {
   return (
     <Show when={library.state()?.full && library.state()}>
       {(state) => (
-        <section class="flex flex-col gap-3 rounded-2xl bg-white/9 p-4">
+        <section class="flex flex-col gap-3 rounded-[16px] bg-white/9 p-4">
           <div class="grid grid-cols-2 gap-2">
             <Button
-              class="h-11 px-3 text-sm"
+              size="compact"
+              class="px-3"
               intent="gradient"
               disabled={!state().canStart}
               onClick={() => start(false)}
@@ -254,7 +405,7 @@ export function QueueControls() {
               <IconPlay />
               {t("library.startQueue")}
             </Button>
-            <Button class="h-11 px-3 text-sm" disabled={!state().canMedley} onClick={() => start(true)}>
+            <Button size="compact" class="px-3" disabled={!state().canMedley} onClick={() => start(true)}>
               {t("library.playMedley")}
             </Button>
           </div>
@@ -269,9 +420,7 @@ export function QueueControls() {
                 onClick={() => setSheet(true)}
               >
                 <span class="flex min-w-0 grow flex-col leading-tight">
-                  <span class="text-[11px] font-bold tracking-[0.1em] text-white/45 uppercase">
-                    {t("library.requests.title")}
-                  </span>
+                  <ControlLabel>{t("library.requests.title")}</ControlLabel>
                   <span class="truncate font-bold">{t(`library.requests.${current()}`)}</span>
                 </span>
                 <IconCaret class="shrink-0 text-white/60" />
