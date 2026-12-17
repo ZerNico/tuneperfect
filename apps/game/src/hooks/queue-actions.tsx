@@ -5,6 +5,7 @@ import { confirmMedley, confirmNewSession, showQueue } from "~/components/queue/
 import { t } from "~/lib/i18n";
 import type { SongRef } from "~/lib/library/types";
 import { hasPhoneSlots, singerSpots } from "~/lib/phone-mic/spots";
+import { seatedLineup } from "~/lib/queue/lineup";
 import type { QueueItem, QueueOrigin } from "~/lib/queue/session";
 import { notify } from "~/lib/toast";
 import type { Song } from "~/lib/ultrastar/song";
@@ -12,8 +13,6 @@ import { libraryStore } from "~/stores/library";
 import { queueStore } from "~/stores/queue-state";
 import { medleyRound, roundStore, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";
-
-export { queueStore };
 
 export function checkSpots() {
   if (singerSpots().length) return true;
@@ -47,13 +46,7 @@ export function useQueueActions() {
     if (!song || songs.length !== (item.medley?.length ?? 1)) return false;
     const { lineup, singers, players } = queueStore.lineupFor(item, song);
     if (!players.length || queueStore.next() !== item) return false;
-    if (
-      !queueStore.play(
-        item.id,
-        lineup.map((slot, i) => singers[i] && slot),
-      )
-    )
-      return false;
+    if (!queueStore.play(item.id, seatedLineup(lineup, singers))) return false;
     try {
       startRound({
         songs: item.medley ? medleyRound(songs, players, "short") : [{ song, players, mode: "single", length: "full" }],

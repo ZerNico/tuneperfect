@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
 import {
   type Accessor,
   createEffect,
@@ -191,7 +192,11 @@ export function SongBrowser(props: SongBrowserProps) {
     const next = pools[(index + direction + pools.length) % pools.length];
     if (next) collectionsStore.setPool(next.id);
   };
-  const collection = () => !["local", "mixed", "usdb"].includes(pool());
+  /** A saved collection: favorites, recently played or a playlist. */
+  const collection = () => {
+    const id = pool();
+    return id === "favorites" || id === "recent" || playlistIdOf(id) !== undefined;
+  };
   const openQueue = () => {
     setOpenPanel(null);
     props.onQueue();

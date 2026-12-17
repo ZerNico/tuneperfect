@@ -2,9 +2,9 @@ import type { RequestMode } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal, flush } from "solid-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useQueueActions } from "~/hooks/queue-actions";
 import { calculatePlayerResults, tracksHighscore } from "~/lib/game/round-totals";
 import type { SongRef } from "~/lib/library/types";
-import { useQueueActions } from "~/stores/queue";
 import { queueStore, useQueueHost } from "~/stores/queue-state";
 import { roundStore, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";

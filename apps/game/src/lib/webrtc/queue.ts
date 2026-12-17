@@ -7,14 +7,15 @@ import {
 } from "@tuneperfect/webrtc/contracts/game";
 
 import { t } from "~/lib/i18n";
-import { reference } from "~/lib/library/catalog";
-import type { SongRef } from "~/lib/library/types";
+import { resolveSongId } from "~/lib/library/song-id";
+import { songIdOf, type SongRef } from "~/lib/library/types";
 import { phoneMics } from "~/lib/phone-mic";
 import { singerSpots } from "~/lib/phone-mic/spots";
 import { singerId } from "~/lib/queue/lineup";
-import { type QueueItem, queueSongId } from "~/lib/queue/session";
+import type { QueueItem } from "~/lib/queue/session";
 import { roundSummary } from "~/lib/queue/summary";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
+import { canControl, isMember, lobbyMember } from "~/lib/remote/access";
 import { voiceCount } from "~/lib/ultrastar/song";
 import { getVoiceName } from "~/lib/utils/song";
 import { isApiUser } from "~/lib/utils/user";
@@ -23,12 +24,9 @@ import { phoneCover } from "~/lib/webrtc/cover";
 import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
 import { queueStore } from "~/stores/queue-state";
-import { songsStore } from "~/stores/songs";
 
-const member = (userId: string) => queueStore.online().find((user) => user.id === userId);
-const fullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
 const summary = (ref: SongRef): QueueSong => ({
-  songId: queueSongId(ref),
+  songId: songIdOf(ref),
   title: ref.title,
   artist: ref.artist,
   ...phoneCover(libraryStore.resolve(ref)),
@@ -45,7 +43,7 @@ function row(item: QueueItem) {
 }
 
 function stateFor(userId: string): QueueState {
-  if (!member(userId))
+  if (!isMember(userId))
     return {
       full: false,
       requestMode: "disabled",
@@ -59,7 +57,7 @@ function stateFor(userId: string): QueueState {
       players: [],
       spots: [],
     };
-  const full = fullControl(userId);
+  const full = canControl(userId);
   const { current, upcoming, requests } = queueStore.state();
   const next = queueStore.next();
   const song = next && queueStore.chart(next);
@@ -120,7 +118,7 @@ export function watchQueue(userId: string, signal?: AbortSignal) {
 }
 
 export function searchQueue(userId: string, query: string) {
-  if (!member(userId)) return [];
+  if (!isMember(userId)) return [];
   return libraryStore
     .search("usdb", query.trim())
     .slice(0, 30)
@@ -128,31 +126,23 @@ export function searchQueue(userId: string, query: string) {
     .map((entry) => summary(entry.ref));
 }
 
-function lookup(id: string) {
-  if (/^usdb:\d{1,10}$/.test(id)) {
-    return libraryStore.resolve({ source: "usdb", songId: Number(id.slice(5)), artist: "", title: "" });
-  }
-  const song = songsStore.songsByHash().get(id);
-  return song && libraryStore.resolve(reference(song));
-}
-
 /** Never trust the phone's last view or let it choose the requesting/volunteering user. */
 export function dispatchQueue(userId: string, action: QueueAction): ActResult {
-  const user = member(userId);
+  const user = lobbyMember(userId);
   if (!user) return NOT_ALLOWED;
   const result = (changed: boolean) => (changed ? OK : STALE);
   if (action.type === "request") {
-    const mode = fullControl(userId) ? "control" : lobbyStore.requestMode();
+    const mode = canControl(userId) ? "control" : lobbyStore.requestMode();
     if (mode === "disabled") return NOT_ALLOWED;
-    const entry = lookup(action.songId);
-    if (!entry || !libraryStore.playable(entry) || queueSongId(entry.ref) !== action.songId) return UNAVAILABLE;
+    const entry = resolveSongId(action.songId);
+    if (!entry || !libraryStore.playable(entry) || songIdOf(entry.ref) !== action.songId) return UNAVAILABLE;
     return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode));
   }
   if (action.type === "withdraw") return result(queueStore.review(action.id, false, userId));
   const next = queueStore.next();
   if (action.type === "volunteer")
     return result(!!next && action.id === next.id && queueStore.volunteer(next, user, action.sing, action.voice));
-  if (!fullControl(userId)) return NOT_ALLOWED;
+  if (!canControl(userId)) return NOT_ALLOWED;
   switch (action.type) {
     case "review":
       return result(queueStore.review(action.id, action.accept));

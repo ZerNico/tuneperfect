@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconCloud from "~icons/ph/cloud-fill";
@@ -24,8 +25,9 @@ import ChipButton from "~/components/ui/chip-button";
 import { createDelayedVisibility } from "~/hooks/delayed-visibility";
 import { keyMode, useNavigation } from "~/hooks/navigation";
 import { createPreviewSlots } from "~/hooks/preview-slots";
+import { checkSpots, useQueueActions } from "~/hooks/queue-actions";
 import { t } from "~/lib/i18n";
-import type { LibraryEntry } from "~/lib/library/types";
+import { type LibraryEntry, songIdOf } from "~/lib/library/types";
 import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { roundSummary } from "~/lib/queue/summary";
 import { playSound } from "~/lib/sound";
@@ -38,7 +40,7 @@ import { phoneCover } from "~/lib/webrtc/cover";
 import { collectionsStore } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 import { localStore } from "~/stores/local";
-import { checkSpots, queueStore, useQueueActions } from "~/stores/queue";
+import { queueStore } from "~/stores/queue-state";
 import { selectionStore } from "~/stores/selection";
 import { settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
@@ -48,7 +50,7 @@ function describeSong(item: LibraryEntry): SongInfo {
   const entry = item.online;
   return {
     // The title ID also goes to phones. Never use a filesystem path here.
-    id: item.local?.hash ?? `usdb:${entry?.songId}`,
+    id: songIdOf(item.ref),
     ...phoneCover(item),
     artist: item.artist,
     title: item.title,
@@ -80,7 +82,7 @@ const PREFETCH_MS = 1000;
 export default function SingScreen() {
   const navigate = useNavigate();
   const queue = useQueueActions();
-  useRemoteQueueStart({ enabled: () => true, loading: queue.loading, next: queue.next, medley: queue.playMedley });
+  useRemoteQueueStart({ loading: queue.loading, next: queue.next, medley: queue.playMedley });
   const selection = createSongSelection();
   const current = selection.selected;
   const [loading, setLoading] = createSignal<LibraryEntry>();
@@ -196,8 +198,8 @@ export default function SingScreen() {
     const pool = libraryStore.pool();
     if (pool === "local") return false;
     if (pool === "mixed" || pool === "usdb") return true;
-    if (pool.startsWith("playlist:"))
-      return collectionsStore.playlist(pool.slice(9))?.songs.some((ref) => ref.source === "usdb");
+    const playlist = playlistIdOf(pool);
+    if (playlist !== undefined) return collectionsStore.playlist(playlist)?.songs.some((ref) => ref.source === "usdb");
     if (pool === "favorites") return collectionsStore.favorites().some((ref) => ref.source === "usdb");
     return collectionsStore.recent().some((entry) => entry.ref.source === "usdb");
   });
@@ -216,7 +218,7 @@ export default function SingScreen() {
     if (libraryStore.entries(pool).length) return t("online.noResults");
     if (pool === "favorites") return t("library.emptyFavorites");
     if (pool === "recent") return t("library.emptyRecent");
-    if (pool.startsWith("playlist:")) return t("library.emptyPlaylist");
+    if (playlistIdOf(pool) !== undefined) return t("library.emptyPlaylist");
     if (pool === "local") return t(songsStore.hasSongFolders() ? "library.checkFolders" : "library.addFolder");
     return libraryStore.statusMessage() ?? t("online.noResults");
   };

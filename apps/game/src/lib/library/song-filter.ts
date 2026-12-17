@@ -1,3 +1,5 @@
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
+
 import type { SongFilters, SongLike, SongTypeFilter, SortOption } from "~/hooks/use-song-filter";
 import { t } from "~/lib/i18n";
 import type { SongPool } from "~/lib/library/types";
@@ -12,7 +14,7 @@ import { facetKeys, formatDecade, getFacets, normalizeText, typeLabel } from "~/
 export const poolSorts = (pool: SongPool): SortOption[] =>
   pool === "usdb"
     ? ["views", "artist", "title", "year"]
-    : pool === "recent" || pool.startsWith("playlist:")
+    : pool === "recent" || playlistIdOf(pool) !== undefined
       ? ["order", "artist", "title", "year"]
       : ["artist", "title", "year", "date"];
 

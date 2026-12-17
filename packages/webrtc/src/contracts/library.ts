@@ -1,7 +1,7 @@
 import { eventIterator, oc } from "@orpc/contract";
 import * as v from "valibot";
 
-import { requestModeSchema } from "./queue";
+import { requestModeSchema, SEARCH_MAX_LENGTH } from "./queue";
 
 /**
  * The TV's saved collections (favorites, recently played, playlists) and what full-control phones may change about
@@ -16,7 +16,7 @@ export const PLAYLIST_NAME_MAX_LENGTH = 80;
 /** The most songs one `page` sends. */
 export const LIBRARY_PAGE_LIMIT = 50;
 /** The longest search text a `page` takes, the same as `queue.search`. */
-export const LIBRARY_QUERY_MAX_LENGTH = 120;
+export const LIBRARY_QUERY_MAX_LENGTH = SEARCH_MAX_LENGTH;
 /** The longest sort id a `page` takes. Games list the ones a source has on its first page. */
 export const LIBRARY_SORT_MAX_LENGTH = 32;
 /** The filters a `page` takes, as in the TV's song select. */
@@ -25,6 +25,13 @@ export const LIBRARY_FILTER_IDS = ["type", "decade", "genre", "language", "editi
 export const LIBRARY_FILTER_MAX_LENGTH = 200;
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
+const PLAYLIST_PREFIX = "playlist:";
+/** The source id of a playlist, as phones and the TV's song select name it. */
+export const playlistSource = (id: string) => `${PLAYLIST_PREFIX}${id}`;
+/** The playlist a source id names, or undefined for any other source. */
+export const playlistIdOf = (source: string) =>
+  source.startsWith(PLAYLIST_PREFIX) ? source.slice(PLAYLIST_PREFIX.length) : undefined;
+
 /** `local`, `usdb`, `mixed`, `favorites`, `recent` or `playlist:<id>`. */
 const sourceId = v.pipe(v.string(), v.minLength(1), v.maxLength(140));
 

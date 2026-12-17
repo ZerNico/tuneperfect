@@ -1,0 +1,112 @@
+import { LIBRARY_FILTER_IDS, type LibraryFilterId, type LibraryPageFilters } from "@tuneperfect/webrtc/contracts/game";
+import { createMemo, createSignal, useContext } from "solid-js";
+
+import type { PageInfo } from "~/components/song-library";
+import type { SourceOption } from "~/components/source-sheet";
+import { t } from "~/lib/i18n";
+import { LibraryContext } from "~/lib/library";
+import { QueueContext } from "~/lib/queue";
+
+/** A filter-free source, the same object every time, so the list doesn't load again for a new empty one. */
+const NO_FILTERS: LibraryPageFilters = {};
+
+/** `filters` with filter `id` set to `value`, or without it for null. */
+const withFilter = (filters: LibraryPageFilters, id: string, value: string | null): LibraryPageFilters => {
+  if (!LIBRARY_FILTER_IDS.includes(id as LibraryFilterId)) return filters;
+  const next: Record<string, string> = { ...filters };
+  if (value === null) delete next[id];
+  else next[id] = value;
+  return next as LibraryPageFilters;
+};
+
+interface Source extends SourceOption {
+  playlist?: boolean;
+}
+
+/** What a paged source keeps while the page is open: what its first page said, its size, the sort and filters picked. */
+interface PagedState {
+  info?: PageInfo;
+  count?: number;
+  sort?: string;
+  filters?: LibraryPageFilters;
+}
+
+/**
+ * Where the Songs page's songs come from: the game's own, USDB, then the TV's favorites, recently played and playlists
+ * (only games with the library send those). Games with the library page through every source, which searches, filters
+ * and sorts it like the TV; each source keeps its own sort and filters (their values differ).
+ */
+export function createSongSources(options: {
+  /** How many local songs an older game sent, once loaded. */
+  legacyCount: () => number | undefined;
+}) {
+  const queue = useContext(QueueContext);
+  const library = useContext(LibraryContext);
+  const [source, setSource] = createSignal("local");
+  const [paged, setPaged] = createSignal<Record<string, PagedState>>({});
+  const stateOf = (id: string): PagedState => paged()[id] ?? {};
+  const update = (id: string, change: (state: PagedState) => PagedState) =>
+    setPaged((all) => ({ ...all, [id]: change(all[id] ?? {}) }));
+
+  const usdbAvailable = () => !!queue.state()?.online;
+  const localCount = () => (library.supported() ? stateOf("local").count : options.legacyCount());
+
+  const sources = createMemo((): Source[] => [
+    { value: "local", label: t("queue.local"), count: localCount() },
+    ...(usdbAvailable() ? [{ value: "usdb", label: "USDB", count: stateOf("usdb").count }] : []),
+    ...(library.state()?.sources ?? []).map((item) => ({
+      value: item.id,
+      label: item.kind === "playlist" ? item.name : t(`library.${item.kind}`),
+      count: item.count,
+      playlist: item.kind === "playlist",
+    })),
+  ]);
+  // A source that's gone (USDB went offline, a deleted playlist) falls back to the local songs.
+  const active = () => (queue.supported() && sources().some((item) => item.value === source()) ? source() : "local");
+  const current = () => sources().find((item) => item.value === active()) ?? sources()[0]!;
+  /** The source the game pages, or null for older games (their local list and USDB search). */
+  const pagedSource = () => (library.supported() ? active() : null);
+  const pagedState = () => {
+    const id = pagedSource();
+    return id ? stateOf(id) : undefined;
+  };
+
+  return {
+    sources,
+    active,
+    current,
+    pagedSource,
+    usdbAvailable,
+    online: () => active() === "usdb",
+    local: () => active() === "local",
+    pick: (value: string) => {
+      setSource(value);
+      window.scrollTo(0, 0);
+    },
+
+    /** The paged source's first page: its sorts and filters. */
+    info: () => pagedState()?.info,
+    /** The sort picked here for a paged source, none for its default. */
+    sortOf: (id: string) => stateOf(id).sort,
+    filters: () => pagedState()?.filters ?? NO_FILTERS,
+    /** What a paged source's first page said, each time it loads. Only a page of the whole source tells its size. */
+    onInfo: (id: string) => (info: PageInfo, search: { query: string; filtered: boolean }) =>
+      update(id, (state) => ({ ...state, info, ...(!search.query && !search.filtered ? { count: info.total } : {}) })),
+    pickSort: (value: string) => {
+      const id = pagedSource();
+      if (!id) return;
+      update(id, (state) => ({ ...state, sort: value }));
+      window.scrollTo(0, 0);
+    },
+    setFilter: (filter: string, value: string | null) => {
+      const id = pagedSource();
+      if (!id) return;
+      update(id, (state) => ({ ...state, filters: withFilter(state.filters ?? NO_FILTERS, filter, value) }));
+      window.scrollTo(0, 0);
+    },
+    /** A saved list's size from the TV, so the loaded rows reload in place when a song is added or removed elsewhere. */
+    savedCount: (id: string) => library.state()?.sources.find((item) => item.id === id)?.count,
+  };
+}
+
+export type SongSources = ReturnType<typeof createSongSources>;

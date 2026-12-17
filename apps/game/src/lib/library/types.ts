@@ -22,6 +22,15 @@ export function songKey(ref: SongRef) {
   return ref.source === "local" ? `local:${ref.txtPath}` : `usdb:${ref.songId}`;
 }
 
+/** A song's public id, as phones and the queue know it: a local song's hash or `usdb:<number>`. Never a path. */
+export const songIdOf = (ref: SongRef) => (ref.source === "local" ? ref.hash : `usdb:${ref.songId}`);
+
+/** The song a public id (`songIdOf`) names: a USDB song or, for anything else, a local hash. */
+export function parseSongId(id: string): { source: "usdb"; songId: number } | { source: "local"; hash: string } {
+  const usdb = /^usdb:(\d{1,10})$/.exec(id);
+  return usdb ? { source: "usdb", songId: Number(usdb[1]) } : { source: "local", hash: id };
+}
+
 export interface LibraryEntry extends SongLike {
   key: string;
   ref: SongRef;

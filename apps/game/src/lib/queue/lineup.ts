@@ -38,3 +38,10 @@ export function assignSinger(lineup: Lineup, index: number, spot: Spot, singer: 
   next[index] = { id, kind: spot.kind, voice: singer.voice };
   return next;
 }
+
+/** `lineup` without the slots whose singer `resolveLineup` couldn't seat anymore (a removed mic or player). */
+export const seatedLineup = (lineup: Lineup, singers: (Singer | undefined)[]): Lineup =>
+  lineup.map((slot, i) => singers[i] && slot);
+
+/** The singers to prefill for the next songs: who sang where, not their duet parts. */
+export const carriedLineup = (lineup: Lineup): Lineup => lineup.map((slot) => slot && { id: slot.id, kind: slot.kind });

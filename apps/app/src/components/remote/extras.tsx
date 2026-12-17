@@ -1,11 +1,8 @@
 import { Dynamic, type JSX } from "@solidjs/web";
 import { type Extras, TEXT_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
-import { type Component, createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import IconBooks from "~icons/ph/books-bold";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, useContext } from "solid-js";
 import IconCaretDown from "~icons/ph/caret-down-bold";
 import IconCheck from "~icons/ph/check-bold";
-import IconClock from "~icons/ph/clock-counter-clockwise-bold";
-import IconGlobe from "~icons/ph/globe-bold";
 import IconHeart from "~icons/ph/heart-bold";
 import IconHeartFill from "~icons/ph/heart-fill";
 import IconListPlus from "~icons/ph/list-plus-bold";
@@ -14,21 +11,21 @@ import IconMusicNotes from "~icons/ph/music-notes-fill";
 import IconPlaylist from "~icons/ph/playlist-bold";
 import IconSliders from "~icons/ph/sliders-horizontal-bold";
 import IconSortAscending from "~icons/ph/sort-ascending-bold";
-import IconVinyl from "~icons/ph/vinyl-record-bold";
 import IconX from "~icons/ph/x-bold";
 
 import SongCover from "~/components/song-cover";
 import { PlaylistSheet } from "~/components/song-library";
+import SourceSheet, { sourceIcon } from "~/components/source-sheet";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
+import RowButton, { CountBadge } from "~/components/ui/row-button";
 import SectionHeading from "~/components/ui/section-heading";
 import { useGameConnection } from "~/contexts/game-client";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
-import { createLibrary, LibraryContext } from "~/lib/library";
+import { LibraryContext } from "~/lib/library";
 import { useRemote } from "~/lib/remote";
 
-type Icon = Component<{ class?: string }>;
 type TextExtra = NonNullable<Extras["text"]>;
 type SongsExtra = NonNullable<Extras["songs"]>;
 
@@ -137,23 +134,6 @@ export function TextExtraField(props: {
   );
 }
 
-/** Where the TV's songs come from, by the game's pool ids. Unknown ones (a newer game) get the books. */
-const POOLS: { id: string; icon: Icon }[] = [
-  { id: "local", icon: IconVinyl },
-  { id: "mixed", icon: IconBooks },
-  { id: "usdb", icon: IconGlobe },
-  { id: "favorites", icon: IconHeart },
-  { id: "recent", icon: IconClock },
-];
-const PLAYLIST_POOL = "playlist:";
-const poolIcon = (id: string | null | undefined): Icon =>
-  id?.startsWith(PLAYLIST_POOL) ? IconPlaylist : (POOLS.find((pool) => pool.id === id)?.icon ?? IconBooks);
-/** Known pools in a fixed order, then any the app doesn't know yet. */
-const poolRank = (id: string) => {
-  const index = POOLS.findIndex((pool) => pool.id === id);
-  return index === -1 ? POOLS.length : index;
-};
-
 /**
  * The song select: the song on the TV with what you can do with it, its search (typed here, in a chosen
  * field), and where its songs come from, its sort and filters, each picked in a sheet. Active filters stay
@@ -205,19 +185,21 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
         <Show when={pool()}>
           {(source) => (
             <RowButton
+              sheet
               class="grow justify-start"
               label={`${t("remote.songs.source")}: ${labelOf(source().options, source().value)}`}
               onClick={() => setSheet("source")}
             >
-              <Dynamic component={poolIcon(source().value)} class="shrink-0 text-lg text-yellow-300" />
+              <Dynamic component={sourceIcon(source().value)} class="shrink-0 text-lg text-yellow-300" />
               <span class="min-w-0 grow truncate text-start">{labelOf(source().options, source().value)}</span>
               <IconCaretDown class="shrink-0 text-xs text-white/60" />
             </RowButton>
           )}
         </Show>
         <RowButton
+          sheet
           class={cn({ "grow justify-start": !pool() })}
-          label={`${t("remote.songs.sort")}: ${sortLabel()}`}
+          label={`${t("songs.sortBy")}: ${sortLabel()}`}
           onClick={() => setSheet("sort")}
         >
           <IconSortAscending class="shrink-0 text-lg" />
@@ -225,14 +207,13 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
         </RowButton>
         <Show when={filters().length > 0}>
           <RowButton
-            label={active().length > 0 ? `${t("remote.songs.filters")}: ${active().length}` : t("remote.songs.filters")}
+            sheet
+            label={active().length > 0 ? `${t("songs.filters")}: ${active().length}` : t("songs.filters")}
             onClick={() => setSheet("filters")}
           >
             <IconSliders class="shrink-0 text-lg" />
             <Show when={active().length > 0}>
-              <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[6px] bg-white px-1 text-xs font-black text-slate-900 tabular-nums">
-                {active().length}
-              </span>
+              <CountBadge count={active().length} />
             </Show>
           </RowButton>
         </Show>
@@ -265,7 +246,7 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
       </Show>
       <Show when={sheet() === "sort"}>
         <OptionSheet
-          title={t("remote.songs.sort")}
+          title={t("songs.sortBy")}
           options={props.songs.sorts}
           value={props.songs.sort}
           onPick={(sort) => void remote.act({ type: "songs.sort", surface: surface(), sort })}
@@ -275,6 +256,8 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
       <Show when={sheet() === "source" && pool()}>
         {(source) => (
           <SourceSheet
+            title={t("remote.songs.source")}
+            accent="yellow"
             options={source().options}
             value={source().value}
             onPick={(value) => setFilter("pool", value)}
@@ -299,7 +282,7 @@ const labelOf = (options: { value: string; label: string }[], value: string | nu
 function SongCard(props: { songs: SongsExtra }) {
   const remote = useRemote();
   // Saving the TV's song to a playlist, like on the Songs page. Only games with the library answer.
-  const library = createLibrary();
+  const library = useContext(LibraryContext);
   const client = useGameConnection();
   const hasActions = () => props.songs.favorite !== undefined || props.songs.queued !== undefined || library.full();
   /** Whether the last song had buttons: while nothing matches, the card keeps their room, so nothing below moves. */
@@ -342,7 +325,7 @@ function SongCard(props: { songs: SongsExtra }) {
               <div class="flex gap-1.5">
                 <Show when={props.songs.favorite !== undefined}>
                   <SongButton
-                    label={t(props.songs.favorite ? "remote.songs.unfavorite" : "remote.songs.favorite")}
+                    label={t(props.songs.favorite ? "library.unfavorite" : "library.favorite")}
                     pressed={props.songs.favorite}
                     onClick={() =>
                       void remote.act({
@@ -388,9 +371,7 @@ function SongCard(props: { songs: SongsExtra }) {
           </>
         )}
       </Show>
-      <LibraryContext value={library}>
-        <PlaylistSheet />
-      </LibraryContext>
+      <PlaylistSheet />
     </div>
   );
 
@@ -417,90 +398,6 @@ function SongButton(props: {
       onClick={() => props.onClick()}
     >
       {props.children}
-    </button>
-  );
-}
-
-/** A 44px setting in the row under the search: tapping opens its sheet. */
-function RowButton(props: { label: string; class?: string; onClick: () => void; children: JSX.Element }) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={props.label}
-      class={cn(
-        "flex h-11 min-w-0 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-white/8 px-3 text-sm font-bold transition-[scale,background-color] select-none hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.97]",
-        props.class,
-      )}
-      onClick={() => props.onClick()}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-/**
- * Where the TV's songs come from, as the game offers them: its own pools first (local, with USDB, USDB, favorites,
- * recently played), then its playlists under their own heading. Picking one changes the TV's song list.
- */
-function SourceSheet(props: {
-  options: { value: string; label: string }[];
-  value: string | null;
-  onPick: (value: string) => void;
-  onClose: () => void;
-}) {
-  const pools = () =>
-    props.options
-      .filter((option) => !option.value.startsWith(PLAYLIST_POOL))
-      .toSorted((a, b) => poolRank(a.value) - poolRank(b.value));
-  const playlists = () => props.options.filter((option) => option.value.startsWith(PLAYLIST_POOL));
-  const pick = (value: string) => {
-    props.onPick(value);
-    props.onClose();
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("remote.songs.source")}>
-      <div class="-mx-2 flex flex-col gap-1">
-        <For each={pools()} keyed={(option) => option.value}>
-          {(option) => <SourceRow option={option()} selected={option().value === props.value} onPick={pick} />}
-        </For>
-        <Show when={playlists().length > 0}>
-          <SectionHeading level={3} class="mt-2 border-t border-white/10 px-3 pt-4 pb-1">
-            {t("library.playlists")}
-          </SectionHeading>
-          <For each={playlists()} keyed={(option) => option.value}>
-            {(option) => <SourceRow option={option()} selected={option().value === props.value} onPick={pick} />}
-          </For>
-        </Show>
-      </div>
-    </Dialog>
-  );
-}
-
-function SourceRow(props: {
-  option: { value: string; label: string };
-  selected: boolean;
-  onPick: (value: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      class={cn(
-        "flex min-h-13 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8",
-        { "bg-white/10": props.selected },
-      )}
-      aria-pressed={props.selected ? "true" : "false"}
-      onClick={() => props.onPick(props.option.value)}
-    >
-      <Dynamic
-        component={poolIcon(props.option.value)}
-        class={cn("shrink-0 text-xl", props.selected ? "text-yellow-300" : "text-white/60")}
-      />
-      <span class="min-w-0 grow truncate">{props.option.label}</span>
-      <Show when={props.selected}>
-        <IconCheck class="shrink-0 text-yellow-300" />
-      </Show>
     </button>
   );
 }
@@ -559,7 +456,7 @@ export function FilterSheet(props: {
   const anyActive = () => props.filters.some((item) => item.value !== null);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("remote.songs.filters")}>
+    <Dialog open onOpenChange={(open) => !open && props.onClose()} title={t("songs.filters")}>
       <div class="flex flex-col gap-4">
         <For each={props.filters}>
           {(item) => (

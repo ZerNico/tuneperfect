@@ -1,4 +1,5 @@
 import { Dynamic, type JSX } from "@solidjs/web";
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import IconOpen from "~icons/ph/caret-right-bold";
 import IconCheck from "~icons/ph/check-bold";
@@ -27,9 +28,8 @@ import { libraryStore } from "~/stores/library";
 /** A local-only playlist or favorites list should never wait for the USDB catalog. */
 function includesUsdb(source: SongPool) {
   if (source === "favorites") return collectionsStore.favorites().some((ref) => ref.source === "usdb");
-  if (source.startsWith("playlist:")) {
-    return collectionsStore.playlist(source.slice("playlist:".length))?.songs.some((ref) => ref.source === "usdb");
-  }
+  const playlist = playlistIdOf(source);
+  if (playlist !== undefined) return collectionsStore.playlist(playlist)?.songs.some((ref) => ref.source === "usdb");
   return source === "usdb" || source === "mixed";
 }
 
@@ -151,7 +151,8 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
     );
     const heading = (id: SongPool, index: number) => {
       if (id === "favorites") return t("library.saved");
-      if (id.startsWith("playlist:") && !options()[index - 1]?.startsWith("playlist:")) return t("library.playlists");
+      if (playlistIdOf(id) !== undefined && playlistIdOf(options()[index - 1] ?? "") === undefined)
+        return t("library.playlists");
       return null;
     };
     return (
@@ -160,8 +161,10 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
         <div class="styled-scrollbars flex min-h-0 flex-col gap-1.5 overflow-y-auto pr-2">
           <For each={options()}>
             {(id, index) => {
-              const playlist = () =>
-                id.startsWith("playlist:") ? collectionsStore.playlist(id.slice("playlist:".length)) : undefined;
+              const playlist = () => {
+                const list = playlistIdOf(id);
+                return list === undefined ? undefined : collectionsStore.playlist(list);
+              };
               return (
                 <>
                   <Show when={heading(id, index())}>

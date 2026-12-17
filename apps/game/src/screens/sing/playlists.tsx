@@ -1,4 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/solid-router";
+import { playlistSource } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import IconMove from "~icons/ph/arrows-down-up-bold";
 import IconCards from "~icons/ph/cards-fill";
@@ -35,17 +36,18 @@ import { namePlaylist, slotSummary, songCount } from "~/components/playlists/pic
 import { findReplacement } from "~/components/playlists/replacement";
 import { Rows, SongLabel } from "~/components/playlists/rows";
 import { addSongs, usdbNotice } from "~/components/playlists/search";
-import { playableRefs, playlistSlots, sameSlot, type Slot } from "~/components/playlists/slots";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
 import ChipButton from "~/components/ui/chip-button";
 import KeyGlyph from "~/components/ui/key-glyph";
 import { createListNavigation } from "~/hooks/list-navigation";
 import { useNavigation } from "~/hooks/navigation";
+import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
-import type { Playlist } from "~/lib/library/types";
+import { playableRefs, playlistSlots, sameSlot, type Slot } from "~/lib/library/slots";
+import type { Playlist, SongPool } from "~/lib/library/types";
 import { playlistQueueRefs, queuePlaylist } from "~/lib/queue/playlist";
 import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { playSound } from "~/lib/sound";
@@ -53,7 +55,7 @@ import { notify } from "~/lib/toast";
 import { reordered, toShuffled } from "~/lib/utils/array";
 import { collectionsStore, keyOf } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
-import { queueStore, useQueueActions } from "~/stores/queue";
+import { queueStore } from "~/stores/queue-state";
 
 const route = getRouteApi("/sing/playlists");
 
@@ -67,7 +69,7 @@ export default function PlaylistsScreen() {
   const search = route.useSearch();
   const navigate = useNavigate();
   const queue = useQueueActions();
-  useRemoteQueueStart({ enabled: () => true, loading: queue.loading, next: queue.next, medley: queue.playMedley });
+  useRemoteQueueStart({ loading: queue.loading, next: queue.next, medley: queue.playMedley });
   const current = createMemo(() => collectionsStore.playlist(search().id ?? ""));
   // Which way the last playlist switch went, for the slide.
   const [slide, setSlide] = createSignal(0);
@@ -169,7 +171,7 @@ export default function PlaylistsScreen() {
         );
     }
     if (action === "browse") {
-      collectionsStore.setPool(`playlist:${playlist.id}`);
+      collectionsStore.setPool(playlistSource(playlist.id) as SongPool);
       void navigate({ to: "/sing" });
     }
     if (action === "queue") queue.open();

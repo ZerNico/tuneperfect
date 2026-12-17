@@ -1,4 +1,5 @@
 import { createEventListener } from "@solid-primitives/event-listener";
+import { playlistIdOf, playlistSource } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createRoot, createSignal, untrack } from "solid-js";
 
 import { type SearchFieldScope, searchSongIds } from "~/hooks/use-song-filter";
@@ -82,7 +83,7 @@ function createLibrary() {
       case "recent":
         return recent();
       default:
-        return resolveCollection(collectionsStore.playlist(pool.slice(9))?.songs ?? [], resolve);
+        return resolveCollection(collectionsStore.playlist(playlistIdOf(pool)!)?.songs ?? [], resolve);
     }
   }
   function poolLabel(pool: SongPool) {
@@ -94,14 +95,14 @@ function createLibrary() {
       case "recent":
         return t(`library.${pool}`);
       default:
-        return collectionsStore.playlist(pool.slice(9))?.name ?? t("library.playlists");
+        return collectionsStore.playlist(playlistIdOf(pool)!)?.name ?? t("library.playlists");
     }
   }
   const pools = createMemo(() => {
     const ids: SongPool[] = ["local"];
     if (configured()) ids.push("mixed", "usdb");
     ids.push("favorites", "recent");
-    for (const list of collectionsStore.playlists()) ids.push(`playlist:${list.id}`);
+    for (const list of collectionsStore.playlists()) ids.push(playlistSource(list.id) as SongPool);
     return ids.map((id) => ({ id, label: poolLabel(id) }));
   });
   const pool = createMemo(() => {

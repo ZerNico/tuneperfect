@@ -14,7 +14,9 @@ import Button from "~/components/ui/button";
 import DropdownMenu from "~/components/ui/dropdown-menu";
 import EmptyState from "~/components/ui/empty-state";
 import IconButton from "~/components/ui/icon-button";
+import RowPlaceholders from "~/components/ui/row-placeholders";
 import SectionHeading from "~/components/ui/section-heading";
+import { useGameClient } from "~/contexts/game-client";
 import { t } from "~/lib/i18n";
 import { QueueContext } from "~/lib/queue";
 
@@ -59,7 +61,7 @@ export function byline(artist: string, year?: number | null) {
 }
 
 export function Label(props: { song: QueueSong & { year?: number | null }; detail?: string }) {
-  const queue = useContext(QueueContext);
+  const client = useGameClient();
   return (
     <>
       {/* USDB songs bring their cover's address. Local ones ask the game, medleys have none. */}
@@ -69,12 +71,7 @@ export function Label(props: { song: QueueSong & { year?: number | null }; detai
         }
         fallback={<SongCoverPlaceholder class="size-12 rounded-[8px]" />}
       >
-        <SongCover
-          hash={props.song.songId}
-          url={props.song.coverUrl}
-          client={queue.client()}
-          class="size-12 rounded-[8px]"
-        />
+        <SongCover hash={props.song.songId} url={props.song.coverUrl} client={client()} class="size-12 rounded-[8px]" />
       </Show>
       <div class="min-w-0 grow leading-tight">
         <p class="truncate text-[16px] font-bold">{props.song.title}</p>
@@ -89,10 +86,10 @@ export function Label(props: { song: QueueSong & { year?: number | null }; detai
 
 /** The online search never sends the whole catalog to the phone. */
 export function OnlineRequests(props: { query: string; actions?: (song: QueueSong) => JSX.Element }) {
-  const queue = useContext(QueueContext);
+  const client = useGameClient();
   const [results, setResults] = createSignal<QueueSong[]>();
   createEffect(
-    () => ({ game: queue.client(), query: props.query.slice(0, 120) }),
+    () => ({ game: client(), query: props.query.slice(0, 120) }),
     ({ game, query }) => {
       setResults(undefined);
       const controller = new AbortController();
@@ -118,12 +115,7 @@ export function OnlineRequests(props: { query: string; actions?: (song: QueueSon
       <For
         each={results()}
         fallback={
-          <Show
-            when={results()}
-            fallback={
-              <For each={[0, 1, 2, 3]}>{() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}</For>
-            }
-          >
+          <Show when={results()} fallback={<RowPlaceholders count={4} />}>
             <EmptyState icon={<IconMusicNotes />} title={t("songs.noResults")} />
           </Show>
         }

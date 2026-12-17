@@ -9,6 +9,7 @@ import ScoreLane, { type LaneSize } from "~/components/score/score-lane";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
 import { useNavigation } from "~/hooks/navigation";
+import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
@@ -16,7 +17,6 @@ import { t } from "~/lib/i18n";
 import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { playSound, type SoundName } from "~/lib/sound";
 import type { TierId } from "~/lib/utils/score";
-import { useQueueActions } from "~/stores/queue";
 import { isPartyRound, useRoundActions } from "~/stores/round";
 
 // Reveal timeline

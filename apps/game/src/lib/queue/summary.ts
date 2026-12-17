@@ -1,7 +1,8 @@
 import { t } from "~/lib/i18n";
+import { songIdOf } from "~/lib/library/types";
 import { libraryStore } from "~/stores/library";
 
-import { type QueueItem, queueSongId } from "./session";
+import type { QueueItem } from "./session";
 
 /** A round has one public identity. Excerpts never masquerade as queued full songs. */
 export function roundSummary(item: QueueItem) {
@@ -14,5 +15,5 @@ export function roundSummary(item: QueueItem) {
     };
   }
   const ref = libraryStore.resolve(item.ref)?.ref ?? item.ref;
-  return { songId: queueSongId(ref), title: ref.title, artist: ref.artist };
+  return { songId: songIdOf(ref), title: ref.title, artist: ref.artist };
 }

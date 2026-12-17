@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import type { SongRef } from "~/lib/library/types";
+import { songIdOf, type SongRef } from "~/lib/library/types";
 import { apiUser, guest, localUser, selection } from "~/test/players";
 
 import { assignSinger, type Lineup, resolveLineup } from "./lineup";
-import { createQueueSession, queueSongId } from "./session";
+import { createQueueSession } from "./session";
 
 const track = (songId: number): SongRef => ({ source: "usdb", songId, title: String(songId), artist: "Artist" });
 const queue = () => createQueueSession((ref) => ref.title !== "0");
@@ -96,7 +96,7 @@ describe("full-round sessions", () => {
     // Like the store: the library's current hash for a path.
     const session = createQueueSession(
       () => true,
-      (ref) => (ref.source === "local" && ref.txtPath === "/A" ? edited.hash : queueSongId(ref)),
+      (ref) => (ref.source === "local" && ref.txtPath === "/A" ? edited.hash : songIdOf(ref)),
     );
     session.begin("Set", [saved, edited], "/sing");
     expect(session.add(edited)).toBeUndefined();

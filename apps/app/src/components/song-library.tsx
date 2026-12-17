@@ -7,6 +7,7 @@ import {
   type LibraryPageFilters,
   type LibraryPageResult,
   PLAYLIST_NAME_MAX_LENGTH,
+  playlistIdOf,
   type RequestMode,
   requestModeSchema,
 } from "@tuneperfect/webrtc/contracts/game";
@@ -31,7 +32,9 @@ import DropdownMenu from "~/components/ui/dropdown-menu";
 import EmptyState from "~/components/ui/empty-state";
 import { iconButtonVariants } from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
+import RowPlaceholders from "~/components/ui/row-placeholders";
 import SectionHeading, { ControlLabel } from "~/components/ui/section-heading";
+import { useGameClient } from "~/contexts/game-client";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
 import { QueueContext } from "~/lib/queue";
@@ -92,17 +95,9 @@ const emptyKey = (source: string) =>
       ? "library.emptyFavorites"
       : source === "recent"
         ? "library.emptyRecent"
-        : source.startsWith("playlist:")
+        : playlistIdOf(source) !== undefined
           ? "library.emptyPlaylist"
           : "songs.noSongs";
-
-function RowPlaceholders(props: { count: number }) {
-  return (
-    <For each={Array.from({ length: props.count })}>
-      {() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}
-    </For>
-  );
-}
 
 /** What a source's first page says besides its songs: how it's sorted, the sorts and filters it offers. */
 export interface PageInfo {
@@ -111,6 +106,26 @@ export interface PageInfo {
   sorts: LibraryOption[];
   fields: LibraryFilterField[];
 }
+
+/** What a paged list shows: a new one starts it again from the first page. */
+interface Search {
+  source: string;
+  query: string;
+  sort?: string;
+  filters: LibraryPageFilters;
+  revision?: string;
+}
+
+const sameFilters = (a: LibraryPageFilters, b: LibraryPageFilters) => {
+  const keys = Object.keys(a) as (keyof LibraryPageFilters)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+const sameSearch = (a: Search, b: Search) =>
+  a.source === b.source &&
+  a.query === b.query &&
+  a.sort === b.sort &&
+  a.revision === b.revision &&
+  sameFilters(a.filters, b.filters);
 
 /**
  * Any source page by page, searched, filtered and sorted by the game like the TV's song select does it. The next page
@@ -132,9 +147,10 @@ export function PagedSongs(props: {
   onInfo?: (info: PageInfo, search: { query: string; filtered: boolean }) => void;
 }) {
   const library = useContext(LibraryContext);
+  const client = useGameClient();
   const query = createMemo(() => props.query.trim().slice(0, LIBRARY_QUERY_MAX_LENGTH));
   const filtered = () => Object.keys(props.filters).length > 0;
-  const playlist = () => (props.source.startsWith("playlist:") ? props.source.slice("playlist:".length) : undefined);
+  const playlist = () => playlistIdOf(props.source);
   /** The songs so far; `loaded` counts the rows asked for (a song in two pages shows once). */
   const [list, setList] = createSignal<LibraryPageResult & { loaded: number }>();
   /** The rows on screen belong to the previous search while the new one's first page loads. */
@@ -149,46 +165,37 @@ export function PagedSongs(props: {
   };
 
   // Plain mirrors of the signals: a setter's value only reads back after the flush.
-  let search:
-    | {
-        game: GameClient;
-        source: string;
-        query: string;
-        sort?: string;
-        filters: LibraryPageFilters;
-        controller: AbortController;
-      }
-    | undefined;
+  let current: (Search & { game: GameClient; controller: AbortController }) | undefined;
   let loaded = 0;
   let inFlight = false;
   /** The quiet reload running now, and whether another one has to follow a page that was loading meanwhile. */
   let refreshing: AbortController | undefined;
   let refreshAfterLoad = false;
-  const fetchPage = (current: NonNullable<typeof search>, offset: number, signal: AbortSignal) =>
-    current.game.library.page(
+  const fetchPage = (searched: NonNullable<typeof current>, offset: number, signal: AbortSignal) =>
+    searched.game.library.page(
       {
-        source: current.source,
-        query: current.query,
+        source: searched.source,
+        query: searched.query,
         offset,
         limit: LIBRARY_PAGE_LIMIT,
-        ...(current.sort ? { sort: current.sort } : {}),
-        ...(Object.keys(current.filters).length ? { filters: current.filters } : {}),
+        ...(searched.sort ? { sort: searched.sort } : {}),
+        ...(Object.keys(searched.filters).length ? { filters: searched.filters } : {}),
       },
       { signal },
     );
-  const reportInfo = (current: NonNullable<typeof search>, page: LibraryPageResult) =>
+  const reportInfo = (searched: NonNullable<typeof current>, page: LibraryPageResult) =>
     props.onInfo?.(
       { total: page.total, sort: page.sort, sorts: page.sorts ?? [], fields: page.fields ?? [] },
-      { query: current.query, filtered: Object.keys(current.filters).length > 0 },
+      { query: searched.query, filtered: Object.keys(searched.filters).length > 0 },
     );
   function load(offset: number) {
-    const current = search;
-    if (!current || inFlight) return;
+    const searched = current;
+    if (!searched || inFlight) return;
     inFlight = true;
     setBusy(true);
     setFailed(false);
-    const { signal } = current.controller;
-    fetchPage(current, offset, signal).then(
+    const { signal } = searched.controller;
+    fetchPage(searched, offset, signal).then(
       (page) => {
         if (signal.aborted) return;
         inFlight = false;
@@ -203,7 +210,7 @@ export function PagedSongs(props: {
         });
         setStale(false);
         setBusy(false);
-        if (!offset) reportInfo(current, page);
+        if (!offset) reportInfo(searched, page);
         if (refreshAfterLoad) {
           refreshAfterLoad = false;
           void refresh();
@@ -222,17 +229,17 @@ export function PagedSongs(props: {
   }
   /** Loads the rows already shown again and swaps them in at once. A failure keeps what is there. */
   async function refresh() {
-    const current = search;
+    const searched = current;
     refreshing?.abort();
     refreshing = undefined;
-    if (!current || !loaded) return;
+    if (!searched || !loaded) return;
     const controller = new AbortController();
     refreshing = controller;
     const { signal } = controller;
     const target = loaded;
     const pages: LibraryPageResult[] = [];
     for (let offset = 0; offset < target; offset += LIBRARY_PAGE_LIMIT) {
-      const page = await fetchPage(current, offset, signal).catch(() => undefined);
+      const page = await fetchPage(searched, offset, signal).catch(() => undefined);
       if (signal.aborted || !page) return;
       pages.push(page);
       if (page.songs.length < LIBRARY_PAGE_LIMIT) break;
@@ -253,7 +260,7 @@ export function PagedSongs(props: {
     const rows = pages.reduce((sum, page) => sum + page.songs.length, 0);
     loaded = rows;
     setList({ total: pages.at(-1)!.total, songs, loaded: rows });
-    reportInfo(current, first);
+    reportInfo(searched, first);
   }
 
   const queueAll = async (id: string) => {
@@ -261,35 +268,35 @@ export function PagedSongs(props: {
     if (result?.ok) notify({ intent: "success", message: t("library.queuedAll", { count: result.added ?? 0 }) });
   };
 
-  // One string for the search: effects don't compare, and the page around this list re-renders (a new song count)
-  // without the search changing. Only a real change may start the list again.
-  const searchKey = createMemo(() =>
-    JSON.stringify([props.source, query(), props.sort ?? null, props.filters, props.revision ?? null]),
+  // The search as one value that only changes with it: effects don't compare, and the page around this list
+  // re-renders (a new song count, a new but equal filters object) without the search changing. Only a real change may
+  // start the list again.
+  const search = createMemo<Search>(
+    () => ({
+      source: props.source,
+      query: query(),
+      sort: props.sort,
+      filters: props.filters,
+      revision: props.revision,
+    }),
+    { equals: sameSearch },
   );
   createEffect(
-    () => ({ game: library.client(), key: searchKey() }),
-    ({ game, key }, previous) => {
-      const [source, nextQuery, sort, filters] = JSON.parse(key) as [
-        string,
-        string,
-        string | null,
-        LibraryPageFilters,
-        string | null,
-      ];
-      const next = { game, source, query: nextQuery, sort: sort ?? undefined, filters };
-      const before = previous ? (JSON.parse(previous.key) as [string, string]) : undefined;
+    () => ({ game: client(), next: search() }),
+    ({ game, next }, previous) => {
+      const before = previous?.next;
       // Another source's rows mean nothing here. A new search keeps its rows until its own first page replaces them.
-      const sameSource = !!before && before[0] === source;
+      const sameSource = !!before && before.source === next.source;
       if (!sameSource) setList(undefined);
       setStale(sameSource);
       setFailed(false);
       refreshAfterLoad = false;
       const controller = new AbortController();
-      search = { ...next, controller };
+      current = { game, ...next, controller };
       loaded = 0;
       inFlight = false;
       // Typing waits a moment; the first page, a cleared search, a sort or a filter load at once.
-      const typing = before !== undefined && !!next.query && next.query !== before[1];
+      const typing = before !== undefined && !!next.query && next.query !== before.query;
       const timer = setTimeout(() => load(0), typing ? 250 : 0);
       return () => {
         clearTimeout(timer);
@@ -303,9 +310,9 @@ export function PagedSongs(props: {
   // A change elsewhere (a song added to this list on the TV): the same search, reloaded in place.
   const changes = createMemo(() => props.changes ?? "");
   createEffect(
-    () => ({ changes: changes(), key: searchKey() }),
-    (current, previous) => {
-      if (previous && previous.key === current.key && previous.changes !== current.changes) void refresh();
+    () => ({ changes: changes(), search: search() }),
+    (now, previous) => {
+      if (previous && sameSearch(previous.search, now.search) && previous.changes !== now.changes) void refresh();
     },
   );
   // Close to the end of the list (or the whole list fits on screen): the next page.
@@ -429,7 +436,7 @@ export function PlaylistSheet() {
       <Dialog
         open
         onOpenChange={(open) => !open && close()}
-        title={t(song() ? "library.saveTo" : "library.newPlaylist")}
+        title={t(song() ? "library.addToPlaylist" : "library.newPlaylist")}
       >
         <Show when={song()}>
           {(picked) => (
@@ -441,7 +448,10 @@ export function PlaylistSheet() {
                     <button
                       type="button"
                       class="flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8"
-                      onClick={() => void add(source().id.slice(9), source().name)}
+                      onClick={() => {
+                        const playlist = playlistIdOf(source().id);
+                        if (playlist) void add(playlist, source().name);
+                      }}
                     >
                       <IconPlaylist class="shrink-0 text-white/60" />
                       <span class="min-w-0 grow truncate">{source().name}</span>

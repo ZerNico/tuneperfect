@@ -1,3 +1,4 @@
+import { PLAYLIST_NAME_MAX_LENGTH, playlistIdOf, playlistSource } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, createRoot, createSignal, deep, reconcile, snapshot } from "solid-js";
 import * as v from "valibot";
 
@@ -11,7 +12,7 @@ const schema = v.object({
   version: v.literal(1),
   pool: v.union([
     v.picklist(["mixed", "local", "usdb", "favorites", "recent"]),
-    v.custom<`playlist:${string}`>((s) => typeof s === "string" && s.startsWith("playlist:")),
+    v.custom<`playlist:${string}`>((s) => typeof s === "string" && playlistIdOf(s) !== undefined),
   ]),
   favorites: v.array(songRefSchema),
   playlists: v.array(playlistSchema),
@@ -47,7 +48,7 @@ function createCollections() {
   const recent = createMemo(() => snapshot(deep(state.recent)));
   const valid = (name: string, except?: string) =>
     name.length > 0 &&
-    name.length <= 80 &&
+    name.length <= PLAYLIST_NAME_MAX_LENGTH &&
     !playlists().some((p) => p.id !== except && p.name.toLowerCase() === name.toLowerCase());
 
   function create(value: string, initial: SongRef[] = []) {
@@ -73,7 +74,7 @@ function createCollections() {
     setState((draft) => {
       const index = draft.playlists.findIndex((p) => p.id === id);
       if (index >= 0) draft.playlists.splice(index, 1);
-      if (draft.pool === `playlist:${id}`) draft.pool = "mixed";
+      if (draft.pool === playlistSource(id)) draft.pool = "mixed";
     });
   }
   function edit(id: string, update: (songs: SongRef[]) => void) {

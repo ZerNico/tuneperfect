@@ -1,4 +1,4 @@
-import { playableRefs, playlistSlots } from "~/components/playlists/slots";
+import { playableRefs, playlistSlots } from "~/lib/library/slots";
 import type { Playlist } from "~/lib/library/types";
 import { collectionsStore } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";

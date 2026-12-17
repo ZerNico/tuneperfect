@@ -1,17 +1,9 @@
-import {
-  LIBRARY_FEATURE,
-  type LibraryAction,
-  type LibraryResult,
-  type LibraryState,
-  PLAYLIST_NAME_MAX_LENGTH,
-} from "@tuneperfect/webrtc/contracts/game";
+import { LIBRARY_FEATURE, type LibraryAction, PLAYLIST_NAME_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
 import { createContext, createMemo, createSignal } from "solid-js";
 
-import { useGameClient, useGameFeatures } from "~/contexts/game-client";
 import { t } from "~/lib/i18n";
-import { notify } from "~/lib/toast";
-import { follow } from "~/lib/webrtc/follow";
-import { connectionStore } from "~/stores/connection";
+import type { GameConnection } from "~/lib/webrtc/game-connection";
+import { createGameSurface } from "~/lib/webrtc/surface";
 
 export interface PickedSong {
   songId: string;
@@ -20,22 +12,16 @@ export interface PickedSong {
 
 /**
  * The TV's favorites, recently played and playlists, and what full-control phones may change about them. Only games
- * listing `LIBRARY_FEATURE` answer: older ones keep the Local and USDB lists.
+ * listing `LIBRARY_FEATURE` answer: older ones keep the Local and USDB lists. Create it once per lobby (the lobby layout
+ * does), so the Songs page and the controller share one.
  */
-export function createLibrary() {
-  const client = useGameClient();
-  const features = useGameFeatures();
-  const supported = () => !!features()?.includes(LIBRARY_FEATURE);
-  const state = createMemo<LibraryState | null>((previous) => {
-    if (!supported() || connectionStore.status() !== "connected") return null;
-    if (!connectionStore.visible()) return previous ?? null;
-    const game = client();
-    return follow((signal) => game.library.watch(undefined, { signal }), {
-      initial: previous ?? null,
-      onDrop: null,
-      retryMs: 3000,
-      label: "Library",
-    });
+export function createLibrary(connection: GameConnection) {
+  const { supported, state, act } = createGameSurface(connection, {
+    feature: LIBRARY_FEATURE,
+    watch: (game, signal) => game.library.watch(undefined, { signal }),
+    act: (game, action: LibraryAction) => game.library.act(action),
+    label: "Library",
+    failedMessage: () => t("library.failed"),
   });
   const full = () => !!state()?.full;
   const favorites = createMemo(() => new Set(state()?.favorites));
@@ -43,20 +29,6 @@ export function createLibrary() {
 
   /** The song the playlist sheet is open for; `null` without a song (just a new playlist). */
   const [picking, setPicking] = createSignal<PickedSong | null>();
-
-  async function act(action: LibraryAction): Promise<LibraryResult | undefined> {
-    if (!supported() || !state()) return;
-    try {
-      const result = await client().library.act(action);
-      if (result.ok) {
-        navigator.vibrate?.(10);
-        return result;
-      }
-    } catch (error) {
-      console.warn("[Library] Action failed:", error);
-    }
-    notify({ message: t("library.failed"), intent: "error" });
-  }
 
   /** The TV's rules: not empty, not too long, and no other playlist already has it (in any case). */
   function validName(value: string) {
@@ -69,7 +41,6 @@ export function createLibrary() {
   }
 
   return {
-    client,
     supported,
     state,
     full,

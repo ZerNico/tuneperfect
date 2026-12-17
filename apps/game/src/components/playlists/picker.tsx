@@ -1,3 +1,4 @@
+import { PLAYLIST_NAME_MAX_LENGTH } from "@tuneperfect/webrtc/contracts/game";
 import { createSignal, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-circle-fill";
 import IconList from "~icons/ph/playlist-fill";
@@ -6,6 +7,7 @@ import IconPlus from "~icons/ph/plus-bold";
 import Plate from "~/components/ui/plate";
 import { topLayer, useNavigation } from "~/hooks/navigation";
 import { t } from "~/lib/i18n";
+import { pickChange, playlistSlots, type Slot } from "~/lib/library/slots";
 import type { Playlist, SongRef } from "~/lib/library/types";
 import { popup } from "~/lib/popup";
 import { notify } from "~/lib/toast";
@@ -13,7 +15,6 @@ import { collectionsStore, keyOf } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 
 import { choose, Dialog, TextField } from "./dialog";
-import { pickChange, playlistSlots, type Slot } from "./slots";
 
 export const songCount = (count: number) => t(count === 1 ? "sing.songCount.one" : "sing.songCount.other", { count });
 
@@ -62,7 +63,7 @@ function NameDialog(props: NameOptions & { layer: number; resolve: (id: string |
         layer={props.layer}
         value={name()}
         label={t("playlists.name")}
-        maxLength={80}
+        maxLength={PLAYLIST_NAME_MAX_LENGTH}
         onEdit={() => setEditing(true)}
         onDone={() => setEditing(false)}
         onChange={(value) => {

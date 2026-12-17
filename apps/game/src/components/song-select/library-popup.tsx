@@ -1,4 +1,5 @@
 import { Dynamic } from "@solidjs/web";
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, For, onSettled, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconClock from "~icons/ph/clock-counter-clockwise-bold";
@@ -111,7 +112,7 @@ export function LibraryPopup(props: {
               const heading = () =>
                 entry().id === "favorites"
                   ? t("library.saved")
-                  : entry().id.startsWith("playlist:") && !pools()[index() - 1]?.id.startsWith("playlist:")
+                  : playlistIdOf(entry().id) !== undefined && playlistIdOf(pools()[index() - 1]?.id ?? "") === undefined
                     ? t("library.playlists")
                     : null;
               return (

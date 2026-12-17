@@ -5,6 +5,8 @@ import { ActResultSchema } from "./remote";
 
 /** An independent surface, available even while the TV is playing a song. */
 export const QUEUE_FEATURE = "song-queue";
+/** The longest search phones send, here and in the library. */
+export const SEARCH_MAX_LENGTH = 120;
 /** The most queued songs a state lists in `waiting`. */
 export const QUEUE_WAITING_LIMIT = 2000;
 
@@ -79,5 +81,5 @@ export const queueContract = {
   watch: oc.output(eventIterator(state)),
   act: oc.input(action).output(ActResultSchema),
   /** A small page of matches, rather than shipping a second entire catalog on connect. */
-  search: oc.input(v.object({ query: v.pipe(v.string(), v.maxLength(120)) })).output(v.array(song)),
+  search: oc.input(v.object({ query: v.pipe(v.string(), v.maxLength(SEARCH_MAX_LENGTH)) })).output(v.array(song)),
 };

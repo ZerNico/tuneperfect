@@ -5,12 +5,13 @@ import { RoundCover } from "~/components/queue/round-label";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import { createListNavigation } from "~/hooks/list-navigation";
+import type { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { roundSummary } from "~/lib/queue/summary";
 import { playSound } from "~/lib/sound";
-import { queueStore, type useQueueActions } from "~/stores/queue";
+import { queueStore } from "~/stores/queue-state";
 
 /**
  * The score screen's footer during a queue: one row, key hints on the left and the next song

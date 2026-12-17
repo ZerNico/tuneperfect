@@ -8,8 +8,8 @@ import { topLayer } from "~/hooks/navigation-router";
  * the lobby, settings) phones can't start anything.
  */
 export interface QueueStarter {
-  /** Whether starting makes sense on this screen right now (e.g. the score reveal has finished). */
-  enabled: () => boolean;
+  /** Whether starting makes sense on this screen right now (e.g. the score reveal has finished). Always without it. */
+  enabled?: () => boolean;
   /** Busy loading a song. */
   loading: () => boolean;
   next: () => unknown;
@@ -30,5 +30,5 @@ export function useRemoteQueueStart(starter: QueueStarter) {
 /** The screen's queue actions, when it can start the queue now: never behind a popup or dialog. */
 export function queueStarter() {
   const starter = starters().at(-1);
-  return starter && topLayer() === 0 && starter.enabled() && !starter.loading() ? starter : undefined;
+  return starter && topLayer() === 0 && (starter.enabled?.() ?? true) && !starter.loading() ? starter : undefined;
 }

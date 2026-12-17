@@ -1,9 +1,9 @@
 import { createSignal } from "solid-js";
 
-import type { SongRef } from "~/lib/library/types";
+import { songIdOf, type SongRef } from "~/lib/library/types";
 import { reordered } from "~/lib/utils/array";
 
-import type { Lineup } from "./lineup";
+import { carriedLineup, type Lineup } from "./lineup";
 
 /** Carry the exact editor location through singer selection and every song of a set. */
 export type PlaylistOrigin = { to: "/sing/playlists"; search: { id?: string; from?: "settings" } };
@@ -44,7 +44,6 @@ interface Session {
   requests: Request[];
 }
 
-export const queueSongId = (ref: SongRef) => (ref.source === "local" ? ref.hash : `usdb:${ref.songId}`);
 const item = (ref: SongRef): Single => ({ id: crypto.randomUUID(), ref: { ...ref } });
 const empty = (): Session => ({ upcoming: [], returnTo: "/sing", carry: [], requests: [] });
 
@@ -52,10 +51,7 @@ const empty = (): Session => ({ upcoming: [], returnTo: "/sing", carry: [], requ
  * occurrence, not a row number: phones may still show an earlier order. `songId` tells whether two
  * references are the same song (the queue's store gives the library's current id, so an edited
  * local song with a new hash is still the song that waits). */
-export function createQueueSession(
-  available: (ref: SongRef) => boolean,
-  songId: (ref: SongRef) => string = queueSongId,
-) {
+export function createQueueSession(available: (ref: SongRef) => boolean, songId: (ref: SongRef) => string = songIdOf) {
   // Actions also need the latest state before Solid flushes, e.g. two phones taking a vacant spot.
   let latest = empty();
   const [state, setState] = createSignal(latest);
@@ -191,13 +187,13 @@ export function createQueueSession(
     return update({
       current: { ...entry, lineup, originalIndex: latest.upcoming.indexOf(entry) },
       // Singers chosen on phones for this one song don't replace the TV's usual singers.
-      carry: entry.phoneLineup ? latest.carry : lineup.map((slot) => slot && { id: slot.id, kind: slot.kind }),
+      carry: entry.phoneLineup ? latest.carry : carriedLineup(lineup),
       upcoming: latest.upcoming.filter((row) => row.id !== id),
     });
   }
   /** The singers to prefill next time, e.g. after a round started outside the queue. */
   function remember(lineup: Lineup) {
-    return update({ carry: lineup.map((slot) => slot && { id: slot.id, kind: slot.kind }) });
+    return update({ carry: carriedLineup(lineup) });
   }
   function leave(id: string, retry = false) {
     const current = latest.current;

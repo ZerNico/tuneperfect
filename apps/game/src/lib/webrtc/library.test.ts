@@ -1,4 +1,4 @@
-import type { RequestMode } from "@tuneperfect/webrtc/contracts/game";
+import { playlistIdOf, type RequestMode } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal, flush } from "solid-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -150,6 +150,7 @@ describe("phone library", () => {
     expect(guest.requestMode).toBeUndefined();
     expect(guest.sources.map((source) => source.kind)).toEqual(["favorites", "recent", "playlist"]);
     const party = guest.sources[2]!;
+    const partyId = playlistIdOf(party.id)!;
     expect(party).toMatchObject({ name: "Party", count: 2 });
     const songs = pageLibrary("guest", { source: party.id, query: "", offset: 0, limit: 50, sort: "order" });
     expect(songs?.songs).toEqual([
@@ -168,10 +169,10 @@ describe("phone library", () => {
 
     const actions = [
       { type: "favorite", songId: "hash1", favorite: true },
-      { type: "playlist.add", playlist: party.id.slice(9), songId: "hash1" },
-      { type: "playlist.remove", playlist: party.id.slice(9), songId: "hash1" },
+      { type: "playlist.add", playlist: partyId, songId: "hash1" },
+      { type: "playlist.remove", playlist: partyId, songId: "hash1" },
       { type: "playlist.create", name: "Mine" },
-      { type: "playlist.queue", playlist: party.id.slice(9) },
+      { type: "playlist.queue", playlist: partyId },
       { type: "queue.start", medley: false },
       { type: "requests", mode: "disabled" },
     ] as const;
@@ -309,7 +310,7 @@ describe("phone library", () => {
   it("doesn't offer starting without a mic or phone spot, which the TV would refuse", async () => {
     spots = 0;
     const dispose = createRoot((dispose) => {
-      useRemoteQueueStart({ enabled: () => true, loading: () => false, next, medley });
+      useRemoteQueueStart({ loading: () => false, next, medley });
       return dispose;
     });
     try {

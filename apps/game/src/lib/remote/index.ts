@@ -10,8 +10,8 @@ import { createEffect, createRoot, createSignal, onSettled, runWithOwner, untrac
 
 import { type Action, activeActions, cancelRemote, pressRemote, releaseRemote, topLayer } from "~/hooks/navigation";
 import { watchState } from "~/lib/utils/watch-state";
-import { lobbyStore } from "~/stores/lobby";
-import { queueStore } from "~/stores/queue-state";
+
+import { canControl } from "./access";
 
 /**
  * Phones controlling the game (see `remoteContract` in `@tuneperfect/webrtc`).
@@ -171,10 +171,6 @@ const actExtra = (action: ExtraAction): ActResult => {
   return songs.value.setFilter(action.filter, action.value);
 };
 
-/** In the lobby and granted full control there, like the phone library and queue check it. */
-const hasFullControl = (userId: string) =>
-  lobbyStore.remoteControlIds().includes(userId) && queueStore.online().some((user) => user.id === userId);
-
 type NavAction = (typeof NAV_ACTIONS)[number];
 
 /**
@@ -206,7 +202,7 @@ export function useRemoteScreen(path: () => string) {
 /** What `userId`'s phone shows; reactive. */
 function stateFor(userId: string): RemoteState {
   const current = activeSurface()?.panel(userId) ?? null;
-  const full = hasFullControl(userId);
+  const full = canControl(userId);
   return {
     control: full ? "full" : "none",
     actions: full ? remoteActions() : [],
@@ -225,14 +221,14 @@ export function dispatchRemote(userId: string, action: RemoteAction): ActResult 
       releaseRemote(userId, action.action);
       return OK;
     }
-    if (!hasFullControl(userId)) return NOT_ALLOWED;
+    if (!canControl(userId)) return NOT_ALLOWED;
     // The screen changed since the phone got its buttons.
     if (!enabled(action.action)) return STALE;
     pressRemote(userId, action.action, action.state ?? "tap");
     return OK;
   }
   if ("surface" in action) {
-    if (!hasFullControl(userId)) return NOT_ALLOWED;
+    if (!canControl(userId)) return NOT_ALLOWED;
     return untrack(() => actExtra(action));
   }
   return activeSurface()?.act?.(userId, action) ?? UNAVAILABLE;
@@ -247,7 +243,7 @@ export async function* watchRemote(userId: string, signal?: AbortSignal): AsyncG
   const disposeControl = runWithOwner(null, () =>
     createRoot((dispose) => {
       createEffect(
-        () => hasFullControl(userId),
+        () => canControl(userId),
         (full) => {
           if (!full) cancelRemote(userId);
         },

@@ -7,11 +7,13 @@ import {
   type LibraryResult,
   type LibrarySong,
   type LibraryState,
+  playlistIdOf,
+  playlistSource,
 } from "@tuneperfect/webrtc/contracts/game";
 
 import { DEFAULT_FILTERS, type SongFilters } from "~/hooks/use-song-filter";
 import { t } from "~/lib/i18n";
-import { groupVersions, reference } from "~/lib/library/catalog";
+import { groupVersions } from "~/lib/library/catalog";
 import {
   filterFields,
   filterPredicates,
@@ -21,65 +23,63 @@ import {
   sortSongs,
   withFilterValue,
 } from "~/lib/library/song-filter";
-import { type LibraryEntry, songKey, type SongPool, type SongRef } from "~/lib/library/types";
+import { currentSongId, matchesSongId, resolveSongId } from "~/lib/library/song-id";
+import { type LibraryEntry, songIdOf, songKey, type SongPool, type SongRef } from "~/lib/library/types";
 import { singerSpots } from "~/lib/phone-mic/spots";
 import { queuePlaylist } from "~/lib/queue/playlist";
 import { queueStarter } from "~/lib/queue/remote-start";
-import { queueSongId } from "~/lib/queue/session";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
+import { canControl, isMember } from "~/lib/remote/access";
 import { watchState } from "~/lib/utils/watch-state";
 import { phoneCover } from "~/lib/webrtc/cover";
 import { collectionsStore } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
 import { queueStore } from "~/stores/queue-state";
-import { songsStore } from "~/stores/songs";
 
 /** Favorites sent for the hearts. More than anyone keeps, but never an unbounded list. */
 const FAVORITES_LIMIT = 1000;
 
-const member = (userId: string) => queueStore.online().some((user) => user.id === userId);
-const fullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
 const playable = (entry: LibraryEntry | undefined) => !!entry && libraryStore.playable(entry);
-/** A saved song's id as phones know it: the library's current one, so an edited local song keeps working. */
-const publicId = (ref: SongRef, entry = libraryStore.resolve(ref)) => queueSongId(entry?.ref ?? ref);
 const row = (ref: SongRef, entry = libraryStore.resolve(ref)): LibrarySong => ({
-  songId: publicId(ref, entry),
+  songId: songIdOf(entry?.ref ?? ref),
   title: entry?.title ?? ref.title,
   artist: entry?.artist ?? ref.artist,
   available: playable(entry),
   ...(entry?.year ? { year: entry.year } : {}),
   ...phoneCover(entry),
 });
-const playlistId = (source: string) => (source.startsWith("playlist:") ? source.slice(9) : undefined);
+/**
+ * Why a full-control phone can't start the queue (or a medley of it) on the TV right now, nothing when it can. Same
+ * checks as the TV's own buttons, so a phone only offers what starting would do.
+ */
+function startProblem(medley: boolean) {
+  if (!queueStarter()) return NOT_ALLOWED;
+  // Without a mic or phone spot the TV would refuse to start (and say why on screen).
+  if (!singerSpots().length) return UNAVAILABLE;
+  if (medley ? queueStore.state().current || queueStore.medleySongs().length < 2 : !queueStore.next())
+    return UNAVAILABLE;
+}
 
 function stateFor(userId: string): LibraryState {
-  if (!member(userId)) return { full: false, sources: [], favorites: [], canStart: false, canMedley: false };
-  const full = fullControl(userId);
-  const starter = full ? queueStarter() : undefined;
-  // Without a mic or phone spot the TV would refuse to start (and say why on screen).
-  const singers = singerSpots().length > 0;
+  if (!isMember(userId)) return { full: false, sources: [], favorites: [], canStart: false, canMedley: false };
+  const full = canControl(userId);
   return {
     full,
     sources: [
       { id: "favorites", kind: "favorites", name: "", count: collectionsStore.favorites().length },
       { id: "recent", kind: "recent", name: "", count: libraryStore.entries("recent").length },
       ...collectionsStore.playlists().map((list) => ({
-        id: `playlist:${list.id}`,
+        id: playlistSource(list.id),
         kind: "playlist" as const,
         name: list.name,
         count: list.songs.length,
       })),
     ],
-    favorites: full
-      ? collectionsStore
-          .favorites()
-          .slice(0, FAVORITES_LIMIT)
-          .map((ref) => publicId(ref))
-      : [],
+    favorites: full ? collectionsStore.favorites().slice(0, FAVORITES_LIMIT).map(currentSongId) : [],
     requestMode: full ? lobbyStore.requestMode() : undefined,
-    canStart: !!starter && singers && !!queueStore.next(),
-    canMedley: !!starter && singers && !queueStore.state().current && queueStore.medleySongs().length >= 2,
+    canStart: full && !startProblem(false),
+    canMedley: full && !startProblem(true),
   };
 }
 
@@ -94,14 +94,14 @@ const songFilters = (filters: LibraryPageFilters = {}): SongFilters =>
 
 const POOLS = new Set<string>(["local", "mixed", "usdb", "favorites", "recent"]);
 const poolOf = (source: string): SongPool | undefined =>
-  POOLS.has(source) || playlistId(source) ? (source as SongPool) : undefined;
+  POOLS.has(source) || playlistIdOf(source) ? (source as SongPool) : undefined;
 
 /**
  * A source's songs as the TV's song select lists them. Saved lists (favorites, playlists) also keep songs the library
  * can't find right now (an unplugged drive), with what the list saved about them, so phones can still remove them.
  */
 function sourceEntries(pool: SongPool): LibraryEntry[] {
-  const id = playlistId(pool);
+  const id = playlistIdOf(pool);
   const refs =
     id !== undefined
       ? collectionsStore.playlist(id)?.songs
@@ -131,9 +131,9 @@ function sourceEntries(pool: SongPool): LibraryEntry[] {
  */
 export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResult {
   const pool = poolOf(input.source);
-  const list = pool && playlistId(pool);
+  const list = pool && playlistIdOf(pool);
   // Not in the lobby, or a source that isn't there (a deleted playlist): nothing, not even its filters.
-  if (!member(userId) || !pool || (list !== undefined && !collectionsStore.playlist(list)))
+  if (!isMember(userId) || !pool || (list !== undefined && !collectionsStore.playlist(list)))
     return { total: 0, songs: [] };
   const all = sourceEntries(pool);
   const filters = songFilters(input.filters);
@@ -167,21 +167,17 @@ export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResu
  * doesn't have right now (so it can still be unfavorited or moved between lists).
  */
 function refFor(songId: string): SongRef | undefined {
-  const usdb = /^usdb:(\d{1,10})$/.exec(songId);
-  const local = usdb ? undefined : songsStore.songsByHash().get(songId);
-  const entry = usdb
-    ? libraryStore.resolve({ source: "usdb", songId: Number(usdb[1]), artist: "", title: "" })
-    : local && libraryStore.resolve(reference(local));
-  if (entry && queueSongId(entry.ref) === songId) return entry.ref;
+  const entry = resolveSongId(songId);
+  if (entry && songIdOf(entry.ref) === songId) return entry.ref;
   const saved = [...collectionsStore.favorites(), ...collectionsStore.playlists().flatMap((list) => list.songs)];
-  return saved.find((ref) => publicId(ref) === songId || queueSongId(ref) === songId);
+  return saved.find((ref) => matchesSongId(ref, songId));
 }
 
 const ok = (extra: Omit<Extract<LibraryResult, { ok: true }>, "ok"> = {}): LibraryResult => ({ ok: true, ...extra });
 
 /** Everything here changes the TV's library or queue: full control only, checked on every action. */
 export function dispatchLibrary(userId: string, action: LibraryAction): LibraryResult {
-  if (!member(userId) || !fullControl(userId)) return NOT_ALLOWED;
+  if (!canControl(userId)) return NOT_ALLOWED;
   switch (action.type) {
     case "favorite": {
       const ref = refFor(action.songId);
@@ -200,7 +196,7 @@ export function dispatchLibrary(userId: string, action: LibraryAction): LibraryR
       // By song, not by row: the phone may still show an older order.
       const index = collectionsStore
         .playlist(action.playlist)
-        ?.songs.findIndex((ref) => publicId(ref) === action.songId || queueSongId(ref) === action.songId);
+        ?.songs.findIndex((ref) => matchesSongId(ref, action.songId));
       if (index === undefined || index < 0) return STALE;
       collectionsStore.removeAt(action.playlist, index);
       return OK;
@@ -219,16 +215,10 @@ export function dispatchLibrary(userId: string, action: LibraryAction): LibraryR
       return ok({ added: queued.added });
     }
     case "queue.start": {
-      const starter = queueStarter();
-      if (!starter) return NOT_ALLOWED;
-      if (!singerSpots().length) return UNAVAILABLE;
-      if (action.medley) {
-        if (queueStore.state().current || queueStore.medleySongs().length < 2) return UNAVAILABLE;
-        void starter.medley();
-      } else {
-        if (!queueStore.next()) return UNAVAILABLE;
-        void starter.next();
-      }
+      const problem = startProblem(action.medley);
+      if (problem) return problem;
+      const starter = queueStarter()!;
+      void (action.medley ? starter.medley() : starter.next());
       return OK;
     }
     case "requests":

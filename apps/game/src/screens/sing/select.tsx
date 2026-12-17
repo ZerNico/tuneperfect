@@ -15,6 +15,7 @@ import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
+import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
@@ -32,7 +33,7 @@ import { isGuestUser, isLocalUser } from "~/lib/utils/user";
 import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
-import { queueStore, useQueueActions } from "~/stores/queue";
+import { queueStore } from "~/stores/queue-state";
 import { medleyRound, type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";
 
