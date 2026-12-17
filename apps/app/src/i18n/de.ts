@@ -373,7 +373,6 @@ const de: Dict = {
     upNext: "Als Nächstes",
     local: "Lokale Songs",
     addSong: "{{title}} zur Warteschlange hinzufügen",
-    open: "Tippe bei einem Song auf den Warteschlangen-Knopf, um ihn ans Ende der Warteschlange zu setzen.",
     disabled: "Songwünsche sind in dieser Lobby deaktiviert.",
     requestSong: "{{title}} wünschen",
     approval: "Der Host bestätigt Wünsche, bevor sie in die Warteschlange kommen.",
@@ -463,6 +462,9 @@ const de: Dict = {
       year: "Jahr",
       newest: "Neueste",
     },
+    filters: "Filter",
+    removeFilter: "Filter {{label}} entfernen",
+    noFilterResults: "Keine Songs passen zu diesen Filtern",
   },
 };
 

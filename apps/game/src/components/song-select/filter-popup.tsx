@@ -9,17 +9,11 @@ import IconF7 from "~icons/sing/f7-key";
 import { createClickOutside } from "~/hooks/click-outside";
 import { createListNavigation } from "~/hooks/list-navigation";
 import { keyMode, type NavigationActions } from "~/hooks/navigation";
-import {
-  DEFAULT_FILTERS,
-  type SongFilters,
-  type SongLike,
-  type SongTypeFilter,
-  type SortOption,
-} from "~/hooks/use-song-filter";
+import { DEFAULT_FILTERS, type SongFilters, type SongLike, type SortOption } from "~/hooks/use-song-filter";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
+import { filterFields, filterValue, filterValueLabel as valueLabel, withFilterValue } from "~/lib/library/song-filter";
 import { playSound } from "~/lib/sound";
-import { formatDecade, getFacets, typeLabel } from "~/lib/utils/song-facets";
 
 import Plate from "../ui/plate";
 import { SongShortcut } from "./song-shortcut";
@@ -53,45 +47,6 @@ interface RowDescriptor {
   // Confirm handler (used by "clear" + treated as right cycle elsewhere).
   onConfirm?: () => void;
 }
-
-/** A filter's value as a string (what phones get too): null while it's off. */
-export const filterValue = (filters: SongFilters, id: FilterId): string | null => {
-  const value = filters[id];
-  if (id === "type") return value === "all" ? null : String(value);
-  return value === null ? null : String(value);
-};
-
-/** `filters` with filter `id` set to `value`, from `filterValue`'s form. */
-export const withFilterValue = (filters: SongFilters, id: FilterId, value: string | null): SongFilters => {
-  if (id === "type") return { ...filters, type: (value ?? "all") as SongTypeFilter };
-  if (id === "decade") return { ...filters, decade: value === null ? null : Number(value) };
-  return { ...filters, [id]: value };
-};
-
-const valueLabel = (id: FilterId, value: string) =>
-  id === "type" ? typeLabel(value as SongTypeFilter) : id === "decade" ? formatDecade(Number(value)) : value;
-
-/**
- * The filters `songs` offer, with their values (not "off"). Type always; the others only when some
- * song has a value for them.
- */
-export const filterFields = (songs: SongLike[]) => {
-  const facets = getFacets(songs);
-  const fields: { id: FilterId; label: string; values: string[] }[] = [
-    { id: "type", label: t("sing.filter.type"), values: ["solo", "duet"] },
-    { id: "decade", label: t("sing.filter.decade"), values: facets.decades.map(String) },
-    { id: "genre", label: t("sing.filter.genre"), values: facets.genres },
-    { id: "language", label: t("sing.filter.language"), values: facets.languages },
-    { id: "edition", label: t("sing.filter.edition"), values: facets.editions },
-  ];
-  return fields
-    .filter((field) => field.values.length > 0)
-    .map(({ id, label, values }) => ({
-      id,
-      label,
-      options: values.map((value) => ({ value, label: valueLabel(id, value) })),
-    }));
-};
 
 const cycle = <T,>(values: ReadonlyArray<T | null>, current: T | null, direction: "left" | "right"): T | null => {
   if (values.length === 0) return null;

@@ -11,18 +11,24 @@ import { requestModeSchema } from "./queue";
  */
 export const LIBRARY_FEATURE = "song-library";
 
-/** The most songs a source sends. Longer lists are browsed on the TV. */
-export const LIBRARY_SONG_LIMIT = 300;
 /** The longest playlist name, the same as on the TV. */
 export const PLAYLIST_NAME_MAX_LENGTH = 80;
 /** The most songs one `page` sends. */
 export const LIBRARY_PAGE_LIMIT = 50;
 /** The longest search text a `page` takes, the same as `queue.search`. */
 export const LIBRARY_QUERY_MAX_LENGTH = 120;
+/** The longest sort id a `page` takes. Games list the ones a source has on its first page. */
+export const LIBRARY_SORT_MAX_LENGTH = 32;
+/** The filters a `page` takes, as in the TV's song select. */
+export const LIBRARY_FILTER_IDS = ["type", "decade", "genre", "language", "edition"] as const;
+/** The longest filter value a `page` takes. */
+export const LIBRARY_FILTER_MAX_LENGTH = 200;
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
-/** `favorites`, `recent` or `playlist:<id>`. */
+/** `local`, `usdb`, `mixed`, `favorites`, `recent` or `playlist:<id>`. */
 const sourceId = v.pipe(v.string(), v.minLength(1), v.maxLength(140));
+
+const filterText = v.pipe(v.string(), v.minLength(1), v.maxLength(LIBRARY_FILTER_MAX_LENGTH));
 
 const source = v.object({
   id: sourceId,
@@ -59,25 +65,50 @@ const song = v.object({
   coverUrl: v.optional(v.pipe(v.string(), v.url())),
 });
 
-const songs = v.object({
-  /** All songs in the source; `songs` holds at most `LIBRARY_SONG_LIMIT` of them. */
-  count: v.number(),
-  songs: v.array(song),
-});
-
 const page = v.object({
-  /** Only USDB for now: its catalog is too big to send in one go. */
-  source: v.picklist(["usdb"]),
+  /** Any source the TV's song select has. One it doesn't know (a deleted playlist) has no songs. */
+  source: sourceId,
   /** Search text; empty browses the whole catalog. */
   query: v.pipe(v.string(), v.maxLength(LIBRARY_QUERY_MAX_LENGTH)),
   offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
   limit: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LIBRARY_PAGE_LIMIT)),
+  /** One of the source's `sorts`. Without it, or one it doesn't have, the source's default (a playlist's own order). */
+  sort: v.optional(v.pipe(v.string(), v.maxLength(LIBRARY_SORT_MAX_LENGTH))),
+  /** Each filter's value as in `fields` (left out while it's off). A value no song has matches nothing. */
+  filters: v.optional(
+    v.object({
+      type: v.optional(v.picklist(["solo", "duet"])),
+      decade: v.optional(v.pipe(v.string(), v.regex(/^\d{1,4}$/))),
+      genre: v.optional(filterText),
+      language: v.optional(filterText),
+      edition: v.optional(filterText),
+    }),
+  ),
 });
 
+const option = v.object({ value: v.string(), label: v.string() });
+
 const pageResult = v.object({
-  /** All songs that match, so phones know whether there's another page. */
+  /** All songs that match, after the filters, so phones know whether there's another page. */
   total: v.number(),
   songs: v.array(song),
+  /** On the first page (`offset` 0): the sort used, and the ones the source has (its default first). */
+  sort: v.optional(v.string()),
+  sorts: v.optional(v.array(option)),
+  /**
+   * On the first page: the filters the source offers with their values and the one picked (null while it's off),
+   * labelled in the TV's language like the sorts.
+   */
+  fields: v.optional(
+    v.array(
+      v.object({
+        id: v.picklist(LIBRARY_FILTER_IDS),
+        label: v.string(),
+        value: v.nullable(v.string()),
+        options: v.array(option),
+      }),
+    ),
+  ),
 });
 
 const playlistName = v.pipe(v.string(), v.maxLength(PLAYLIST_NAME_MAX_LENGTH * 2));
@@ -113,17 +144,18 @@ export const LibraryResultSchema = v.variant("ok", [
 export type LibraryState = v.InferOutput<typeof state>;
 export type LibrarySource = v.InferOutput<typeof source>;
 export type LibrarySong = v.InferOutput<typeof song>;
-export type LibrarySongs = v.InferOutput<typeof songs>;
 export type LibraryPage = v.InferOutput<typeof page>;
 export type LibraryPageResult = v.InferOutput<typeof pageResult>;
+export type LibraryFilterId = (typeof LIBRARY_FILTER_IDS)[number];
+export type LibraryPageFilters = NonNullable<LibraryPage["filters"]>;
+export type LibraryFilterField = NonNullable<LibraryPageResult["fields"]>[number];
+export type LibraryOption = v.InferOutput<typeof option>;
 export type LibraryAction = v.InferOutput<typeof action>;
 export type LibraryResult = v.InferOutput<typeof LibraryResultSchema>;
 
 export const libraryContract = {
   watch: oc.output(eventIterator(state)),
-  /** A source's songs now and after every change. Null while the source doesn't exist (a deleted playlist). */
-  songs: oc.input(v.object({ source: sourceId })).output(eventIterator(v.nullable(songs))),
   act: oc.input(action).output(LibraryResultSchema),
-  /** One page of a big source, browsed or searched, for phones that scroll through it. */
+  /** One page of a source, searched, filtered and sorted like on the TV, for phones that scroll through it. */
   page: oc.input(page).output(pageResult),
 };

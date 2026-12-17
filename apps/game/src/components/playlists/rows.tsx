@@ -146,7 +146,9 @@ export function Rows<T>(props: {
   );
   return (
     <div ref={container} class="styled-scrollbars min-h-0 grow overflow-y-auto">
-      <div class="relative" style={{ height: `${virtual.totalSize()}px` }}>
+      {/* Clips vertically: rows still sliding into place after a removal would otherwise stick out below the
+          shrunk list for a moment and flash a scrollbar. Sideways stays open for the moving row's scale. */}
+      <div class="relative overflow-y-clip" style={{ height: `${virtual.totalSize()}px` }}>
         <For each={visible()} keyed={(row) => row.identity}>
           {(row) => {
             const index = () => row().index;

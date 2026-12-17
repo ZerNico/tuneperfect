@@ -540,9 +540,17 @@ export function OptionSheet(props: {
   );
 }
 
-/** Every filter in one sheet, each as a row of options: a tap applies it on the TV. */
-function FilterSheet(props: {
-  filters: SongsExtra["filters"];
+/** A filter with its options, as the game sends them: `value` is null while it's off. */
+export interface FilterField {
+  id: string;
+  label: string;
+  value: string | null;
+  options: { value: string; label: string }[];
+}
+
+/** Every filter in one sheet, each as a row of options: a tap applies it (on the TV, or to a list on the phone). */
+export function FilterSheet(props: {
+  filters: FilterField[];
   onClose: () => void;
   onFilter: (id: string, value: string | null) => void;
 }) {
@@ -602,11 +610,19 @@ function Row(props: { children: JSX.Element }) {
 }
 
 /** Never wider than its row: a long name (an edition, a genre) ends in "…" and keeps its full text as a tooltip. */
-function Chip(props: { active?: boolean; label: string; trailing?: JSX.Element; onClick: () => void }) {
+export function Chip(props: {
+  active?: boolean;
+  label: string;
+  /** What a tap does, when the label alone doesn't say (a chip that removes its filter). */
+  action?: string;
+  trailing?: JSX.Element;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
       title={props.label}
+      aria-label={props.action}
       class={cn(
         "flex h-9 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-sm font-bold transition-colors",
         { "bg-white text-slate-900": props.active, "bg-white/8 hover:bg-white/12": !props.active },

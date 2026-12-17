@@ -8,7 +8,7 @@ import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import type { LocalSong } from "~/lib/ultrastar/song";
 import { collectionsStore, initializeCollections } from "~/stores/collections";
 
-import { dispatchLibrary, pageLibrary, watchLibrary, watchLibrarySongs } from "./library";
+import { dispatchLibrary, pageLibrary, watchLibrary } from "./library";
 
 const local = {
   title: "Local",
@@ -21,11 +21,43 @@ const local = {
 const localEntry = libraryEntry(local);
 const usdbRef: SongRef = { source: "usdb", songId: 42, title: "Online", artist: "Band" };
 const usdbEntry: LibraryEntry = { key: "usdb:42", ref: usdbRef, title: "Online", artist: "Band", coverUrl: null };
-/** USDB's catalog: 120 songs, every tenth one by Abba. */
+/** USDB's catalog: 120 songs, every tenth one by Abba, every third one German, the later ones more viewed. */
 const catalog: LibraryEntry[] = Array.from({ length: 120 }, (_, i) => {
   const artist = i % 10 ? "Band" : "Abba";
   const ref: SongRef = { source: "usdb", songId: 1000 + i, title: `Song ${i}`, artist };
-  return { key: `usdb:${1000 + i}`, ref, title: ref.title, artist, coverUrl: null, year: 1970 + (i % 30) };
+  return {
+    key: `usdb:${1000 + i}`,
+    ref,
+    title: ref.title,
+    artist,
+    coverUrl: null,
+    year: 1970 + (i % 30),
+    views: i,
+    language: i % 3 ? "English" : "German",
+  };
+});
+
+/** The local songs as the song select has them, in the library's own order. */
+const localLibrary: LibraryEntry[] = (
+  [
+    ["Help", "Beatles", 1965, 3, "Rock", 1],
+    ["Mamma Mia", "ABBA", 1975, 1, "Pop", 2],
+    ["Hello", "Adele", 2015, 2, "Pop, Soul", 1],
+  ] as const
+).map(([title, artist, year, createdAt, genre, voiceCount], i) => {
+  const ref: SongRef = { source: "local", txtPath: `/songs/${i}.txt`, hash: `local${i}`, title, artist };
+  return {
+    key: `local:${ref.txtPath}`,
+    ref,
+    title,
+    artist,
+    coverUrl: null,
+    local: { txtPath: ref.txtPath } as LocalSong,
+    year,
+    createdAt,
+    genre,
+    voiceCount,
+  };
 });
 
 const [controllers, setControllers] = createSignal<string[]>(["host"]);
@@ -60,9 +92,14 @@ vi.mock("~/stores/library", () => ({
           : undefined,
     playable: (entry: LibraryEntry) => !!entry.local || usdbOnline,
     coverUrl: (entry?: LibraryEntry) => entry?.coverUrl ?? null,
-    entries: () => [localEntry],
-    search: (source: string, query: string) =>
-      source === "usdb" ? catalog.filter((entry) => entry.artist.toLowerCase().includes(query.toLowerCase())) : [],
+    entries: (pool: string) => (pool === "usdb" ? catalog : pool === "local" ? localLibrary : [localEntry]),
+    searchKeys: (source: string, query: string) =>
+      new Set(
+        (source === "usdb" ? catalog : source === "local" ? localLibrary : [])
+          .filter((entry) => entry.artist.toLowerCase().includes(query.toLowerCase()))
+          .map((entry) => entry.key),
+      ),
+    voiceCount: (entry: LibraryEntry) => entry.voiceCount,
   },
 }));
 vi.mock("~/stores/lobby", () => ({
@@ -114,14 +151,20 @@ describe("phone library", () => {
     expect(guest.sources.map((source) => source.kind)).toEqual(["favorites", "recent", "playlist"]);
     const party = guest.sources[2]!;
     expect(party).toMatchObject({ name: "Party", count: 2 });
-    const songs = await first(watchLibrarySongs("guest", party.id));
+    const songs = pageLibrary("guest", { source: party.id, query: "", offset: 0, limit: 50, sort: "order" });
     expect(songs?.songs).toEqual([
       { songId: "hash1", title: "Local", artist: "Artist", available: true },
       { songId: "usdb:42", title: "Online", artist: "Band", available: true },
     ]);
     expect(JSON.stringify(songs)).not.toContain("/secret/");
-    expect(await first(watchLibrarySongs("guest", "playlist:gone"))).toBeNull();
-    expect(await first(watchLibrarySongs("stranger", party.id))).toBeNull();
+    expect(pageLibrary("guest", { source: "playlist:gone", query: "", offset: 0, limit: 50 })).toEqual({
+      total: 0,
+      songs: [],
+    });
+    expect(pageLibrary("stranger", { source: party.id, query: "", offset: 0, limit: 50 })).toEqual({
+      total: 0,
+      songs: [],
+    });
 
     const actions = [
       { type: "favorite", songId: "hash1", favorite: true },
@@ -159,10 +202,11 @@ describe("phone library", () => {
     const missing: SongRef = { source: "usdb", songId: 7, title: "Gone", artist: "Band" };
     collectionsStore.toggleFavorite(missing);
     flush();
-    const songs = await first(watchLibrarySongs("host", "favorites"));
+    // Favorites sort like on the TV: by artist, then title ("Gone" before "Online").
+    const songs = pageLibrary("host", { source: "favorites", query: "", offset: 0, limit: 50 });
     expect(songs?.songs.map((song) => [song.songId, song.available])).toEqual([
-      ["usdb:42", false],
       ["usdb:7", false],
+      ["usdb:42", false],
     ]);
     expect(dispatchLibrary("host", { type: "favorite", songId: "usdb:7", favorite: false }).ok).toBe(true);
     expect(dispatchLibrary("host", { type: "favorite", songId: "usdb:999", favorite: true })).toEqual({
@@ -273,7 +317,7 @@ describe("phone library", () => {
     const id = collectionsStore.create("Set", [saved])!;
     flush();
     expect((await first(watchLibrary("host"))).favorites).toEqual(["hash1"]);
-    const songs = await first(watchLibrarySongs("host", `playlist:${id}`));
+    const songs = pageLibrary("host", { source: `playlist:${id}`, query: "", offset: 0, limit: 50, sort: "order" });
     expect(songs?.songs.map((song) => song.songId)).toEqual(["hash1"]);
     expect(dispatchLibrary("host", { type: "playlist.remove", playlist: id, songId: "hash1" }).ok).toBe(true);
     flush();
@@ -281,37 +325,130 @@ describe("phone library", () => {
   });
 
   it("pages through USDB for lobby members, filtered by the query", () => {
+    // Without a sort, USDB's default like on the TV: the most viewed first.
+    const popular = catalog.toReversed();
     const first = pageLibrary("guest", { source: "usdb", query: "", offset: 0, limit: 50 });
     expect(first.total).toBe(120);
     expect(first.songs).toHaveLength(50);
+    expect(first.sort).toBe("views");
     expect(first.songs[0]).toEqual({
-      songId: "usdb:1000",
-      title: "Song 0",
-      artist: "Abba",
+      songId: "usdb:1119",
+      title: "Song 119",
+      artist: "Band",
       available: true,
-      year: 1970,
+      year: 1999,
     });
     const last = pageLibrary("guest", { source: "usdb", query: "", offset: 100, limit: 50 });
     // The last page: fewer songs, and no more after it.
-    expect(last.songs.map((song) => song.songId)).toEqual(catalog.slice(100).map((entry) => entry.key));
+    expect(last.songs.map((song) => song.songId)).toEqual(popular.slice(100).map((entry) => entry.key));
     expect(100 + last.songs.length).toBe(last.total);
     expect(pageLibrary("guest", { source: "usdb", query: "", offset: 200, limit: 50 }).songs).toEqual([]);
 
     const abba = pageLibrary("guest", { source: "usdb", query: "  abba ", offset: 5, limit: 50 });
     expect(abba.total).toBe(12);
-    expect(abba.songs.map((song) => song.title)).toEqual([
-      "Song 50",
-      "Song 60",
-      "Song 70",
-      "Song 80",
-      "Song 90",
-      "Song 100",
-      "Song 110",
-    ]);
+    expect(abba.songs.map((song) => song.title)).toEqual(
+      popular
+        .filter((entry) => entry.artist === "Abba")
+        .slice(5)
+        .map((entry) => entry.title),
+    );
 
     usdbOnline = false;
     expect(pageLibrary("guest", { source: "usdb", query: "", offset: 0, limit: 1 }).songs[0]?.available).toBe(false);
     expect(pageLibrary("stranger", { source: "usdb", query: "", offset: 0, limit: 50 })).toEqual({
+      total: 0,
+      songs: [],
+    });
+  });
+
+  it("sorts and filters USDB pages like the song select, and lists the filters on the first page", () => {
+    const page = (input: Partial<Parameters<typeof pageLibrary>[1]> = {}) =>
+      pageLibrary("guest", { source: "usdb", query: "", offset: 0, limit: 50, ...input });
+
+    // Most viewed first.
+    expect(page({ sort: "views", limit: 3 }).songs.map((song) => song.title)).toEqual([
+      "Song 119",
+      "Song 118",
+      "Song 117",
+    ]);
+    // Year, then artist and title: 1970 has Song 0 (Abba), 30, 60 and 90, Abba before Band.
+    expect(page({ sort: "year", limit: 4 }).songs.map((song) => song.title)).toEqual([
+      "Song 0",
+      "Song 30",
+      "Song 60",
+      "Song 90",
+    ]);
+
+    const german = page({ sort: "views", filters: { language: "german" } });
+    expect(german.total).toBe(40);
+    expect(german.songs.slice(0, 2).map((song) => song.title)).toEqual(["Song 117", "Song 114"]);
+    // Filters and search narrow down together, and the total counts what's left.
+    const abbaGerman = page({ query: "abba", filters: { language: "German", decade: "1970" }, limit: 2 });
+    expect(abbaGerman.songs.map((song) => song.title)).toEqual(["Song 90", "Song 60"]);
+    expect(abbaGerman.total).toBe(4);
+    // Online songs have no known parts until their chart loads: a type filter finds none.
+    expect(page({ filters: { type: "duet" } }).total).toBe(0);
+
+    const fields = page({ filters: { language: "German" } }).fields;
+    expect(fields?.map((field) => field.id)).toEqual(["type", "decade", "language"]);
+    expect(fields?.find((field) => field.id === "language")).toEqual({
+      id: "language",
+      label: "sing.filter.language",
+      value: "German",
+      options: [
+        { value: "English", label: "English" },
+        { value: "German", label: "German" },
+      ],
+    });
+    expect(fields?.find((field) => field.id === "decade")?.options.map((option) => option.label)).toEqual([
+      "1970s",
+      "1980s",
+      "1990s",
+    ]);
+    // Only the first page carries them.
+    expect(page({ offset: 50 }).fields).toBeUndefined();
+  });
+
+  it("pages the local songs with the TV's local sorts and filters, and saved lists in their own order", () => {
+    const page = (input: Partial<Parameters<typeof pageLibrary>[1]> = {}) =>
+      pageLibrary("guest", { source: "local", query: "", offset: 0, limit: 50, ...input });
+    const titles = (input: Partial<Parameters<typeof pageLibrary>[1]> = {}) =>
+      page(input).songs.map((song) => song.title);
+
+    // Without a sort, the TV's local default: by artist.
+    expect(titles()).toEqual(["Mamma Mia", "Hello", "Help"]);
+    expect(titles({ sort: "date" })).toEqual(["Help", "Hello", "Mamma Mia"]);
+    expect(titles({ sort: "artist" })).toEqual(["Mamma Mia", "Hello", "Help"]);
+    // USDB's sort isn't one the local songs have: their default applies.
+    expect(titles({ sort: "views" })).toEqual(["Mamma Mia", "Hello", "Help"]);
+    // Ids are hashes, never paths.
+    expect(page({ sort: "date" }).songs[0]).toEqual({
+      songId: "local0",
+      title: "Help",
+      artist: "Beatles",
+      available: true,
+      year: 1965,
+    });
+    expect(JSON.stringify(page())).not.toContain("/songs/");
+
+    // A comma list counts each genre, and local songs know their parts.
+    const pop = page({ sort: "artist", filters: { genre: "pop" } });
+    expect(pop.songs.map((song) => song.title)).toEqual(["Mamma Mia", "Hello"]);
+    expect(pop.total).toBe(2);
+    expect(titles({ filters: { type: "duet" } })).toEqual(["Mamma Mia"]);
+    expect(page({ query: "ad", filters: { genre: "Soul" } }).total).toBe(1);
+    expect(page().fields?.map((field) => field.id)).toEqual(["type", "decade", "genre"]);
+    expect(
+      page()
+        .fields?.find((field) => field.id === "genre")
+        ?.options.map((option) => option.value),
+    ).toEqual(["Pop", "Rock", "Soul"]);
+
+    const id = collectionsStore.create("Set", [localEntry.ref])!;
+    flush();
+    const playlist = pageLibrary("guest", { source: `playlist:${id}`, query: "", offset: 0, limit: 50, sort: "order" });
+    expect(playlist.songs.map((song) => song.songId)).toEqual(["hash1"]);
+    expect(pageLibrary("stranger", { source: "local", query: "", offset: 0, limit: 50 })).toEqual({
       total: 0,
       songs: [],
     });
@@ -322,11 +459,11 @@ describe("phone library", () => {
       usdbEntry.coverUrl = "https://usdb.example/data/cover/42.jpg";
       const id = collectionsStore.create("Covers", [localEntry.ref, usdbRef])!;
       flush();
-      const songs = await first(watchLibrarySongs("host", `playlist:${id}`));
+      const songs = pageLibrary("host", { source: `playlist:${id}`, query: "", offset: 0, limit: 50, sort: "order" });
       expect(songs?.songs.map((song) => song.coverUrl)).toEqual([undefined, "https://usdb.example/data/cover/42.jpg"]);
       usdbEntry.coverUrl = "javascript:alert(1)";
       flush();
-      const unsafe = await first(watchLibrarySongs("host", `playlist:${id}`));
+      const unsafe = pageLibrary("host", { source: `playlist:${id}`, query: "", offset: 0, limit: 50, sort: "order" });
       expect(unsafe?.songs[1]?.coverUrl).toBeUndefined();
     } finally {
       usdbEntry.coverUrl = null;

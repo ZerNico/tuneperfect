@@ -369,7 +369,6 @@ const en = {
     upNext: "Up next",
     local: "Local songs",
     addSong: "Add {{title}} to the queue",
-    open: "Tap a song's queue button to add it to the end of the queue.",
     disabled: "Song requests are turned off in this lobby.",
     requestSong: "Request {{title}}",
     approval: "The host approves requests before they join the queue.",
@@ -459,6 +458,9 @@ const en = {
       year: "Year",
       newest: "Newest",
     },
+    filters: "Filters",
+    removeFilter: "Remove filter {{label}}",
+    noFilterResults: "No songs match these filters",
   },
 };
 

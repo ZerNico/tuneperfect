@@ -1,17 +1,28 @@
 import {
-  LIBRARY_SONG_LIMIT,
+  LIBRARY_FILTER_IDS,
   type LibraryAction,
   type LibraryPage,
+  type LibraryPageFilters,
   type LibraryPageResult,
   type LibraryResult,
   type LibrarySong,
-  type LibrarySongs,
   type LibraryState,
 } from "@tuneperfect/webrtc/contracts/game";
 
 import { playableRefs, playlistSlots } from "~/components/playlists/slots";
-import { reference } from "~/lib/library/catalog";
-import type { LibraryEntry, SongRef } from "~/lib/library/types";
+import { DEFAULT_FILTERS, type SongFilters } from "~/hooks/use-song-filter";
+import { t } from "~/lib/i18n";
+import { groupVersions, reference } from "~/lib/library/catalog";
+import {
+  filterFields,
+  filterPredicates,
+  filterValue,
+  matchAll,
+  poolSorts,
+  sortSongs,
+  withFilterValue,
+} from "~/lib/library/song-filter";
+import { type LibraryEntry, songKey, type SongPool, type SongRef } from "~/lib/library/types";
 import { singerSpots } from "~/lib/phone-mic/spots";
 import { queueStarter } from "~/lib/queue/remote-start";
 import { queueSongId } from "~/lib/queue/session";
@@ -72,50 +83,82 @@ function stateFor(userId: string): LibraryState {
   };
 }
 
-/**
- * Saved lists keep songs that can't play right now (an unplugged drive, USDB offline) so they can still be
- * removed. Recently played only lists songs the library still has, like on the TV.
- */
-function songsFor(source: string): LibrarySongs | null {
-  const id = playlistId(source);
-  if (id !== undefined) {
-    const refs = collectionsStore.playlist(id)?.songs;
-    return refs ? { count: refs.length, songs: refs.slice(0, LIBRARY_SONG_LIMIT).map((ref) => row(ref)) } : null;
-  }
-  if (source === "favorites") {
-    const refs = collectionsStore.favorites();
-    return { count: refs.length, songs: refs.slice(0, LIBRARY_SONG_LIMIT).map((ref) => row(ref)) };
-  }
-  if (source === "recent") {
-    const entries = libraryStore.entries("recent");
-    return {
-      count: entries.length,
-      songs: entries.slice(0, LIBRARY_SONG_LIMIT).map((entry) => row(entry.ref, entry)),
-    };
-  }
-  return null;
-}
-
 export function watchLibrary(userId: string, signal?: AbortSignal) {
   // oxlint-disable-next-line solid/reactivity -- watchState tracks it in its own root
   return watchState(() => stateFor(userId), { signal });
 }
 
-export function watchLibrarySongs(userId: string, source: string, signal?: AbortSignal) {
-  // oxlint-disable-next-line solid/reactivity -- watchState tracks it in its own root
-  return watchState(() => (member(userId) ? songsFor(source) : null), { signal });
+/** A page's filters in the song select's form. */
+const songFilters = (filters: LibraryPageFilters = {}): SongFilters =>
+  LIBRARY_FILTER_IDS.reduce((all, id) => withFilterValue(all, id, filters[id] ?? null), { ...DEFAULT_FILTERS });
+
+const POOLS = new Set<string>(["local", "mixed", "usdb", "favorites", "recent"]);
+const poolOf = (source: string): SongPool | undefined =>
+  POOLS.has(source) || playlistId(source) ? (source as SongPool) : undefined;
+
+/**
+ * A source's songs as the TV's song select lists them. Saved lists (favorites, playlists) also keep songs the library
+ * can't find right now (an unplugged drive), with what the list saved about them, so phones can still remove them.
+ */
+function sourceEntries(pool: SongPool): LibraryEntry[] {
+  const id = playlistId(pool);
+  const refs =
+    id !== undefined
+      ? collectionsStore.playlist(id)?.songs
+      : pool === "favorites"
+        ? collectionsStore.favorites()
+        : undefined;
+  if (!refs) return libraryStore.entries(pool);
+  const entries = new Map<string, LibraryEntry>();
+  for (const ref of refs) {
+    const entry = libraryStore.resolve(ref) ?? {
+      key: songKey(ref),
+      ref,
+      title: ref.title,
+      artist: ref.artist,
+      coverUrl: null,
+    };
+    if (!entries.has(entry.key)) entries.set(entry.key, entry);
+  }
+  return [...entries.values()];
 }
 
 /**
- * One page of USDB, in the catalog's order: all of it without a query, else the songs matching it. Searched again
- * for each page, so a phone never needs more than the page it shows.
+ * One page of any source the TV's song select has (local, USDB, mixed, favorites, recently played, a playlist): all
+ * of it without a query, else the songs matching it, filtered and sorted like the song select does it. Without a sort
+ * the source has, its default one (a saved list's own order). Searched again for each page, so a phone never needs
+ * more than the page it shows. The first page also lists the source's sorts and filters, so a phone can offer them.
  */
 export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResult {
-  if (!member(userId)) return { total: 0, songs: [] };
-  const entries = libraryStore.search(input.source, input.query.trim());
+  const pool = poolOf(input.source);
+  const list = pool && playlistId(pool);
+  // Not in the lobby, or a source that isn't there (a deleted playlist): nothing, not even its filters.
+  if (!member(userId) || !pool || (list !== undefined && !collectionsStore.playlist(list)))
+    return { total: 0, songs: [] };
+  const all = sourceEntries(pool);
+  const filters = songFilters(input.filters);
+  const sorts = poolSorts(pool);
+  const sort = sorts.find((option) => option === input.sort) ?? sorts[0]!;
+  // Sort the whole source (cached per list), then filter: the order stays the same while typing.
+  const predicates = filterPredicates<LibraryEntry>(filters, libraryStore.voiceCount);
+  const query = input.query.trim();
+  if (query) {
+    const keys = libraryStore.searchKeys(pool, query, "all");
+    predicates.push((entry) => keys.has(entry.key));
+  }
+  const matches = matchAll(sortSongs(all, sort), predicates);
+  // Like the song select: a song both on this computer and on USDB shows once.
+  const entries = pool === "mixed" ? groupVersions(matches).visible : matches;
   return {
     total: entries.length,
     songs: entries.slice(input.offset, input.offset + input.limit).map((entry) => row(entry.ref, entry)),
+    ...(input.offset === 0
+      ? {
+          sort,
+          sorts: sorts.map((value) => ({ value, label: t(`sing.sort.${value}`) })),
+          fields: filterFields(all).map((field) => ({ ...field, value: filterValue(filters, field.id) })),
+        }
+      : {}),
   };
 }
 

@@ -38,6 +38,7 @@ import {
 } from "~/hooks/use-song-filter";
 import { t } from "~/lib/i18n";
 import { groupVersions } from "~/lib/library/catalog";
+import { filterFields, filterValue, poolSorts, withFilterValue } from "~/lib/library/song-filter";
 import type { LibraryEntry } from "~/lib/library/types";
 import { OK, STALE, useRemoteExtras } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
@@ -48,7 +49,7 @@ import { settingsStore } from "~/stores/settings";
 
 import { FilterButton } from "./filter-button";
 import { FilterChips } from "./filter-chips";
-import { filterFields, FilterPopup, filterValue, withFilterValue } from "./filter-popup";
+import { FilterPopup } from "./filter-popup";
 import { LibraryPopup, poolIcon } from "./library-popup";
 import { MenuPopup, type MenuPopupItem } from "./menu-popup";
 import { SearchButton } from "./search-button";
@@ -69,12 +70,7 @@ const [searchFieldScope, setSearchFieldScope] = createSignal<SearchFieldScope>("
 const [filters, setFilters] = createSignal<SongFilters>({ ...DEFAULT_FILTERS });
 const [orders, setOrders] = createSignal(new Map<string, SortOption>());
 const pool = libraryStore.pool;
-const sortOptions = (): SortOption[] =>
-  pool() === "usdb"
-    ? ["views", "artist", "title", "year"]
-    : pool() === "recent" || pool().startsWith("playlist:")
-      ? ["order", "artist", "title", "year"]
-      : ["artist", "title", "year", "date"];
+const sortOptions = () => poolSorts(pool());
 const sortOption = () => orders().get(pool()) ?? sortOptions()[0]!;
 const setSortOption = (value: SortOption) => {
   const id = pool();

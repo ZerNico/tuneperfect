@@ -2,8 +2,10 @@ import {
   type GameClient,
   LIBRARY_PAGE_LIMIT,
   LIBRARY_QUERY_MAX_LENGTH,
+  type LibraryFilterField,
+  type LibraryOption,
+  type LibraryPageFilters,
   type LibraryPageResult,
-  type LibrarySongs as LibrarySongList,
   PLAYLIST_NAME_MAX_LENGTH,
   type RequestMode,
   requestModeSchema,
@@ -34,7 +36,6 @@ import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
 import { QueueContext } from "~/lib/queue";
 import { notify } from "~/lib/toast";
-import { follow } from "~/lib/webrtc/follow";
 
 /** A song's favorite and playlist options, for phones with full control. */
 export function SongActions(props: { songId: string; title: string; artist: string; playlist?: string }) {
@@ -83,67 +84,17 @@ export function SongActions(props: { songId: string; title: string; artist: stri
   );
 }
 
-/** Favorites, recently played or a playlist, as the TV has it now. Small lists: no virtualizing. */
-export function LibrarySongs(props: { source: string; query: string }) {
-  const library = useContext(LibraryContext);
-  const playlist = () => (props.source.startsWith("playlist:") ? props.source.slice(9) : undefined);
-  const list = createMemo<LibrarySongList | null | undefined>(() => {
-    const game = library.client();
-    const source = props.source;
-    return follow((signal) => game.library.songs({ source }, { signal }), {
-      initial: undefined,
-      retryMs: 3000,
-      label: "Library songs",
-    });
-  });
-  const songs = createMemo(() => {
-    const all = list()?.songs ?? [];
-    const query = props.query.trim().toLowerCase();
-    if (!query) return all;
-    return all.filter((song) => `${song.title} ${song.artist}`.toLowerCase().includes(query));
-  });
-  const queueAll = async (id: string) => {
-    const result = await library.act({ type: "playlist.queue", playlist: id });
-    if (result?.ok) notify({ intent: "success", message: t("library.queuedAll", { count: result.added ?? 0 }) });
-  };
-  const empty = () => {
-    if (list()?.songs.length) return t("songs.noResults");
-    if (props.source === "favorites") return t("library.emptyFavorites");
-    if (props.source === "recent") return t("library.emptyRecent");
-    return t("library.emptyPlaylist");
-  };
-
-  return (
-    <div class="flex flex-col gap-1 pb-5">
-      <Show when={library.full() && playlist() && list()?.songs.some((song) => song.available)}>
-        <Button size="compact" class="mb-2" onClick={() => queueAll(playlist()!)}>
-          <IconListPlus />
-          {t("library.queueAll")}
-        </Button>
-      </Show>
-      <Show when={list() !== undefined} fallback={<RowPlaceholders count={4} />}>
-        <For
-          each={songs()}
-          keyed={(song) => song.songId}
-          fallback={<EmptyState icon={<IconMusicNotes />} title={empty()} />}
-        >
-          {(song) => (
-            <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
-              <Label song={song()} detail={song().available ? undefined : t("queue.missing")} />
-              <Show when={song().available}>
-                <RequestButton songId={song().songId} title={song().title} />
-              </Show>
-              <SongActions songId={song().songId} title={song().title} artist={song().artist} playlist={playlist()} />
-            </div>
-          )}
-        </For>
-        <Show when={(list()?.count ?? 0) > (list()?.songs.length ?? 0)}>
-          <p class="pt-2 text-sm text-white/60">{t("library.more")}</p>
-        </Show>
-      </Show>
-    </div>
-  );
-}
+/** What a source says when it has no songs at all. */
+const emptyKey = (source: string) =>
+  source === "usdb"
+    ? "songs.usdbEmpty"
+    : source === "favorites"
+      ? "library.emptyFavorites"
+      : source === "recent"
+        ? "library.emptyRecent"
+        : source.startsWith("playlist:")
+          ? "library.emptyPlaylist"
+          : "songs.noSongs";
 
 function RowPlaceholders(props: { count: number }) {
   return (
@@ -153,14 +104,35 @@ function RowPlaceholders(props: { count: number }) {
   );
 }
 
+/** What a source's first page says besides its songs: how it's sorted, the sorts and filters it offers. */
+export interface PageInfo {
+  total: number;
+  sort?: string;
+  sorts: LibraryOption[];
+  fields: LibraryFilterField[];
+}
+
 /**
- * USDB page by page: the whole catalog without a query, else what matches it. The next page loads when the end of
- * the list comes near; a new query starts again from the first one.
+ * Any source page by page, searched, filtered and sorted by the game like the TV's song select does it. The next page
+ * loads when the end of the list comes near. A new query, sort or filter (or `revision`, a reload) starts again from
+ * the first page.
  */
-export function UsdbSongs(props: { query: string; onTotal?: (total: number) => void }) {
+export function PagedSongs(props: {
+  source: string;
+  query: string;
+  /** One of the source's sorts, or none for its default (a saved list's own order). */
+  sort?: string;
+  filters: LibraryPageFilters;
+  /** Loads the list again from the start whenever it changes (a refresh, a saved list that changed). */
+  revision?: string;
+  /** What the first page says about the source, each time it loads. */
+  onInfo?: (info: PageInfo, search: { query: string; filtered: boolean }) => void;
+}) {
   const library = useContext(LibraryContext);
   const query = createMemo(() => props.query.trim().slice(0, LIBRARY_QUERY_MAX_LENGTH));
-  /** The songs so far; `loaded` counts the catalog rows asked for (a song in two pages shows once). */
+  const filtered = () => Object.keys(props.filters).length > 0;
+  const playlist = () => (props.source.startsWith("playlist:") ? props.source.slice("playlist:".length) : undefined);
+  /** The songs so far; `loaded` counts the rows asked for (a song in two pages shows once). */
   const [list, setList] = createSignal<LibraryPageResult & { loaded: number }>();
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -172,7 +144,16 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
   };
 
   // Plain mirrors of the signals: a setter's value only reads back after the flush.
-  let search: { game: GameClient; query: string; controller: AbortController } | undefined;
+  let search:
+    | {
+        game: GameClient;
+        source: string;
+        query: string;
+        sort?: string;
+        filters: LibraryPageFilters;
+        controller: AbortController;
+      }
+    | undefined;
   let loaded = 0;
   let inFlight = false;
   function load(offset: number) {
@@ -183,7 +164,17 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
     setFailed(false);
     const { signal } = current.controller;
     current.game.library
-      .page({ source: "usdb", query: current.query, offset, limit: LIBRARY_PAGE_LIMIT }, { signal })
+      .page(
+        {
+          source: current.source,
+          query: current.query,
+          offset,
+          limit: LIBRARY_PAGE_LIMIT,
+          ...(current.sort ? { sort: current.sort } : {}),
+          ...(Object.keys(current.filters).length ? { filters: current.filters } : {}),
+        },
+        { signal },
+      )
       .then(
         (page) => {
           if (signal.aborted) return;
@@ -198,7 +189,12 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
             return { total: page.total, songs, loaded: rows };
           });
           setBusy(false);
-          if (!current.query) props.onTotal?.(page.total);
+          if (!offset) {
+            props.onInfo?.(
+              { total: page.total, sort: page.sort, sorts: page.sorts ?? [], fields: page.fields ?? [] },
+              { query: current.query, filtered: Object.keys(current.filters).length > 0 },
+            );
+          }
         },
         () => {
           if (signal.aborted) return;
@@ -209,17 +205,37 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
       );
   }
 
+  const queueAll = async (id: string) => {
+    const result = await library.act({ type: "playlist.queue", playlist: id });
+    if (result?.ok) notify({ intent: "success", message: t("library.queuedAll", { count: result.added ?? 0 }) });
+  };
+
+  // One string for the search: effects don't compare, and the page around this list re-renders (a new song count)
+  // without the search changing. Only a real change may start the list again.
+  const searchKey = createMemo(() =>
+    JSON.stringify([props.source, query(), props.sort ?? null, props.filters, props.revision ?? null]),
+  );
   createEffect(
-    () => ({ game: library.client(), query: query() }),
-    (next, previous) => {
+    () => ({ game: library.client(), key: searchKey() }),
+    ({ game, key }, previous) => {
+      const [source, nextQuery, sort, filters] = JSON.parse(key) as [
+        string,
+        string,
+        string | null,
+        LibraryPageFilters,
+        string | null,
+      ];
+      const next = { game, source, query: nextQuery, sort: sort ?? undefined, filters };
+      const previousQuery = previous ? (JSON.parse(previous.key) as [string, string])[1] : undefined;
       setList(undefined);
       setFailed(false);
       const controller = new AbortController();
       search = { ...next, controller };
       loaded = 0;
       inFlight = false;
-      // Typing waits a moment; the first page and a cleared search load at once.
-      const timer = setTimeout(() => load(0), previous && next.query ? 250 : 0);
+      // Typing waits a moment; the first page, a cleared search, a sort or a filter load at once.
+      const typing = previousQuery !== undefined && !!next.query && next.query !== previousQuery;
+      const timer = setTimeout(() => load(0), typing ? 250 : 0);
       return () => {
         clearTimeout(timer);
         controller.abort();
@@ -254,17 +270,29 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
         when={list()}
         fallback={
           <Show when={failed()} fallback={<RowPlaceholders count={4} />}>
-            <LoadError message={t("songs.usdbFailed")} onRetry={() => load(0)} />
+            <LoadError
+              message={t(props.source === "usdb" ? "songs.usdbFailed" : "songs.loadFailed")}
+              onRetry={() => load(0)}
+            />
           </Show>
         }
       >
         {(page) => (
           <>
+            <Show when={library.full() && playlist() && page().songs.some((song) => song.available)}>
+              <Button size="compact" class="mb-2" onClick={() => queueAll(playlist()!)}>
+                <IconListPlus />
+                {t("library.queueAll")}
+              </Button>
+            </Show>
             <For
               each={page().songs}
               keyed={(song) => song.songId}
               fallback={
-                <EmptyState icon={<IconMusicNotes />} title={t(query() ? "songs.noResults" : "songs.usdbEmpty")} />
+                <EmptyState
+                  icon={<IconMusicNotes />}
+                  title={t(query() ? "songs.noResults" : filtered() ? "songs.noFilterResults" : emptyKey(props.source))}
+                />
               }
             >
               {(song) => (
@@ -273,7 +301,12 @@ export function UsdbSongs(props: { query: string; onTotal?: (total: number) => v
                   <Show when={song().available}>
                     <RequestButton songId={song().songId} title={song().title} />
                   </Show>
-                  <SongActions songId={song().songId} title={song().title} artist={song().artist} />
+                  <SongActions
+                    songId={song().songId}
+                    title={song().title}
+                    artist={song().artist}
+                    playlist={playlist()}
+                  />
                 </div>
               )}
             </For>

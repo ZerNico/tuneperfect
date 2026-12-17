@@ -16,7 +16,7 @@ import type { LocalSong } from "~/lib/ultrastar/song";
 
 import { songsStore } from "../../stores/songs";
 import { coverThumbnail } from "./cover-thumbnail";
-import { dispatchLibrary, pageLibrary, watchLibrary, watchLibrarySongs } from "./library";
+import { dispatchLibrary, pageLibrary, watchLibrary } from "./library";
 import { dispatchQueue, searchQueue, watchQueue } from "./queue";
 
 export interface GameRouterContext {
@@ -79,9 +79,6 @@ export const gameRouter = os.router({
 
   library: {
     watch: os.library.watch.handler(({ context, signal }) => watchLibrary(context.userId, signal)),
-    songs: os.library.songs.handler(({ context, input, signal }) =>
-      watchLibrarySongs(context.userId, input.source, signal),
-    ),
     act: os.library.act.handler(({ context, input }) => dispatchLibrary(context.userId, input)),
     page: os.library.page.handler(({ context, input }) => pageLibrary(context.userId, input)),
   },
