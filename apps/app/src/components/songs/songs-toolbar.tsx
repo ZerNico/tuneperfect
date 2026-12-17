@@ -13,7 +13,7 @@ import { HEADER_HEIGHT, setStuckBarHeight } from "~/lib/top-bar";
  * The search bar of the Songs page, stuck under the header while scrolling, with the sort and filters next to it (each
  * picked in a sheet) and the active filters below, each removed with a tap.
  */
-export default function SongsToolbar(props: {
+export default function SongsToolbar<FilterId extends string>(props: {
   searchQuery: string;
   onSearch: (query: string) => void;
   sortable: boolean;
@@ -21,8 +21,8 @@ export default function SongsToolbar(props: {
   sort: string | undefined;
   onSort: (value: string) => void;
   /** The filters on offer, with the values picked. */
-  filters: FilterField[];
-  onFilter: (id: string, value: string | null) => void;
+  filters: FilterField<FilterId>[];
+  onFilter: (id: FilterId, value: string | null) => void;
   /** The bar hides with the song list while Up next shows. */
   hidden: boolean;
 }) {

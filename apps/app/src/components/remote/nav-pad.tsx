@@ -29,15 +29,15 @@ import { useRemote } from "~/lib/remote";
 
 type Icon = Component<{ class?: string }>;
 
-/** The game's other buttons, in the order they're offered, with the game's icons. Ones this app doesn't know are left out. */
-const EXTRAS: {
+interface Extra {
   action: NavAction;
   icon: Icon;
   label: () => string;
-  /** For screen readers, where the short label needs its context. */
-  ariaLabel?: () => string;
   group?: "medley";
-}[] = [
+}
+
+/** The game's other buttons, in the order they're offered, with the game's icons. Ones this app doesn't know are left out. */
+const EXTRAS: Extra[] = [
   { action: "search", icon: IconMagnifyingGlass, label: () => t("remote.pad.search") },
   { action: "filter", icon: IconSliders, label: () => t("remote.pad.filter") },
   { action: "menu", icon: IconList, label: () => t("remote.pad.menu") },
@@ -51,11 +51,7 @@ const EXTRAS: {
   { action: "remove-from-medley", icon: IconX, label: () => t("remote.pad.removeFromMedley"), group: "medley" },
   { action: "medley-up", icon: IconCaretUpFill, label: () => t("remote.pad.medleyUp"), group: "medley" },
   { action: "medley-down", icon: IconCaretDownFill, label: () => t("remote.pad.medleyDown"), group: "medley" },
-  {
-    action: "start-random-medley",
-    icon: IconShuffle,
-    label: () => t("remote.pad.randomMedley"),
-  },
+  { action: "start-random-medley", icon: IconShuffle, label: () => t("remote.pad.randomMedley") },
   { action: "zoom-out", icon: IconMinus, label: () => t("remote.pad.zoomOut") },
   { action: "zoom-in", icon: IconPlus, label: () => t("remote.pad.zoomIn") },
   { action: "joker-1", icon: IconDice, label: () => t("remote.pad.joker", { number: 1 }) },
@@ -65,7 +61,7 @@ const EXTRAS: {
   { action: "clear", icon: IconArrowFatLeft, label: () => t("remote.pad.clear") },
 ];
 
-const BACK: (typeof EXTRAS)[number] = { action: "back", icon: IconArrowLeft, label: () => t("remote.pad.back") };
+const BACK: Extra = { action: "back", icon: IconArrowLeft, label: () => t("remote.pad.back") };
 
 /** Sit in one row under the pad, next to Back, where the thumb finds them without looking. */
 const ROW_ACTIONS: ReadonlySet<NavAction> = new Set(["back", "menu", "random", "start-random-medley"]);
@@ -137,7 +133,7 @@ export default function NavPad(props: {
 
   const hasPad = () => (["up", "down", "left", "right", "confirm"] as const).some(shows);
   const extras = () => EXTRAS.filter((extra) => shows(extra.action) && !ROW_ACTIONS.has(extra.action));
-  const row = (): (typeof EXTRAS)[number][] => [
+  const row = (): Extra[] => [
     ...(shows("back") ? [BACK] : []),
     ...EXTRAS.filter((extra) => shows(extra.action) && ROW_ACTIONS.has(extra.action)),
   ];
@@ -145,14 +141,13 @@ export default function NavPad(props: {
   /** Four don't fit side by side with their labels: then the icon goes above the label. */
   const stacked = () => row().length >= 4;
 
-  const extraButton = (extra: (typeof EXTRAS)[number], classes?: () => string) => (
+  const extraButton = (extra: Extra, classes?: () => string) => (
     <button
       type="button"
       class={cn(
         "flex h-12 min-w-0 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100",
         classes?.(),
       )}
-      aria-label={extra.ariaLabel?.()}
       disabled={!has(extra.action)}
       {...hold(extra.action)}
     >

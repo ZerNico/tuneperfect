@@ -5,10 +5,7 @@ import { t } from "~/lib/i18n";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { createGameSurface } from "~/lib/webrtc/surface";
 
-/**
- * The game's song queue. Only songs follows this surface. Older hosts keep their existing read-only song browser.
- * Create it once per lobby (the lobby layout does).
- */
+/** The game's song queue, for games listing `QUEUE_FEATURE`. Create it once per lobby (the lobby layout does). */
 export function createQueue(connection: GameConnection) {
   return createGameSurface(connection, {
     feature: QUEUE_FEATURE,
@@ -19,5 +16,5 @@ export function createQueue(connection: GameConnection) {
   });
 }
 
-export type Queue = ReturnType<typeof createQueue>;
+type Queue = ReturnType<typeof createQueue>;
 export const QueueContext = createContext<Queue>();

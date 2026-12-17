@@ -13,7 +13,6 @@ export const LIBRARY_FEATURE = "song-library";
 
 /** The longest playlist name, the same as on the TV. */
 export const PLAYLIST_NAME_MAX_LENGTH = 80;
-/** The most songs one `page` sends. */
 export const LIBRARY_PAGE_LIMIT = 50;
 /** The longest search text a `page` takes, the same as `queue.search`. */
 export const LIBRARY_QUERY_MAX_LENGTH = SEARCH_MAX_LENGTH;
@@ -21,7 +20,6 @@ export const LIBRARY_QUERY_MAX_LENGTH = SEARCH_MAX_LENGTH;
 export const LIBRARY_SORT_MAX_LENGTH = 32;
 /** The filters a `page` takes, as in the TV's song select. */
 export const LIBRARY_FILTER_IDS = ["type", "decade", "genre", "language", "edition"] as const;
-/** The longest filter value a `page` takes. */
 export const LIBRARY_FILTER_MAX_LENGTH = 200;
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
@@ -66,7 +64,6 @@ const song = v.object({
   artist: v.string(),
   /** False for songs on a missing drive, or USDB songs while USDB is offline. They can't be requested. */
   available: v.boolean(),
-  /** The release year, when the song has one. */
   year: v.optional(v.number()),
   /** A USDB song's cover image, loaded by the phone itself. Local covers come from `songs.cover`. */
   coverUrl: v.optional(v.pipe(v.string(), v.url())),

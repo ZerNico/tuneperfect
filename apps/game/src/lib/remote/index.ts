@@ -173,11 +173,8 @@ const actExtra = (action: ExtraAction): ActResult => {
 
 type NavAction = (typeof NAV_ACTIONS)[number];
 
-/**
- * Whether the screen offers `action` (undefined) and if it does something right now. The contract keeps actions
- * this game no longer has (the medley ones, for older games): they're never offered.
- */
-const offered = (action: NavAction) => (activeActions() as ReadonlyMap<string, boolean>).get(action);
+/** Undefined when the screen doesn't offer `action`, which includes the contract's old medley actions. */
+const offered = (action: NavAction) => activeActions().get(action as Action);
 const enabled = (action: NavAction): action is Extract<NavAction, Action> => !!offered(action);
 
 /** What a phone with full control can press on this screen: what it offers, minus game-only keys (fullscreen). */

@@ -1,4 +1,4 @@
-import { LIBRARY_FILTER_IDS, type LibraryFilterId, type LibraryPageFilters } from "@tuneperfect/webrtc/contracts/game";
+import type { LibraryFilterId, LibraryPageFilters } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, createSignal, useContext } from "solid-js";
 
 import type { PageInfo } from "~/components/song-library";
@@ -11,8 +11,7 @@ import { QueueContext } from "~/lib/queue";
 const NO_FILTERS: LibraryPageFilters = {};
 
 /** `filters` with filter `id` set to `value`, or without it for null. */
-const withFilter = (filters: LibraryPageFilters, id: string, value: string | null): LibraryPageFilters => {
-  if (!LIBRARY_FILTER_IDS.includes(id as LibraryFilterId)) return filters;
+const withFilter = (filters: LibraryPageFilters, id: LibraryFilterId, value: string | null): LibraryPageFilters => {
   const next: Record<string, string> = { ...filters };
   if (value === null) delete next[id];
   else next[id] = value;
@@ -37,7 +36,7 @@ interface PagedState {
  * and sorts it like the TV; each source keeps its own sort and filters (their values differ).
  */
 export function createSongSources(options: {
-  /** How many local songs an older game sent, once loaded. */
+  /** How many songs the legacy local list has, once loaded. */
   legacyCount: () => number | undefined;
 }) {
   const queue = useContext(QueueContext);
@@ -98,7 +97,7 @@ export function createSongSources(options: {
       update(id, (state) => ({ ...state, sort: value }));
       window.scrollTo(0, 0);
     },
-    setFilter: (filter: string, value: string | null) => {
+    setFilter: (filter: LibraryFilterId, value: string | null) => {
       const id = pagedSource();
       if (!id) return;
       update(id, (state) => ({ ...state, filters: withFilter(state.filters ?? NO_FILTERS, filter, value) }));
@@ -108,5 +107,3 @@ export function createSongSources(options: {
     savedCount: (id: string) => library.state()?.sources.find((item) => item.id === id)?.count,
   };
 }
-
-export type SongSources = ReturnType<typeof createSongSources>;

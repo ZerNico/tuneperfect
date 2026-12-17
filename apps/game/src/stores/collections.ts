@@ -3,7 +3,14 @@ import { createMemo, createRoot, createSignal, deep, reconcile, snapshot } from 
 import * as v from "valibot";
 
 import { localCatalog } from "~/lib/library/catalog";
-import { playlistSchema, songKey, type SongPool, type SongRef, songRefSchema } from "~/lib/library/types";
+import {
+  BUILT_IN_POOLS,
+  playlistSchema,
+  songKey,
+  type SongPool,
+  type SongRef,
+  songRefSchema,
+} from "~/lib/library/types";
 import { createPersistentStore } from "~/lib/utils/store";
 
 import { songsStore } from "./songs";
@@ -11,7 +18,7 @@ import { songsStore } from "./songs";
 const schema = v.object({
   version: v.literal(1),
   pool: v.union([
-    v.picklist(["mixed", "local", "usdb", "favorites", "recent"]),
+    v.picklist(BUILT_IN_POOLS),
     v.custom<`playlist:${string}`>((s) => typeof s === "string" && playlistIdOf(s) !== undefined),
   ]),
   favorites: v.array(songRefSchema),

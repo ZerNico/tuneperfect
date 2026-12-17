@@ -8,7 +8,6 @@ import {
   type LibraryPageResult,
   PLAYLIST_NAME_MAX_LENGTH,
   playlistIdOf,
-  type RequestMode,
   requestModeSchema,
 } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
@@ -33,7 +32,7 @@ import EmptyState from "~/components/ui/empty-state";
 import { iconButtonVariants } from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
 import RowPlaceholders from "~/components/ui/row-placeholders";
-import SectionHeading, { ControlLabel } from "~/components/ui/section-heading";
+import SectionHeading from "~/components/ui/section-heading";
 import { useGameClient } from "~/contexts/game-client";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
@@ -268,9 +267,8 @@ export function PagedSongs(props: {
     if (result?.ok) notify({ intent: "success", message: t("library.queuedAll", { count: result.added ?? 0 }) });
   };
 
-  // The search as one value that only changes with it: effects don't compare, and the page around this list
-  // re-renders (a new song count, a new but equal filters object) without the search changing. Only a real change may
-  // start the list again.
+  // One value that only changes with the search: effects don't compare, and the page around this list re-renders (a new
+  // but equal filters object) without the search changing.
   const search = createMemo<Search>(
     () => ({
       source: props.source,
@@ -503,7 +501,7 @@ export function QueueControls() {
   const mode = () => library.state()?.requestMode;
   const start = (medley: boolean) => library.act({ type: "queue.start", medley });
   return (
-    <Show when={library.state()?.full && library.state()}>
+    <Show when={library.full() && library.state()}>
       {(state) => (
         <section class="flex flex-col gap-3 rounded-[16px] bg-white/9 p-4">
           <div class="grid grid-cols-2 gap-2">
@@ -522,7 +520,7 @@ export function QueueControls() {
             </Button>
           </div>
           <Show when={!state().canStart && !state().canMedley}>
-            <p class="text-sm text-white/60">{t(queue?.state()?.count ? "library.startHint" : "library.queueEmpty")}</p>
+            <p class="text-sm text-white/60">{t(queue.state()?.count ? "library.startHint" : "library.queueEmpty")}</p>
           </Show>
           <Show when={mode()}>
             {(current) => (
@@ -532,7 +530,9 @@ export function QueueControls() {
                 onClick={() => setSheet(true)}
               >
                 <span class="flex min-w-0 grow flex-col leading-tight">
-                  <ControlLabel>{t("library.requests.title")}</ControlLabel>
+                  <span class="text-[11px] font-bold tracking-[0.1em] text-white/45 uppercase">
+                    {t("library.requests.title")}
+                  </span>
                   <span class="truncate font-bold">{t(`library.requests.${current()}`)}</span>
                 </span>
                 <IconCaret class="shrink-0 text-white/60" />
@@ -542,12 +542,9 @@ export function QueueControls() {
           <Show when={sheet()}>
             <OptionSheet
               title={t("library.requests.title")}
-              options={requestModeSchema.options.map((value: RequestMode) => ({
-                value,
-                label: t(`library.requests.${value}`),
-              }))}
+              options={requestModeSchema.options.map((value) => ({ value, label: t(`library.requests.${value}`) }))}
               value={mode()}
-              onPick={(value) => void library.act({ type: "requests", mode: value as RequestMode })}
+              onPick={(value) => void library.act({ type: "requests", mode: value })}
               onClose={() => setSheet(false)}
             />
           </Show>

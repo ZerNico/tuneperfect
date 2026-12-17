@@ -1,5 +1,6 @@
 import { createSignal, onSettled } from "solid-js";
 
+// Not ~/hooks/navigation: importing it sets up the input listeners, which phone handlers don't need.
 import { topLayer } from "~/hooks/navigation-router";
 
 /**
@@ -10,7 +11,6 @@ import { topLayer } from "~/hooks/navigation-router";
 export interface QueueStarter {
   /** Whether starting makes sense on this screen right now (e.g. the score reveal has finished). Always without it. */
   enabled?: () => boolean;
-  /** Busy loading a song. */
   loading: () => boolean;
   next: () => unknown;
   medley: () => unknown;

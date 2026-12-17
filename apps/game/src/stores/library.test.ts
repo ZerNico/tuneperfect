@@ -53,13 +53,13 @@ it("withdraws cover and sample URLs offline without losing local artwork or cach
   });
   const chart = { songId: 1, coverUrl: entry.coverUrl } as UsdbSong;
   const installed = libraryEntry({ ...local, coverUrl: "media://local/cover" });
-  library.setOffline(false);
+  library.setNetworkDown(false);
   flush();
   expect(library.coverUrl(entry)).toBe(entry.coverUrl);
   expect(library.sampleUrl(entry)).toMatch(/^media:\/\/usdb-sample\//);
   for (const forced of [true, false]) {
     settingsStore.saveGeneral({ ...settingsStore.general(), forceOfflineMode: forced });
-    library.setOffline(!forced);
+    library.setNetworkDown(!forced);
     flush();
     expect(library.coverUrl(entry)).toBeNull();
     expect(library.coverUrl(chart)).toBeNull();
@@ -67,7 +67,7 @@ it("withdraws cover and sample URLs offline without losing local artwork or cach
     expect(library.coverUrl(installed)).toBe(installed.coverUrl);
     expect(library.coverUrl(installed.local)).toBe(installed.coverUrl);
   }
-  library.setOffline(false);
+  library.setNetworkDown(false);
   flush();
   expect(library.coverUrl(chart)).toBe("https://example.org/cover");
   expect(library.sampleUrl(entry)).not.toBeNull();
@@ -97,7 +97,7 @@ it("keeps local and cached results usable throughout a shared background refresh
   expect(login).toHaveBeenCalledOnce();
   expect(getSong).toHaveBeenCalledOnce();
   expect(library.voiceCount(item)).toBe(2);
-  library.setOffline(true);
+  library.setNetworkDown(true);
   flush();
   expect(library.playable(item)).toBe(false);
   expect(library.playable(library.entries("local")[0]!)).toBe(true);
@@ -109,7 +109,7 @@ it("exposes full sync progress but no partial results, and keeps a local skip st
   const { collectionsStore } = await import("./collections");
   await usdbStore.initialize();
   await usdbStore.clearCatalog();
-  library.setOffline(false);
+  library.setNetworkDown(false);
   library.invalidate();
   flush();
   let finish!: () => void;

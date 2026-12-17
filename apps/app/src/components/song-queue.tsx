@@ -32,14 +32,15 @@ export function RequestButton(props: { songId: string; title: string }) {
       : current.upcoming.some((item) => item.songId === props.songId);
   };
   const pending = () => state()?.requests.find((item) => item.songId === props.songId);
+  const mode = () => state()?.requestMode ?? "disabled";
   return (
-    <Show when={state() && state()?.requestMode !== "disabled"}>
+    <Show when={mode() !== "disabled"}>
       <Show when={!queued()} fallback={<span class="px-2 text-sm text-white/60">{t("queue.queued")}</span>}>
         <Show
           when={pending()}
           fallback={
             <IconButton
-              label={t(state()?.requestMode === "open" ? "queue.addSong" : "queue.requestSong", {
+              label={t(mode() === "open" ? "queue.addSong" : "queue.requestSong", {
                 title: props.title,
               })}
               onClick={() => void act({ type: "request", songId: props.songId })}
@@ -346,7 +347,7 @@ function Singers(props: { state: QueueState; id: string }) {
   );
 }
 
-/** The companion's menu opens as a bottom sheet on touch screens. */
+/** Picks a spot's singer or voice. */
 function QueueChoice(props: {
   label: string;
   value: string;

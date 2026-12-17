@@ -221,14 +221,14 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
 
       <Show when={active().length > 0}>
         <div class="flex flex-wrap gap-2">
-          <For each={active()}>
+          <For each={active()} keyed={(item) => item.id}>
             {(item) => (
               <Chip
                 active
-                label={labelOf(item.options, item.value)}
-                action={t("songs.removeFilter", { label: labelOf(item.options, item.value) })}
+                label={labelOf(item().options, item().value)}
+                action={t("songs.removeFilter", { label: labelOf(item().options, item().value) })}
                 trailing={<IconX class="shrink-0 text-sm opacity-70" />}
-                onClick={() => setFilter(item.id, null)}
+                onClick={() => setFilter(item().id, null)}
               />
             )}
           </For>
@@ -277,13 +277,13 @@ const labelOf = (options: { value: string; label: string }[], value: string | nu
 
 /**
  * The song on the TV, with buttons for what the game lets you do with it: favorite, queue and (with full
- * control of the TV's library) save to a playlist. Older games leave some out, and so does this card.
+ * control of the TV's library) save to a playlist. Buttons the game doesn't offer are left out.
  */
 function SongCard(props: { songs: SongsExtra }) {
   const remote = useRemote();
-  // Saving the TV's song to a playlist, like on the Songs page. Only games with the library answer.
   const library = useContext(LibraryContext);
   const client = useGameConnection();
+  const surface = () => props.songs.surface;
   const hasActions = () => props.songs.favorite !== undefined || props.songs.queued !== undefined || library.full();
   /** Whether the last song had buttons: while nothing matches, the card keeps their room, so nothing below moves. */
   const hadActions = createMemo<boolean>((previous) => (props.songs.song ? hasActions() : (previous ?? false)));
@@ -374,10 +374,6 @@ function SongCard(props: { songs: SongsExtra }) {
       <PlaylistSheet />
     </div>
   );
-
-  function surface() {
-    return props.songs.surface;
-  }
 }
 
 /** A labelled button in the song card. `done` shows a finished state (queued): it's disabled but not dimmed. */
@@ -403,11 +399,11 @@ function SongButton(props: {
 }
 
 /** Pick one option; the sheet closes on picking. */
-export function OptionSheet(props: {
+export function OptionSheet<T extends string>(props: {
   title: string;
-  options: { value: string; label: string }[];
-  value: string | undefined;
-  onPick: (value: string) => void;
+  options: { value: T; label: string }[];
+  value: T | undefined;
+  onPick: (value: T) => void;
   onClose: () => void;
 }) {
   return (
@@ -440,18 +436,18 @@ export function OptionSheet(props: {
 }
 
 /** A filter with its options, as the game sends them: `value` is null while it's off. */
-export interface FilterField {
-  id: string;
+export interface FilterField<Id extends string = string> {
+  id: Id;
   label: string;
   value: string | null;
   options: { value: string; label: string }[];
 }
 
 /** Every filter in one sheet, each as a row of options: a tap applies it (on the TV, or to a list on the phone). */
-export function FilterSheet(props: {
-  filters: FilterField[];
+export function FilterSheet<Id extends string>(props: {
+  filters: FilterField<Id>[];
   onClose: () => void;
-  onFilter: (id: string, value: string | null) => void;
+  onFilter: (id: Id, value: string | null) => void;
 }) {
   const anyActive = () => props.filters.some((item) => item.value !== null);
 
@@ -493,19 +489,14 @@ export function FilterSheet(props: {
   );
 }
 
-/** A heading with its options in one row; long lists (genres) scroll sideways. */
+/** A heading with its options, wrapped onto as many lines as they need: nothing in a sheet scrolls sideways. */
 function Section(props: { label: string; children: JSX.Element }) {
   return (
     <section class="flex flex-col gap-2">
       <SectionHeading level={3}>{props.label}</SectionHeading>
-      <Row>{props.children}</Row>
+      <div class="flex flex-wrap gap-2">{props.children}</div>
     </section>
   );
-}
-
-/** Options wrapped onto as many lines as they need: nothing in a sheet scrolls sideways. */
-function Row(props: { children: JSX.Element }) {
-  return <div class="flex flex-wrap gap-2">{props.children}</div>;
 }
 
 /** Never wider than its row: a long name (an edition, a genre) ends in "…" and keeps its full text as a tooltip. */

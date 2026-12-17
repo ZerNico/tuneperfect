@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "cva";
 
 import { cn } from "~/lib/cn";
 
-export const rowButtonVariants = cva({
+const rowButtonVariants = cva({
   base: "flex cursor-pointer items-center rounded-[12px] bg-white/8 px-3 select-none hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
   variants: {
     size: {

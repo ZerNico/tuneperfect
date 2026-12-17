@@ -325,7 +325,6 @@ const de: Dict = {
       back: "Zurück",
       menu: "Menü",
       search: "Suche",
-      random: "Zufall",
       skip: "Skip",
       filter: "Filter",
       sort: "Sortierung",

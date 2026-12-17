@@ -82,6 +82,7 @@ export function useQueueHost(hasConnections: () => boolean) {
   });
   createEffect(nextEntry, (entry) => {
     if (!entry || entry.local) {
+      // chart() already ignores a stale chart. This only frees it early.
       setStaged(undefined);
       return;
     }
@@ -105,13 +106,17 @@ function lineupFor(item: QueueItem, song = chart(item)) {
   return { singers, lineup, players };
 }
 
+const voicesOf = (item: QueueItem) => {
+  const song = chart(item);
+  return song ? voiceCount(song) : 1;
+};
+
 /** Both TV and controller pick a known identity and a configured spot. No microphone or
  * player object supplied remotely ever makes it into a round. */
 function assign(item: QueueItem, index: number, singer: Singer | null, from: "tv" | "phone" = "tv") {
   const spot = singerSpots()[index];
   if (!spot) return false;
-  const song = chart(item);
-  const voices = song ? voiceCount(song) : 1;
+  const voices = voicesOf(item);
   if (singer) {
     if (singer.voice < 0 || singer.voice >= voices) return false;
     if (spot.kind === "phone" && !isApiUser(singer.player)) return false;
@@ -131,8 +136,7 @@ function assign(item: QueueItem, index: number, singer: Singer | null, from: "tv
 
 /** Guests can take only an empty spot or change/withdraw their own part. */
 function volunteer(item: QueueItem, player: ApiUser, sing: boolean, voice: number) {
-  const song = chart(item);
-  const voices = song ? voiceCount(song) : 1;
+  const voices = voicesOf(item);
   if (voice < 0 || voice >= voices) return false;
   const spots = singerSpots();
   return session.changeLineup(
@@ -143,14 +147,10 @@ function volunteer(item: QueueItem, player: ApiUser, sing: boolean, voice: numbe
       const singers = resolveLineup(lineup, spots, users(), voices);
       const own = singers.findIndex((singer) => singer && singerId(singer.player) === singerId(player));
       if (!sing && own === -1) return;
-      const phone =
-        phoneMics.isConnected(player.id) && spots.findIndex((spot, i) => spot.kind === "phone" && !singers[i]);
-      const index =
-        own !== -1
-          ? own
-          : phone !== false && phone !== -1
-            ? phone
-            : spots.findIndex((spot, i) => spot.kind === "wired" && !singers[i]);
+      const free = (kind: "phone" | "wired") => spots.findIndex((spot, i) => spot.kind === kind && !singers[i]);
+      let index = own;
+      if (index === -1 && phoneMics.isConnected(player.id)) index = free("phone");
+      if (index === -1) index = free("wired");
       const spot = spots[index];
       if (!spot) return;
       return assignSinger(lineup, index, spot, sing ? { player, voice } : null);

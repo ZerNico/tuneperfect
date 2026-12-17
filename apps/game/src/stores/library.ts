@@ -22,7 +22,7 @@ type LibraryStatus = "disabled" | "loading" | "ready" | "syncing" | "offline" | 
 
 function createLibrary() {
   const configured = createMemo(() => !!usdbStore.credentials().username && !!usdbStore.credentials().password);
-  const [networkDown, setOffline] = createSignal(typeof navigator !== "undefined" && navigator.onLine === false);
+  const [networkDown, setNetworkDown] = createSignal(typeof navigator !== "undefined" && navigator.onLine === false);
   const offline = () => networkDown() || settingsStore.general().forceOfflineMode;
   const [failed, setFailed] = createSignal<ReadonlySet<string>>(new Set());
   const [syncError, setSyncError] = createSignal(false);
@@ -201,8 +201,8 @@ function createLibrary() {
   }
   function playable(entry: LibraryEntry) {
     if (failed().has(entry.key)) return false;
-    if (entry.online) return connected();
-    return !!entry.local && resolve(entry.ref) !== undefined;
+    // Callers pass entries from the current library, so a local one is still there.
+    return entry.online ? connected() : !!entry.local;
   }
   async function load(entry: LibraryEntry): Promise<Song> {
     const current = resolve(entry.ref);
@@ -255,7 +255,7 @@ function createLibrary() {
     playable,
     markFailed,
     invalidate,
-    setOffline,
+    setNetworkDown,
   };
 }
 
@@ -270,9 +270,9 @@ export function useLibrarySync() {
       if (configured && loggedIn) void untrack(libraryStore.warm);
     },
   );
-  createEventListener(window, "offline", () => libraryStore.setOffline(true));
+  createEventListener(window, "offline", () => libraryStore.setNetworkDown(true));
   createEventListener(window, "online", () => {
-    libraryStore.setOffline(false);
+    libraryStore.setNetworkDown(false);
     libraryStore.invalidate();
     queueMicrotask(() => void libraryStore.warm());
   });

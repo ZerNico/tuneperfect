@@ -127,7 +127,7 @@ export default function TicTacToeSettingsScreen() {
   // A round already in progress: only offer continuing it or restarting (which clears it and reopens the options).
   // Decided on entry and after a restart, not live: starting sets `playing`, which would otherwise swap the
   // menu to Continue/Restart while this page is still transitioning out.
-  const [resuming, setResuming] = createSignal(untrack(() => ticTacToeStore.state().playing));
+  const [resuming, setResuming] = createSignal(last.playing);
 
   const menuItems = (): MenuItem[] => {
     if (resuming()) {

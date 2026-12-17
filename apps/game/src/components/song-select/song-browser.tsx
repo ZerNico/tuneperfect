@@ -223,10 +223,11 @@ export function SongBrowser(props: SongBrowserProps) {
   const menuItems = (): MenuPopupItem[] => {
     const item = selected();
     const song = item ? props.songMenu(item) : [];
-    const [first, ...rest] = screenMenuItems();
+    const screen = screenMenuItems();
+    const [first, ...rest] = screen;
     return song.length && item && first
       ? [{ ...song[0]!, heading: item.title }, ...song.slice(1), { ...first, separated: true }, ...rest]
-      : screenMenuItems();
+      : screen;
   };
   const screenMenuItems = (): MenuPopupItem[] => [
     {

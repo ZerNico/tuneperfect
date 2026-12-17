@@ -321,7 +321,6 @@ const en = {
       back: "Back",
       menu: "Menu",
       search: "Search",
-      random: "Random",
       skip: "Skip",
       filter: "Filter",
       sort: "Sort",

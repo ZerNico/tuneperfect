@@ -64,7 +64,7 @@ export default function PlayerSelectionScreen() {
 
   const navigate = useNavigate();
 
-  const songs = createMemo(() => selectionStore.songs());
+  const songs = selectionStore.songs;
   const queue = useQueueActions();
   const queueId = selectionStore.queueItemId;
   const songList = selectionStore.returnTo;

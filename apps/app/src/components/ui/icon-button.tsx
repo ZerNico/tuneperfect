@@ -1,8 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { cva, type VariantProps } from "cva";
 
-import { cn } from "~/lib/cn";
-
 /** A square 44px button with a 20px glyph. Exported for triggers that render their own element (menus, dialogs). */
 export const iconButtonVariants = cva({
   base: "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] text-xl transition-[scale,background-color,color,opacity] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40",
@@ -28,14 +26,13 @@ export default function IconButton(
     children: JSX.Element;
     onClick?: () => void;
     disabled?: boolean;
-    class?: string;
   },
 ) {
   return (
     <button
       type="button"
       aria-label={props.label}
-      class={cn(iconButtonVariants({ intent: props.intent }), props.class)}
+      class={iconButtonVariants({ intent: props.intent })}
       disabled={props.disabled}
       onClick={() => props.onClick?.()}
     >

@@ -24,7 +24,7 @@ import {
   withFilterValue,
 } from "~/lib/library/song-filter";
 import { currentSongId, matchesSongId, resolveSongId } from "~/lib/library/song-id";
-import { type LibraryEntry, songIdOf, songKey, type SongPool, type SongRef } from "~/lib/library/types";
+import { BUILT_IN_POOLS, type LibraryEntry, songIdOf, songKey, type SongPool, type SongRef } from "~/lib/library/types";
 import { singerSpots } from "~/lib/phone-mic/spots";
 import { queuePlaylist } from "~/lib/queue/playlist";
 import { queueStarter } from "~/lib/queue/remote-start";
@@ -40,12 +40,11 @@ import { queueStore } from "~/stores/queue-state";
 /** Favorites sent for the hearts. More than anyone keeps, but never an unbounded list. */
 const FAVORITES_LIMIT = 1000;
 
-const playable = (entry: LibraryEntry | undefined) => !!entry && libraryStore.playable(entry);
 const row = (ref: SongRef, entry = libraryStore.resolve(ref)): LibrarySong => ({
   songId: songIdOf(entry?.ref ?? ref),
   title: entry?.title ?? ref.title,
   artist: entry?.artist ?? ref.artist,
-  available: playable(entry),
+  available: !!entry && libraryStore.playable(entry),
   ...(entry?.year ? { year: entry.year } : {}),
   ...phoneCover(entry),
 });
@@ -92,7 +91,7 @@ export function watchLibrary(userId: string, signal?: AbortSignal) {
 const songFilters = (filters: LibraryPageFilters = {}): SongFilters =>
   LIBRARY_FILTER_IDS.reduce((all, id) => withFilterValue(all, id, filters[id] ?? null), { ...DEFAULT_FILTERS });
 
-const POOLS = new Set<string>(["local", "mixed", "usdb", "favorites", "recent"]);
+const POOLS = new Set<string>(BUILT_IN_POOLS);
 const poolOf = (source: string): SongPool | undefined =>
   POOLS.has(source) || playlistIdOf(source) ? (source as SongPool) : undefined;
 

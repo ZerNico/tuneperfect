@@ -339,38 +339,34 @@ export default function SingScreen() {
           )}
           background={
             <For each={previews}>
-              {(preview) => {
-                return (
-                  <div
-                    class="absolute inset-0 transition-opacity duration-500"
-                    style={{ opacity: preview.playing() ? 1 : 0 }}
-                  >
-                    <Show when={preview.item()?.local}>
-                      {(song) => (
-                        <SongPlayer
-                          mode="preview"
-                          volume={settingsStore.getVolume("preview")}
-                          class="h-full w-full opacity-60"
-                          playing={preview.playing()}
-                          song={song()}
-                        />
-                      )}
-                    </Show>
-                    <Show when={preview.item()?.online}>
-                      <Show when={libraryStore.coverUrl(preview.item())}>
-                        {(url) => (
-                          <img alt="" src={url()} class="size-full scale-110 object-cover opacity-40 blur-2xl" />
-                        )}
-                      </Show>
-                      <SamplePlayer
-                        url={libraryStore.sampleUrl(preview.item())}
+              {(preview) => (
+                <div
+                  class="absolute inset-0 transition-opacity duration-500"
+                  style={{ opacity: preview.playing() ? 1 : 0 }}
+                >
+                  <Show when={preview.item()?.local}>
+                    {(song) => (
+                      <SongPlayer
+                        mode="preview"
                         volume={settingsStore.getVolume("preview")}
-                        playing={preview.playing() && !loading()}
+                        class="h-full w-full opacity-60"
+                        playing={preview.playing()}
+                        song={song()}
                       />
+                    )}
+                  </Show>
+                  <Show when={preview.item()?.online}>
+                    <Show when={libraryStore.coverUrl(preview.item())}>
+                      {(url) => <img alt="" src={url()} class="size-full scale-110 object-cover opacity-40 blur-2xl" />}
                     </Show>
-                  </div>
-                );
-              }}
+                    <SamplePlayer
+                      url={libraryStore.sampleUrl(preview.item())}
+                      volume={settingsStore.getVolume("preview")}
+                      playing={preview.playing() && !loading()}
+                    />
+                  </Show>
+                </div>
+              )}
             </For>
           }
         />

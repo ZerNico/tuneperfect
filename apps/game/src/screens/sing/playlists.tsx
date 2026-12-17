@@ -415,15 +415,16 @@ function Editor(props: {
   });
   // The editor is keyed by playlist, so its id never changes.
   const id = untrack(() => props.playlist.id);
-  // Read before the effect below records this visit's first position.
+  // Read before the effect below records this visit's first position. The editor opens with all songs, where a
+  // row is its playlist index, so the saved index (not the row of a review list) restores the same song.
   const restore = lastSong.get(id);
   onSettled(() => {
     if (restore && restore < untrack(visible).length) list.set(restore);
   });
   createEffect(
-    () => list.position(),
-    (position) => {
-      lastSong.set(id, position);
+    () => visible()[list.position()]?.index,
+    (index) => {
+      if (index !== undefined) lastSong.set(id, index);
     },
   );
   // Mouse dragging from a row's grip. The rows all have the same height, so the pointer's height

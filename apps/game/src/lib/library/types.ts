@@ -15,7 +15,8 @@ export type SongRef = v.InferOutput<typeof songRefSchema>;
 
 export const playlistSchema = v.object({ id: v.string(), name: v.string(), songs: v.array(songRefSchema) });
 export type Playlist = v.InferOutput<typeof playlistSchema>;
-export type SongPool = "local" | "mixed" | "usdb" | "favorites" | "recent" | `playlist:${string}`;
+export const BUILT_IN_POOLS = ["local", "mixed", "usdb", "favorites", "recent"] as const;
+export type SongPool = (typeof BUILT_IN_POOLS)[number] | `playlist:${string}`;
 
 /** Internal key only. Never send local paths to a phone or use them as a score hash. */
 export function songKey(ref: SongRef) {

@@ -103,7 +103,6 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     new Set(session.upcoming.flatMap((row) => (row.ref && !row.medley ? [songId(row.ref)] : [])));
   /** Whether a song is already waiting. The one playing now can be queued again for later. */
   const queued = (ref: SongRef) => waiting(state()).has(songId(ref));
-  /** Each song once, in order. */
   function unique(refs: SongRef[], seen: Set<string>) {
     return refs.filter((ref) => {
       const id = songId(ref);
@@ -112,9 +111,8 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       return true;
     });
   }
-  /** A song waits in the queue only once. Skips the ones already there, keeping the order of the rest.
-   * Adding a requested song fulfils its request, like a direct add from a phone.
-   * Appends the songs that aren't waiting yet and returns them. */
+  /** Appends the songs that aren't waiting yet, in order, and returns them. Adding a requested song
+   * fulfils its request, like a direct add from a phone. */
   function append(refs: SongRef[]) {
     const fulfilled = new Set<Request>();
     const added = unique(refs, waiting(latest)).map((ref) => {

@@ -45,7 +45,7 @@ function SongsComponent() {
     const filters = sources.filters();
     return (sources.info()?.fields ?? []).map((field) => ({ ...field, value: filters[field.id] ?? null }));
   });
-  // The sorts are the game's for paged sources. Older games' local list sorts here (searching ranks by relevance).
+  // Paged sources sort on the game. The legacy local list sorts here, except while searching (that ranks by relevance).
   const sortable = () =>
     sources.pagedSource() ? (sources.info()?.sorts.length ?? 0) > 1 : sources.local() && !searchQuery().trim();
   const sortOptions = () => (sources.pagedSource() ? (sources.info()?.sorts ?? []) : legacy.orderOptions());
@@ -114,7 +114,6 @@ function SongsComponent() {
             }
           />
 
-          {/* The songs' source: a tap picks another one. */}
           <Show when={queue.supported()}>
             <RowButton
               size="wide"

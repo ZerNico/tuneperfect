@@ -25,12 +25,3 @@ export default function SectionHeading(props: {
     </Dynamic>
   );
 }
-
-/** The caption over a control's current value, inside the control (e.g. "Sort" over "Artist"). */
-export function ControlLabel(props: { children: JSX.Element; class?: string }) {
-  return (
-    <span class={cn("text-[11px] font-bold tracking-[0.1em] text-white/45 uppercase", props.class)}>
-      {props.children}
-    </span>
-  );
-}

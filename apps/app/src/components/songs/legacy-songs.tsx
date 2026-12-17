@@ -29,13 +29,6 @@ const storedSort = (): SortOption => {
     return "artist";
   }
 };
-const storeSort = (value: string) => {
-  try {
-    localStorage.setItem(SORT_STORAGE_KEY, value);
-  } catch {
-    // Not remembered, still applied.
-  }
-};
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
@@ -65,7 +58,7 @@ export function createLegacySongs() {
     enabled: featuresKnown() && !library.supported(),
   }));
   // Remembered on this phone across visits.
-  const [sort, setSortSignal] = createSignal<SortOption>(storedSort());
+  const [sort, setSort] = createSignal<SortOption>(storedSort());
 
   // The whole list as one plain value. Sorting and searching go through every song anyway, so following each of
   // their fields (thousands, the query's data is fine-grained) would cost more than redoing them on a new list.
@@ -83,15 +76,19 @@ export function createLegacySongs() {
     order: sort,
     orderOptions: () => SORT_OPTIONS.map((option) => ({ value: option, label: t(`songs.sort.${option}`) })),
     setOrder: (option: string) => {
-      setSortSignal(option as SortOption);
-      storeSort(option);
+      setSort(option as SortOption);
+      try {
+        localStorage.setItem(SORT_STORAGE_KEY, option);
+      } catch {
+        // Not remembered, still applied.
+      }
     },
   };
 }
 
-export type LegacySongsState = ReturnType<typeof createLegacySongs>;
+type LegacySongsState = ReturnType<typeof createLegacySongs>;
 
-/** An older game's local list (sorted or searched here) or its USDB search. */
+/** The local list (sorted or searched here) or the USDB search. */
 export function LegacySongs(props: { legacy: LegacySongsState; searchQuery: string; online: boolean; local: boolean }) {
   const gameClient = useGameClient();
   return (
@@ -155,10 +152,7 @@ function SongResults(props: { songs: SongSummary[]; sort: SortOption; searchQuer
 /** Row height incl. the gap; fixed, so the list never needs measuring. */
 const ROW_HEIGHT = 68;
 
-/**
- * Only the rows near the screen exist (libraries can have tens of thousands of songs). Rows are keyed by
- * song, so a row never switches songs while scrolling and its cover loads for exactly that song.
- */
+/** Only the rows near the screen exist (libraries can have tens of thousands of songs). */
 function SongList(props: { songs: SongSummary[]; client: GameClient }) {
   let list: HTMLUListElement | undefined;
   // Where the list starts in the page; the virtualizer works in page coordinates.

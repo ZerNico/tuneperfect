@@ -5,7 +5,7 @@ import { t } from "~/lib/i18n";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { createGameSurface } from "~/lib/webrtc/surface";
 
-export interface PickedSong {
+interface PickedSong {
   songId: string;
   title: string;
 }
@@ -55,5 +55,5 @@ export function createLibrary(connection: GameConnection) {
   };
 }
 
-export type Library = ReturnType<typeof createLibrary>;
+type Library = ReturnType<typeof createLibrary>;
 export const LibraryContext = createContext<Library>();
