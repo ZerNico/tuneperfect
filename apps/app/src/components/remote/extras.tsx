@@ -245,6 +245,7 @@ export function SongsStrip(props: { songs: SongsExtra; text?: TextExtra }) {
               <Chip
                 active
                 label={labelOf(item.options, item.value)}
+                action={t("songs.removeFilter", { label: labelOf(item.options, item.value) })}
                 trailing={<IconX class="shrink-0 text-sm opacity-70" />}
                 onClick={() => setFilter(item.id, null)}
               />
@@ -523,6 +524,7 @@ export function OptionSheet(props: {
                 "flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8",
                 { "bg-white/10": option.value === props.value },
               )}
+              aria-pressed={option.value === props.value ? "true" : "false"}
               onClick={() => {
                 props.onPick(option.value);
                 props.onClose();
@@ -613,7 +615,10 @@ function Row(props: { children: JSX.Element }) {
 export function Chip(props: {
   active?: boolean;
   label: string;
-  /** What a tap does, when the label alone doesn't say (a chip that removes its filter). */
+  /**
+   * What a tap does, when the label alone doesn't say (a chip that removes its filter). Without it the chip is an
+   * option that is either picked or not, and says so (`aria-pressed`).
+   */
   action?: string;
   trailing?: JSX.Element;
   onClick: () => void;
@@ -623,6 +628,7 @@ export function Chip(props: {
       type="button"
       title={props.label}
       aria-label={props.action}
+      aria-pressed={props.action ? undefined : props.active ? "true" : "false"}
       class={cn(
         "flex h-9 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3 text-sm font-bold transition-colors",
         { "bg-white text-slate-900": props.active, "bg-white/8 hover:bg-white/12": !props.active },

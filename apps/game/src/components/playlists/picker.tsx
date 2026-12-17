@@ -13,7 +13,7 @@ import { collectionsStore, keyOf } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 
 import { choose, Dialog, TextField } from "./dialog";
-import { playlistSlots, type Slot } from "./slots";
+import { pickChange, playlistSlots, type Slot } from "./slots";
 
 export const songCount = (count: number) => t(count === 1 ? "sing.songCount.one" : "sing.songCount.other", { count });
 
@@ -130,10 +130,11 @@ async function pick(ref: SongRef) {
   const playlist = collectionsStore.playlist(id);
   if (!playlist) return;
   const index = position(playlist, key);
-  if (members.has(id)) {
-    if (index >= 0) collectionsStore.removeAt(id, index);
-  } else if (index < 0) collectionsStore.add(id, [ref]);
-  notify({ intent: "success", message: t(index >= 0 ? "playlists.removed" : "playlists.added") });
+  const change = pickChange(members.has(id), index);
+  if (change === "remove") collectionsStore.removeAt(id, index);
+  if (change === "add") collectionsStore.add(id, [ref]);
+  // Nothing to say when a phone already did what the row offered.
+  if (change) notify({ intent: "success", message: t(change === "remove" ? "playlists.removed" : "playlists.added") });
 }
 
 /** "6 songs · 5 local · 1 USDB", or how many can play when some can't. */

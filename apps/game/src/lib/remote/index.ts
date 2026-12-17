@@ -11,6 +11,7 @@ import { createEffect, createRoot, createSignal, onSettled, runWithOwner, untrac
 import { type Action, activeActions, cancelRemote, pressRemote, releaseRemote, topLayer } from "~/hooks/navigation";
 import { watchState } from "~/lib/utils/watch-state";
 import { lobbyStore } from "~/stores/lobby";
+import { queueStore } from "~/stores/queue-state";
 
 /**
  * Phones controlling the game (see `remoteContract` in `@tuneperfect/webrtc`).
@@ -160,8 +161,8 @@ const actExtra = (action: ExtraAction): ActResult => {
     if (!actions || songs.value.song?.hash !== action.hash) return STALE;
     if (action.type === "songs.queue") actions.addToQueue();
     else {
-      if (actions.favorite === action.favorite) return STALE;
-      actions.toggleFavorite();
+      // Desired state: already as asked (another phone or the TV got there first) is done, not toggled back.
+      if (actions.favorite !== action.favorite) actions.toggleFavorite();
     }
     return OK;
   }
@@ -170,7 +171,9 @@ const actExtra = (action: ExtraAction): ActResult => {
   return songs.value.setFilter(action.filter, action.value);
 };
 
-const hasFullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
+/** In the lobby and granted full control there, like the phone library and queue check it. */
+const hasFullControl = (userId: string) =>
+  lobbyStore.remoteControlIds().includes(userId) && queueStore.online().some((user) => user.id === userId);
 
 type NavAction = (typeof NAV_ACTIONS)[number];
 

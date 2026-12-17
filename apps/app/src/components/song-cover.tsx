@@ -25,7 +25,8 @@ export default function SongCover(props: SongCoverProps) {
     ...songCoverQueryOptions(props.client, props.hash),
     enabled: !!props.client && !props.url && inView(),
   }));
-  const [failed, setFailed] = createSignal(false);
+  // Which address failed, not just whether one did: a reused cover (a list row showing another song) tries the new one.
+  const [failedUrl, setFailedUrl] = createSignal<string>();
 
   return (
     <div ref={setElement} class={cn("relative shrink-0 overflow-hidden bg-white/8", props.class)} aria-hidden="true">
@@ -34,7 +35,7 @@ export default function SongCover(props: SongCoverProps) {
         page's, which blanks the whole list (and resets the scroll) every time a cover starts loading.
       */}
       <Show
-        when={props.url && !failed() ? props.url : undefined}
+        when={props.url && props.url !== failedUrl() ? props.url : undefined}
         fallback={
           <Loading fallback={<Placeholder />}>
             <Show when={cover.data} fallback={<Placeholder />}>
@@ -54,7 +55,7 @@ export default function SongCover(props: SongCoverProps) {
                 loading="lazy"
                 decoding="async"
                 class="absolute inset-0 size-full object-cover"
-                onError={() => setFailed(true)}
+                onError={() => setFailedUrl(src())}
               />
             </Show>
           </>

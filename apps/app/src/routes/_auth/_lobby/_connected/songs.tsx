@@ -197,7 +197,7 @@ function SongsComponent() {
   const [filterSheet, setFilterSheet] = createSignal(false);
   /** Bumped by the refresh button for a paged list. */
   const [revision, setRevision] = createSignal(0);
-  /** A saved list's size from the TV, so the list loads again when a song is added or removed elsewhere. */
+  /** A saved list's size from the TV, so the loaded rows reload in place when a song is added or removed elsewhere. */
   const savedCount = (id: string) => library.state()?.sources.find((item) => item.id === id)?.count;
 
   // The sorts are the game's for paged sources. Older games' local list sorts here (searching ranks by relevance).
@@ -511,7 +511,8 @@ function SongsComponent() {
                     query={searchQuery()}
                     sort={pickedSorts()[id]}
                     filters={currentFilters()}
-                    revision={`${revision()}:${savedCount(id) ?? ""}`}
+                    revision={String(revision())}
+                    changes={String(savedCount(id) ?? "")}
                     onInfo={onPageInfo(id)}
                   />
                 )}
@@ -584,6 +585,7 @@ function SourceSheet(props: {
         "flex min-h-13 shrink-0 cursor-pointer items-center gap-3 rounded-[12px] px-3 text-start font-bold transition-colors hover:bg-white/8",
         { "bg-white/10": source.value === props.value },
       )}
+      aria-pressed={source.value === props.value ? "true" : "false"}
       onClick={() => pick(source.value)}
     >
       <Dynamic

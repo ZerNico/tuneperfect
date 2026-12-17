@@ -24,3 +24,12 @@ export function sameSlot(playlist: Playlist | undefined, target: Slot) {
   const current = playlist?.songs[target.index];
   return !!current && songKey(current) === songKey(target.ref);
 }
+
+/**
+ * What picking a row does: what it offered (`member`: it offered Remove), applied to the playlist as it is now
+ * (`index`: where the song is in it, -1 when it isn't). Nothing when a phone already made that change.
+ */
+export function pickChange(member: boolean, index: number): "add" | "remove" | undefined {
+  if (member) return index >= 0 ? "remove" : undefined;
+  return index < 0 ? "add" : undefined;
+}

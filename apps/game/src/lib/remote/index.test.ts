@@ -9,7 +9,10 @@ vi.mock("~/hooks/navigation", () => ({
   activeActions: () => new Map(),
   cancelRemote: vi.fn(),
 }));
-vi.mock("~/stores/lobby", () => ({ lobbyStore: { remoteControlIds: () => ["host"] } }));
+const [controllers, setControllers] = createSignal(["host"]);
+const [members, setMembers] = createSignal([{ id: "host" }, { id: "guest" }]);
+vi.mock("~/stores/lobby", () => ({ lobbyStore: { remoteControlIds: () => controllers() } }));
+vi.mock("~/stores/queue-state", () => ({ queueStore: { online: () => members() } }));
 
 it("only acts on the current host selection, not behind a dialog or on an old screen", async () => {
   const [favorite, setFavorite] = createSignal(false);
@@ -60,13 +63,25 @@ it("only acts on the current host selection, not behind a dialog or on an old sc
     flush();
     expect(await nextSongs()).toMatchObject({ favorite: true, queued: true });
     expect(addToQueue).toHaveBeenCalledTimes(1);
-    // Another phone still showing an empty heart must not remove the favorite.
-    expect(dispatchRemote("host", actions[0])).toEqual(STALE);
+    // Another phone still showing an empty heart asks for what's already there: done, not removed.
+    expect(dispatchRemote("host", actions[0])).toEqual(OK);
     expect(toggleFavorite).toHaveBeenCalledTimes(1);
     expect(dispatchRemote("host", { ...actions[0], favorite: false })).toEqual(OK);
     flush();
     expect(await nextSongs()).toMatchObject({ favorite: false, queued: true });
+
+    // Full control alone isn't enough: someone who left the lobby keeps no say over the TV.
+    setControllers(["host", "gone"]);
+    flush();
+    expect(dispatchRemote("gone", actions[0])).toEqual(NOT_ALLOWED);
+    expect(dispatchRemote("gone", { type: "nav", action: "confirm" })).toEqual(NOT_ALLOWED);
+    setMembers([{ id: "guest" }]);
+    flush();
+    expect(dispatchRemote("host", actions[0])).toEqual(NOT_ALLOWED);
+    expect(toggleFavorite).toHaveBeenCalledTimes(2);
   } finally {
+    setControllers(["host"]);
+    setMembers([{ id: "host" }, { id: "guest" }]);
     setLayer(0);
     await watch.return(undefined);
     dispose();

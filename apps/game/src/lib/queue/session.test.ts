@@ -5,7 +5,7 @@ import type { SongRef } from "~/lib/library/types";
 import { apiUser, guest, localUser, selection } from "~/test/players";
 
 import { assignSinger, type Lineup, resolveLineup } from "./lineup";
-import { createQueueSession } from "./session";
+import { createQueueSession, queueSongId } from "./session";
 
 const track = (songId: number): SongRef => ({ source: "usdb", songId, title: String(songId), artist: "Artist" });
 const queue = () => createQueueSession((ref) => ref.title !== "0");
@@ -90,6 +90,22 @@ describe("full-round sessions", () => {
     expect(session.add(track(1))).toBeDefined();
   });
 
+  it("tells songs apart by the id it's given, so an edited local song (new hash) still waits once", () => {
+    const saved = localTrack("A");
+    const edited = { ...saved, hash: "edited" };
+    // Like the store: the library's current hash for a path.
+    const session = createQueueSession(
+      () => true,
+      (ref) => (ref.source === "local" && ref.txtPath === "/A" ? edited.hash : queueSongId(ref)),
+    );
+    session.begin("Set", [saved, edited], "/sing");
+    expect(session.add(edited)).toBeUndefined();
+    expect(session.addMany([saved])).toBe(0);
+    flush();
+    expect(session.queued(edited)).toBe(true);
+    expect(session.state().upcoming.map((row) => row.ref)).toEqual([saved]);
+  });
+
   it("starts fresh when the host empties an idle playlist queue, retaining requests and singers", () => {
     const session = queue();
     const first = session.begin("Set", [track(1), track(2)], { to: "/sing/playlists", search: { id: "set" } })!;
@@ -121,12 +137,14 @@ describe("full-round sessions", () => {
     expect(session.state().name).toBe("Set");
     expect(session.next()?.id).toBe(first.id);
   });
-  it("keeps repeated occurrences and unavailable songs editable without changing the saved playlist", () => {
+  it("starts a playlist with each song once and keeps unavailable songs editable without changing it", () => {
     const saved = [track(0), track(1), track(2), track(1)];
     const session = queue();
     const origin = { to: "/sing/playlists", search: { id: "live", from: "settings" } } as const;
     const first = session.begin("Set", saved, origin)!;
     flush();
+    // A song waits only once, like when adding it.
+    expect(session.state().upcoming.map((row) => row.ref)).toEqual([track(0), track(1), track(2)]);
     const last = session.state().upcoming.at(-1)!;
     expect(first.id).not.toBe(last.id);
     expect(session.play(last.id, lineup)).toBe(false);
@@ -137,9 +155,10 @@ describe("full-round sessions", () => {
     expect(session.next()?.id).toBe(last.id);
     expect(session.state().carry).toEqual([{ id: "local:1", kind: "wired" }]);
     session.remove(last.id);
+    flush();
     session.replace(session.state().upcoming[0]!.id, track(3));
     flush();
-    expect(session.state().upcoming.map((row) => row.ref)).toEqual([track(3), track(2)]);
+    expect(session.state().upcoming.map((row) => row.ref)).toEqual([track(3)]);
     expect(saved).toEqual([track(0), track(1), track(2), track(1)]);
     expect(session.state().returnTo).toEqual(origin);
   });
@@ -275,14 +294,14 @@ describe("full-round sessions", () => {
 
   it("drops a picked occurrence at a new position without losing concurrent additions", () => {
     const session = queue();
-    const first = session.begin("Set", [track(1), track(1), track(2)], "/sing")!;
+    const first = session.begin("Set", [track(1), track(4), track(2)], "/sing")!;
     session.add(track(3));
     expect(session.moveTo(first.id, 2)).toBe(true);
     expect(session.moveTo("stale", 0)).toBe(false);
     expect(session.moveTo(first.id, 4)).toBe(false);
     flush();
     expect(session.state().upcoming[2]?.id).toBe(first.id);
-    expect(session.state().upcoming.map((row) => row.ref)).toEqual([1, 2, 1, 3].map(track));
+    expect(session.state().upcoming.map((row) => row.ref)).toEqual([4, 2, 1, 3].map(track));
   });
 
   it("limits pending requests, verifies withdrawals and accepts a request once only", () => {

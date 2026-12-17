@@ -7,7 +7,7 @@ import { phoneMics } from "~/lib/phone-mic";
 import { singerSpots, spotSelection } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
 import { assignSinger, resolveLineup, type Singer, singerId } from "~/lib/queue/lineup";
-import { createQueueSession, type QueueItem } from "~/lib/queue/session";
+import { createQueueSession, type QueueItem, queueSongId } from "~/lib/queue/session";
 import type { ApiUser, User } from "~/lib/types";
 import { type Song, voiceCount } from "~/lib/ultrastar/song";
 import { isApiUser } from "~/lib/utils/user";
@@ -18,7 +18,8 @@ function available(ref: SongRef) {
   const entry = libraryStore.resolve(ref);
   return !!entry && libraryStore.playable(entry);
 }
-const session = createQueueSession(available);
+// Like roundSummary: the library's current id, so an edited local song (new hash, same path) waits only once.
+const session = createQueueSession(available, (ref) => queueSongId(libraryStore.resolve(ref)?.ref ?? ref));
 // Keep the live query accessor, not a second copy of the lobby one flush behind.
 const [roster, setRoster] = createSignal<{ read: Accessor<ApiUser[]> }>();
 const online = () => roster()?.read() ?? [];

@@ -1,4 +1,10 @@
-import type { ActResult, QueueAction, QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
+import {
+  type ActResult,
+  QUEUE_WAITING_LIMIT,
+  type QueueAction,
+  type QueueSong,
+  type QueueState,
+} from "@tuneperfect/webrtc/contracts/game";
 
 import { t } from "~/lib/i18n";
 import { reference } from "~/lib/library/catalog";
@@ -61,6 +67,14 @@ function stateFor(userId: string): QueueState {
   // Long playlists are managed on the TV. Don't resend thousands of rows for every singer change.
   const visible = upcoming.slice(0, 100);
   if (next && !visible.includes(next)) visible.push(next);
+  // Past the cut, the phone still has to know which songs wait, or it offers them again: just their ids.
+  const waiting =
+    upcoming.length > visible.length
+      ? [...new Set(upcoming.flatMap((item) => (item.medley ? [] : [roundSummary(item).songId])))].slice(
+          0,
+          QUEUE_WAITING_LIMIT,
+        )
+      : undefined;
   return {
     full,
     requestMode: full ? "open" : lobbyStore.requestMode(),
@@ -70,6 +84,7 @@ function stateFor(userId: string): QueueState {
     count: upcoming.length,
     current: current ? row(current) : null,
     upcoming: visible.map(row),
+    ...(waiting ? { waiting } : {}),
     requests: requests.filter((request) => full || request.voters.some((voter) => voter.userId === userId)).map(row),
     nextId: next?.id ?? null,
     voices: song ? Array.from({ length: voiceCount(song) }, (_, index) => getVoiceName(song, index)) : [],

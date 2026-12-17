@@ -28,6 +28,8 @@ vi.mock("@tanstack/solid-router", () => ({ useNavigate: () => navigate }));
 vi.mock("~/components/queue/manager", () => ({ confirmNewSession: async () => true, showQueue: async () => "medley" }));
 vi.mock("~/lib/toast", () => ({ notify: vi.fn() }));
 const ref: SongRef = { source: "local", ...song };
+/** Another chart of the fixture song: a song waits in the queue only once. */
+const copy = (n: number): SongRef => ({ ...ref, txtPath: `/secret/chart-${n}.txt`, hash: `${song.hash}-${n}` });
 const [requestMode, setRequestMode] = createSignal<RequestMode>("open");
 let controllers: string[];
 let connected: boolean;
@@ -42,7 +44,9 @@ vi.mock("~/lib/phone-mic", () => ({ phoneMics: { isConnected: () => connected } 
 vi.mock("~/stores/library", () => ({
   libraryStore: {
     resolve: (value: SongRef) =>
-      value.source === "local" && value.hash === song.hash ? { ref, local: song } : undefined,
+      value.source === "local" && value.hash.startsWith(song.hash)
+        ? { ref: value.hash === song.hash ? ref : value, local: song }
+        : undefined,
     playable: () => true,
     load: async () => song,
     status: () => "disabled",
@@ -90,7 +94,7 @@ it("a phone-picked queue plays one full song per results screen and rechecks off
   }));
   try {
     const origin = { to: "/sing/playlists", search: { id: "test", from: "settings" } } as const;
-    await queue.start("Test", [ref, ref, ref], origin);
+    await queue.start("Test", [ref, copy(2), copy(3)], origin);
     flush();
     const first = queueStore.next()!;
     expect(selectionStore.queueItemId()).toBe(first.id);
@@ -143,7 +147,7 @@ it("shares a queued medley as one round, with one lineup and no paths or individ
     round: useRoundActions(),
     dispose,
   }));
-  queueStore.begin("Test", [ref, ref], "/sing");
+  queueStore.begin("Test", [ref, copy(2)], "/sing");
   flush();
   queue.open();
   await vi.waitFor(() => expect(selectionStore.mode()).toBe("medley"));
@@ -211,6 +215,27 @@ it("Play as medley from a playlist leaves the live order and pending requests un
     expect(navigate).toHaveBeenLastCalledWith({ to: "/sing/select" });
   } finally {
     dispose();
+  }
+});
+
+it("lists every waiting song id once the shared rows are cut, and leaves it out for short queues", async () => {
+  const short = watchQueue("guest");
+  try {
+    expect((await short.next()).value).not.toHaveProperty("waiting");
+  } finally {
+    await short.return(undefined);
+  }
+  const refs = Array.from({ length: 120 }, (_, index): SongRef => ({ ...ref, hash: `song-${index}` }));
+  queueStore.begin("Long", refs, "/sing");
+  flush();
+  const watch = watchQueue("guest");
+  try {
+    const state = (await watch.next()).value!;
+    expect(state.upcoming).toHaveLength(100);
+    expect(state.waiting).toHaveLength(120);
+    expect(state.waiting).toContain("song-119");
+  } finally {
+    await watch.return(undefined);
   }
 });
 
@@ -288,7 +313,7 @@ describe("phone queue authorization", () => {
   });
 
   it.each(["phone", "wired"] as const)("lets a volunteer take an inherited %s spot after someone leaves", (kind) => {
-    const first = queueStore.begin("Set", [ref, ref], "/sing")!;
+    const first = queueStore.begin("Set", [ref, copy(2)], "/sing")!;
     connected = kind === "phone";
     const vacancy = kind === "phone" ? 1 : 0;
     queueStore.play(first.id, [

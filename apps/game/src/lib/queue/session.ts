@@ -49,8 +49,13 @@ const item = (ref: SongRef): Single => ({ id: crypto.randomUUID(), ref: { ...ref
 const empty = (): Session => ({ upcoming: [], returnTo: "/sing", carry: [], requests: [] });
 
 /** A throwaway copy of the running order, never the saved playlist. Each change targets an
- * occurrence, not a row number: phones may still show an earlier order. */
-export function createQueueSession(available: (ref: SongRef) => boolean) {
+ * occurrence, not a row number: phones may still show an earlier order. `songId` tells whether two
+ * references are the same song (the queue's store gives the library's current id, so an edited
+ * local song with a new hash is still the song that waits). */
+export function createQueueSession(
+  available: (ref: SongRef) => boolean,
+  songId: (ref: SongRef) => string = queueSongId,
+) {
   // Actions also need the latest state before Solid flushes, e.g. two phones taking a vacant spot.
   let latest = empty();
   const [state, setState] = createSignal(latest);
@@ -99,23 +104,29 @@ export function createQueueSession(available: (ref: SongRef) => boolean) {
   const next = () => first(state());
   /** Full songs waiting in the queue. A medley excerpt doesn't count, like for phone requests. */
   const waiting = (session: Session) =>
-    new Set(session.upcoming.flatMap((row) => (row.ref && !row.medley ? [queueSongId(row.ref)] : [])));
+    new Set(session.upcoming.flatMap((row) => (row.ref && !row.medley ? [songId(row.ref)] : [])));
   /** Whether a song is already waiting. The one playing now can be queued again for later. */
-  const queued = (ref: SongRef) => waiting(state()).has(queueSongId(ref));
+  const queued = (ref: SongRef) => waiting(state()).has(songId(ref));
+  /** Each song once, in order. */
+  function unique(refs: SongRef[], seen: Set<string>) {
+    return refs.filter((ref) => {
+      const id = songId(ref);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }
   /** A song waits in the queue only once. Skips the ones already there, keeping the order of the rest.
-   * Adding a requested song fulfils its request, like a direct add from a phone. */
-  /** Appends the songs that aren't waiting yet and returns them. */
+   * Adding a requested song fulfils its request, like a direct add from a phone.
+   * Appends the songs that aren't waiting yet and returns them. */
   function append(refs: SongRef[]) {
-    const seen = waiting(latest);
     const fulfilled = new Set<Request>();
-    const added = refs.flatMap((ref) => {
-      const songId = queueSongId(ref);
-      if (seen.has(songId)) return [];
-      seen.add(songId);
-      const request = latest.requests.find((row) => row.songId === songId);
-      if (!request) return [item(ref)];
+    const added = unique(refs, waiting(latest)).map((ref) => {
+      const id = songId(ref);
+      const request = latest.requests.find((row) => row.songId === id);
+      if (!request) return item(ref);
       fulfilled.add(request);
-      return [{ ...item(ref), requester: request.requester }];
+      return { ...item(ref), requester: request.requester };
     });
     if (added.length)
       update({
@@ -125,7 +136,14 @@ export function createQueueSession(available: (ref: SongRef) => boolean) {
     return added;
   }
   function begin(name: string, refs: SongRef[], returnTo: QueueOrigin) {
-    latest = { ...empty(), name, returnTo, upcoming: refs.map(item), requests: latest.requests, carry: latest.carry };
+    latest = {
+      ...empty(),
+      name,
+      returnTo,
+      upcoming: unique(refs, new Set()).map(item),
+      requests: latest.requests,
+      carry: latest.carry,
+    };
     setState(latest);
     return first(latest);
   }
@@ -139,8 +157,8 @@ export function createQueueSession(available: (ref: SongRef) => boolean) {
   const remove = (id: string) => cancelMedley(id) || edit(id, (rows, index) => rows.splice(index, 1));
   /** Refuses a song already waiting elsewhere, so the swap never creates a duplicate. */
   function replace(id: string, ref: SongRef) {
-    const songId = queueSongId(ref);
-    if (latest.upcoming.some((row) => row.id !== id && row.ref && queueSongId(row.ref) === songId)) return false;
+    const target = songId(ref);
+    if (latest.upcoming.some((row) => row.id !== id && row.ref && songId(row.ref) === target)) return false;
     return edit(id, (rows, index) => {
       const { requester, requestedBy } = rows[index]!;
       rows[index] = { ...item(ref), requester, requestedBy };
@@ -192,18 +210,18 @@ export function createQueueSession(available: (ref: SongRef) => boolean) {
     } else update({ current: undefined });
   }
   function request(userId: string, requester: string, ref: SongRef, mode: "open" | "approval" | "control") {
-    const songId = queueSongId(ref);
+    const id = songId(ref);
     // The phone sees only the first page. Check the whole live order, including simultaneous taps.
     // A medley excerpt doesn't fulfil a request for the full song. Like on the TV, the song
     // playing now can be requested again for later.
     let direct = 0;
     let mine = 0;
     for (const row of latest.upcoming) {
-      if (row.ref && queueSongId(row.ref) === songId) return false;
+      if (row.ref && songId(row.ref) === id) return false;
       if (row.requestedBy) direct++;
       if (row.requestedBy === userId) mine++;
     }
-    const existing = latest.requests.find((row) => row.songId === songId);
+    const existing = latest.requests.find((row) => row.songId === id);
     if (mode !== "control") {
       for (const row of latest.requests) {
         if (row.voters.some((voter) => voter.userId === userId)) mine++;
@@ -228,7 +246,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean) {
       const voted = withVoters(existing, [...existing.voters, voter]);
       return update({ requests: latest.requests.map((row) => (row === existing ? voted : row)) });
     }
-    return update({ requests: [...latest.requests, { ...item(ref), voters: [voter], requester, songId }] });
+    return update({ requests: [...latest.requests, { ...item(ref), voters: [voter], requester, songId: id }] });
   }
   function review(id: string, accept: boolean, withdrawAs?: string) {
     const request = latest.requests.find((row) => row.id === id);

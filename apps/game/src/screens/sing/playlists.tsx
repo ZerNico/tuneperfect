@@ -46,6 +46,7 @@ import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import type { Playlist } from "~/lib/library/types";
+import { playlistQueueRefs, queuePlaylist } from "~/lib/queue/playlist";
 import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
@@ -90,7 +91,7 @@ export default function PlaylistsScreen() {
   };
 
   async function play(playlist: Playlist) {
-    const ready = playableRefs(playlistSlots(playlist, libraryStore));
+    const ready = playlistQueueRefs(playlist);
     if (!ready.length) return notify({ intent: "info", message: t("playlists.nothingPlayable") });
     const local = ready.filter((ref) => ref.source === "local").length;
     const action = await choose({
@@ -109,7 +110,7 @@ export default function PlaylistsScreen() {
     // A phone may have changed the playlist while the dialog was open. Play what it holds now.
     const now = collectionsStore.playlist(playlist.id);
     if (!action || !now) return;
-    const songs = playableRefs(playlistSlots(now, libraryStore));
+    const songs = playlistQueueRefs(now);
     const medley = songs.filter((ref) => ref.source === "local").length;
     // A round started here comes back to the screen it started from.
     lastPlaylist = playlist.id;
@@ -138,7 +139,7 @@ export default function PlaylistsScreen() {
                 id: "enqueue",
                 label: t("playlists.queueAll"),
                 icon: IconQueue,
-                hint: songCount(playlist.songs.length),
+                hint: songCount(playlistQueueRefs(playlist).length),
               },
               { id: "browse", label: t("playlists.browse"), icon: IconCards },
             ]
@@ -149,18 +150,23 @@ export default function PlaylistsScreen() {
       ],
     });
     if (action === "new") void create();
-    if (action === "rename") void namePlaylist({ rename: playlist });
-    if (action === "copy") {
-      const id = await namePlaylist({ initial: playlist.songs });
+    // A phone may have changed (or deleted) the playlist while the dialog was open. Act on what it holds now.
+    const now = collectionsStore.playlist(playlist.id);
+    if (action === "rename" && now) void namePlaylist({ rename: now });
+    if (action === "copy" && now) {
+      const id = await namePlaylist({ initial: now.songs });
       if (id) select(id);
     }
     if (action === "enqueue") {
-      const count = queueStore.addMany(playlist.songs);
-      notify(
-        count
-          ? { intent: "success", message: t("playlists.queuedCount", { count }) }
-          : { intent: "info", message: t("playlists.allQueued") },
-      );
+      const queued = queuePlaylist(playlist.id);
+      if (queued)
+        notify(
+          !queued.playable
+            ? { intent: "info", message: t("playlists.nothingPlayable") }
+            : queued.added
+              ? { intent: "success", message: t("playlists.queuedCount", { count: queued.added }) }
+              : { intent: "info", message: t("playlists.allQueued") },
+        );
     }
     if (action === "browse") {
       collectionsStore.setPool(`playlist:${playlist.id}`);

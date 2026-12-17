@@ -132,19 +132,18 @@ export default function SingScreen() {
   const shownQueueLoad = createDelayedVisibility(() => !loading() && queue.loading() && queueStore.next());
   // A USDB song that stays selected gets its chart ahead of time, so Sing rarely waits at all.
   // One song at a time, and only after the selection rests, so browsing doesn't fetch every chart.
-  createEffect(
-    () => {
-      const item = current();
-      return item?.online && !loading() && libraryStore.status() === "ready" && libraryStore.playable(item)
-        ? item
-        : undefined;
-    },
-    (item) => {
-      if (!item) return;
-      const timer = setTimeout(() => void libraryStore.load(item).catch(() => {}), PREFETCH_MS);
-      return () => clearTimeout(timer);
-    },
-  );
+  // A memo in front: effects don't compare, and only a real change of the song to fetch restarts the wait.
+  const prefetch = createMemo(() => {
+    const item = current();
+    return item?.online && !loading() && libraryStore.status() === "ready" && libraryStore.playable(item)
+      ? item
+      : undefined;
+  });
+  createEffect(prefetch, (item) => {
+    if (!item) return;
+    const timer = setTimeout(() => void libraryStore.load(item).catch(() => {}), PREFETCH_MS);
+    return () => clearTimeout(timer);
+  });
   async function play(entry: LibraryEntry) {
     if (loading() || queue.loading()) return;
     if (!checkSpots()) return;

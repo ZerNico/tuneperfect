@@ -259,6 +259,21 @@ describe("phone library", () => {
     expect(dispatchLibrary("host", { type: "playlist.queue", playlist: id })).toEqual({ ok: true, added: 1 });
     expect(addMany).toHaveBeenLastCalledWith([localEntry.ref]);
     expect(dispatchLibrary("host", { type: "playlist.queue", playlist: "gone" }).ok).toBe(false);
+    // A local song edited since it was saved queues as the library has it now (its new hash).
+    const edited = collectionsStore.create("Edited", [
+      { source: "local", txtPath: local.txtPath, hash: "before-edit", title: "Local", artist: "Artist" },
+    ])!;
+    flush();
+    expect(dispatchLibrary("host", { type: "playlist.queue", playlist: edited })).toEqual({ ok: true, added: 1 });
+    expect(addMany).toHaveBeenLastCalledWith([localEntry.ref]);
+    // Nothing that can play right now: nothing queued.
+    const offline = collectionsStore.create("Offline", [usdbRef])!;
+    flush();
+    expect(dispatchLibrary("host", { type: "playlist.queue", playlist: offline })).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(addMany).toHaveBeenCalledTimes(2);
   });
 
   it("starts the queue only while a screen that offers it is mounted and nothing covers it", async () => {

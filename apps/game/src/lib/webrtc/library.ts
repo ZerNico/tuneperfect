@@ -9,7 +9,6 @@ import {
   type LibraryState,
 } from "@tuneperfect/webrtc/contracts/game";
 
-import { playableRefs, playlistSlots } from "~/components/playlists/slots";
 import { DEFAULT_FILTERS, type SongFilters } from "~/hooks/use-song-filter";
 import { t } from "~/lib/i18n";
 import { groupVersions, reference } from "~/lib/library/catalog";
@@ -24,6 +23,7 @@ import {
 } from "~/lib/library/song-filter";
 import { type LibraryEntry, songKey, type SongPool, type SongRef } from "~/lib/library/types";
 import { singerSpots } from "~/lib/phone-mic/spots";
+import { queuePlaylist } from "~/lib/queue/playlist";
 import { queueStarter } from "~/lib/queue/remote-start";
 import { queueSongId } from "~/lib/queue/session";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
@@ -213,11 +213,10 @@ export function dispatchLibrary(userId: string, action: LibraryAction): LibraryR
       return id ? ok({ playlist: id }) : UNAVAILABLE;
     }
     case "playlist.queue": {
-      const playlist = collectionsStore.playlist(action.playlist);
-      if (!playlist) return STALE;
-      const refs = playableRefs(playlistSlots(playlist, libraryStore));
-      if (!refs.length) return UNAVAILABLE;
-      return ok({ added: queueStore.addMany(refs) });
+      const queued = queuePlaylist(action.playlist);
+      if (!queued) return STALE;
+      if (!queued.playable) return UNAVAILABLE;
+      return ok({ added: queued.added });
     }
     case "queue.start": {
       const starter = queueStarter();

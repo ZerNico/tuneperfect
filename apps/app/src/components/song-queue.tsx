@@ -21,7 +21,14 @@ import { QueueContext } from "~/lib/queue";
 export function RequestButton(props: { songId: string; title: string }) {
   const { state, act } = useContext(QueueContext);
   // The song playing now can be requested again for later, like on the TV.
-  const queued = () => state()?.upcoming.some((item) => item.songId === props.songId);
+  // A long queue's rows are cut: newer games list every waiting song in `waiting`, older ones send only the rows.
+  const queued = () => {
+    const current = state();
+    if (!current) return false;
+    return current.waiting
+      ? current.waiting.includes(props.songId)
+      : current.upcoming.some((item) => item.songId === props.songId);
+  };
   const pending = () => state()?.requests.find((item) => item.songId === props.songId);
   return (
     <Show when={state() && state()?.requestMode !== "disabled"}>

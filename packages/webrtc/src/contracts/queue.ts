@@ -5,6 +5,8 @@ import { ActResultSchema } from "./remote";
 
 /** An independent surface, available even while the TV is playing a song. */
 export const QUEUE_FEATURE = "song-queue";
+/** The most queued songs a state lists in `waiting`. */
+export const QUEUE_WAITING_LIMIT = 2000;
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(128));
 const index = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(3));
@@ -33,7 +35,13 @@ const state = v.object({
   online: v.boolean(),
   count: v.number(),
   current: v.nullable(entry),
+  /** The first rows of the queue only: a long one is cut (see `count`). */
   upcoming: v.array(entry),
+  /**
+   * Every full song waiting in the queue (no medleys), up to `QUEUE_WAITING_LIMIT`, sent only when `upcoming` is cut.
+   * Lets the phone show "queued" for songs further down. Older games leave it out: then `upcoming` is all there is.
+   */
+  waiting: v.optional(v.pipe(v.array(id), v.maxLength(QUEUE_WAITING_LIMIT))),
   requests: v.array(entry),
   nextId: v.nullable(id),
   voices: v.array(v.string()),
