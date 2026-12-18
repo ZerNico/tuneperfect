@@ -398,6 +398,8 @@ const en = {
     addToQueue: "Add to queue",
     sendRequest: "Send request",
     sungBy: "Sung by {{names}}",
+    requestedBy: "Requested by {{name}}",
+    chooseSingers: "Choose singers",
     singersFor: "Singers for {{title}}",
     reset: "Reset",
   },

@@ -402,6 +402,8 @@ const de: Dict = {
     addToQueue: "Zur Warteschlange hinzufügen",
     sendRequest: "Wunsch senden",
     sungBy: "Gesungen von {{names}}",
+    requestedBy: "Gewünscht von {{name}}",
+    chooseSingers: "Sänger wählen",
     singersFor: "Sänger für {{title}}",
     reset: "Zurücksetzen",
   },

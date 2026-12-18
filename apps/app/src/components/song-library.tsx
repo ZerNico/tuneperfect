@@ -154,7 +154,6 @@ export function PagedSongs(props: {
   const [list, setList] = createSignal<LibraryPageResult & { loaded: number }>();
   /** The rows on screen belong to the previous search while the new one's first page loads. */
   const [stale, setStale] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const [near, setNear] = createSignal(false);
   const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
@@ -191,7 +190,6 @@ export function PagedSongs(props: {
     const searched = current;
     if (!searched || inFlight) return;
     inFlight = true;
-    setBusy(true);
     setFailed(false);
     const { signal } = searched.controller;
     fetchPage(searched, offset, signal).then(
@@ -208,7 +206,6 @@ export function PagedSongs(props: {
           return { total: page.total, songs, loaded: rows };
         });
         setStale(false);
-        setBusy(false);
         if (!offset) reportInfo(searched, page);
         if (refreshAfterLoad) {
           refreshAfterLoad = false;
@@ -221,7 +218,6 @@ export function PagedSongs(props: {
         // The first page of a new search failed: the old rows don't answer it, the error does.
         if (!offset) setList(undefined);
         setStale(false);
-        setBusy(false);
         setFailed(true);
       },
     );
@@ -328,8 +324,9 @@ export function PagedSongs(props: {
       };
     },
   );
+  // Reruns as pages arrive (`more` reads the list). `load` itself skips while a page is in flight.
   createEffect(
-    () => near() && more() && !busy() && !failed(),
+    () => near() && more() && !failed(),
     (next) => {
       if (next) load(loaded);
     },

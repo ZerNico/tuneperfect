@@ -99,7 +99,8 @@ function SongsComponent() {
                     onClick={openQueue}
                   >
                     <IconQueue class="shrink-0 text-lg text-green-300" />
-                    <span class="truncate">{t("queue.upNext")}</span>
+                    {/* Small phones: the icon and count, so the title keeps its room. */}
+                    <span class="truncate max-[380px]:sr-only">{t("queue.upNext")}</span>
                     <span class="shrink-0 text-green-300 tabular-nums">{queue.state()?.count ?? 0}</span>
                   </button>
                 </Show>

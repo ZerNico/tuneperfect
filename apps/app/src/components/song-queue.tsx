@@ -177,7 +177,7 @@ export function Label(props: {
   song: QueueSong & { year?: number | null };
   detail?: string;
   /** A third line, e.g. who sings. */
-  extra?: string;
+  extra?: JSX.Element;
 }) {
   const client = useGameClient();
   return (
@@ -198,7 +198,7 @@ export function Label(props: {
           <p class="truncate text-sm text-white/75">{props.detail}</p>
         </Show>
         <Show when={props.extra}>
-          <p class="truncate text-sm text-white/75">{props.extra}</p>
+          <div class="truncate text-sm text-white/75">{props.extra}</div>
         </Show>
       </div>
     </>
@@ -259,6 +259,8 @@ const sungBy = (row: QueueEntry) => {
   return names?.length ? t("queue.sungBy", { names: names.join(", ") }) : undefined;
 };
 
+const requestedBy = (row: QueueEntry) => (row.requester ? t("queue.requestedBy", { name: row.requester }) : undefined);
+
 export function SongQueue(props: { state: QueueState }) {
   const { act } = useContext(QueueContext);
   const next = () => props.state.upcoming.find((song) => song.id === props.state.nextId);
@@ -283,7 +285,7 @@ export function SongQueue(props: { state: QueueState }) {
               <section class="flex flex-col gap-3 rounded-[16px] bg-white/9 p-4">
                 <SectionHeading>{t("queue.upNext")}</SectionHeading>
                 <div class="flex items-center gap-3">
-                  <Label song={song()} detail={song().requester} />
+                  <Label song={song()} detail={requestedBy(song())} />
                 </div>
                 <Singers row={song()} state={props.state} />
               </section>
@@ -304,8 +306,18 @@ export function SongQueue(props: { state: QueueState }) {
               const label = () => (
                 <Label
                   song={item()}
-                  detail={item().available ? item().requester : t("queue.missing")}
-                  extra={sungBy(item())}
+                  detail={item().available ? requestedBy(item()) : t("queue.missing")}
+                  extra={
+                    editable(item()) ? (
+                      // The tap target's hint: who sings, or that they can be chosen.
+                      <span class="flex items-center gap-1">
+                        <span class="truncate">{sungBy(item()) ?? t("queue.chooseSingers")}</span>
+                        <IconCaret class={cn("shrink-0 text-xs transition-transform", expanded() && "rotate-180")} />
+                      </span>
+                    ) : (
+                      sungBy(item())
+                    )
+                  }
                 />
               );
               return (
