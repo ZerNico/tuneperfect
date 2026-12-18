@@ -361,6 +361,7 @@ export function SongBrowser(props: SongBrowserProps) {
         }),
       menu: toggle("menu"),
       random: (event) => (event.origin === "gamepad" ? toggle("search")() : selected() && selectRandom()),
+      "song-random": () => selected() && selectRandom(),
       "sort-left": () => quickSort(-1),
       "sort-right": () => quickSort(1),
       confirm: selected() ? { up: confirm } : null,

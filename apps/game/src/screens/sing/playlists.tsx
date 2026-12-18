@@ -6,6 +6,7 @@ import IconBackspace from "~icons/ph/backspace-fill";
 import IconCards from "~icons/ph/cards-fill";
 import IconGrip from "~icons/ph/dots-six-vertical-bold";
 import IconMore from "~icons/ph/dots-three-bold";
+import IconExport from "~icons/ph/export-fill";
 import IconCopy from "~icons/ph/files-fill";
 import IconQueue from "~icons/ph/list-plus-bold";
 import IconMedley from "~icons/ph/music-notes-fill";
@@ -37,6 +38,7 @@ import { namePlaylist, slotSummary, songCount } from "~/components/playlists/pic
 import { findReplacement } from "~/components/playlists/replacement";
 import { Rows, SongLabel } from "~/components/playlists/rows";
 import { addSongs, usdbNotice } from "~/components/playlists/search";
+import { exportPlaylist, importPlaylist } from "~/components/playlists/share";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
 import ChipButton from "~/components/ui/chip-button";
@@ -92,6 +94,10 @@ export default function PlaylistsScreen() {
     const id = await namePlaylist();
     if (id) select(id);
   };
+  const importFile = async () => {
+    const id = await importPlaylist();
+    if (id) select(id);
+  };
 
   async function play(playlist: Playlist) {
     const ready = playlistQueueRefs(playlist);
@@ -145,6 +151,7 @@ export default function PlaylistsScreen() {
                 hint: songCount(playlistQueueRefs(playlist).length),
               },
               { id: "browse", label: t("playlists.browse"), icon: IconCards },
+              { id: "export", label: t("playlists.export"), icon: IconExport, hint: ".upl · .m3u8" },
             ]
           : []),
         { id: "queue", label: t("playlists.viewQueue"), hint: String(queueStore.count()), icon: IconList },
@@ -176,6 +183,7 @@ export default function PlaylistsScreen() {
       void navigate({ to: "/sing" });
     }
     if (action === "queue") queue.open();
+    if (action === "export" && now) void exportPlaylist(now);
     if (action === "delete") {
       const result = await choose({
         title: t("playlists.deleteTitle"),
@@ -212,6 +220,7 @@ export default function PlaylistsScreen() {
             open={(id) => select(id)}
             back={back}
             create={create}
+            importFile={importFile}
             play={play}
             options={(playlist) => void options(playlist)}
           />

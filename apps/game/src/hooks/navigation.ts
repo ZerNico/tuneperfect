@@ -78,7 +78,7 @@ const KEY_MAPPINGS = new Map<string, Action[]>([
   ["Ctrl+f", ["song-search"]],
   ["Meta+f", ["song-search"]],
   ["t", ["song-filter"]],
-  ["r", ["random"]],
+  ["r", ["song-random"]],
   ["PageUp", ["page-up"]],
   ["PageDown", ["page-down"]],
   ["Shift+ArrowLeft", ["previous-artist"]],

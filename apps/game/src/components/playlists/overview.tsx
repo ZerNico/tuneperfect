@@ -1,9 +1,12 @@
 import { createMemo, For, onSettled, Show, untrack } from "solid-js";
 import IconMore from "~icons/ph/dots-three-bold";
+import IconImport from "~icons/ph/download-simple-bold";
 import IconPlay from "~icons/ph/play-fill";
 import IconPlus from "~icons/ph/plus-bold";
 import IconF3 from "~icons/sing/f3-key";
 import IconF4 from "~icons/sing/f4-key";
+import IconF5 from "~icons/sing/f5-key";
+import IconSelect from "~icons/sing/gamepad-select";
 import IconStart from "~icons/sing/gamepad-start";
 import IconX from "~icons/sing/gamepad-x";
 import IconY from "~icons/sing/gamepad-y";
@@ -33,6 +36,7 @@ export function PlaylistOverview(props: {
   open: (id: string) => void;
   back: () => void;
   create: () => void;
+  importFile: () => void;
   play: (playlist: Playlist) => void;
   options: (playlist: Playlist) => void;
 }) {
@@ -50,6 +54,7 @@ export function PlaylistOverview(props: {
       return {
         back: props.back,
         search: props.create,
+        random: props.importFile,
         filter: playlist?.songs.length ? () => props.play(playlist) : null,
         menu: playlist ? () => props.options(playlist) : null,
       };
@@ -105,6 +110,13 @@ export function PlaylistOverview(props: {
           <div class="flex items-center gap-3">
             <ChipButton icon={IconPlus} onClick={props.create} hint={<KeyGlyph keyboard={IconF3} gamepad={IconX} />}>
               {t("playlists.new")}
+            </ChipButton>
+            <ChipButton
+              icon={IconImport}
+              onClick={props.importFile}
+              hint={<KeyGlyph keyboard={IconF5} gamepad={IconSelect} />}
+            >
+              {t("playlists.import")}
             </ChipButton>
             <Show when={focused()?.songs.length ? focused() : undefined}>
               {(playlist) => (
