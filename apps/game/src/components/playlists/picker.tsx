@@ -33,7 +33,7 @@ export function namePlaylist(options: NameOptions = {}) {
 
 function NameDialog(props: NameOptions & { layer: number; resolve: (id: string | null) => void }) {
   const [name, setName] = createSignal(() => props.rename?.name ?? "");
-  const [invalid, setInvalid] = createSignal(false);
+  const [invalid, setInvalid] = createSignal<"playlists.emptyName" | "playlists.invalidName">();
   const [editing, setEditing] = createSignal(true);
   const back = () => props.resolve(null);
   const submit = () => {
@@ -43,7 +43,7 @@ function NameDialog(props: NameOptions & { layer: number; resolve: (id: string |
       : collectionsStore.create(value, props.initial);
     if (id) props.resolve(id);
     else {
-      setInvalid(true);
+      setInvalid(value ? "playlists.invalidName" : "playlists.emptyName");
       setEditing(true);
     }
   };
@@ -68,12 +68,10 @@ function NameDialog(props: NameOptions & { layer: number; resolve: (id: string |
         onDone={() => setEditing(false)}
         onChange={(value) => {
           setName(value);
-          setInvalid(false);
+          setInvalid(undefined);
         }}
       />
-      <Show when={invalid()}>
-        <p class="font-bold text-yellow-300">{t("playlists.invalidName")}</p>
-      </Show>
+      <Show when={invalid()}>{(message) => <p class="font-bold text-yellow-300">{t(message())}</p>}</Show>
       <Plate
         as="button"
         size="sm"

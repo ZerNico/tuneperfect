@@ -28,6 +28,8 @@ export function useQueueActions() {
   let disposed = false;
   // Bumped by `cancel`: a load that finishes after it doesn't go on to singer selection.
   let attempt = 0;
+  // A new session's first song is loading: cancelling it also puts the previous queue back.
+  let starting = false;
   onCleanup(() => {
     disposed = true;
   });
@@ -63,16 +65,18 @@ export function useQueueActions() {
       return false;
     }
   }
+  /** "cancelled" when Back (or leaving the screen) stopped the load. */
   async function prepare(item: QueueItem) {
     if (busy || disposed || !checkSpots()) return;
     busy = true;
     setLoading(true);
     const run = ++attempt;
+    const cancelled = () => disposed || run !== attempt;
     try {
       const songs = await queueStore.load(item);
-      if (disposed || run !== attempt || queueStore.next()?.id !== item.id) {
+      if (cancelled() || queueStore.next()?.id !== item.id) {
         if (item.medley) queueStore.cancelMedley(item.id);
-        return;
+        return cancelled() ? "cancelled" : undefined;
       }
       const current = queueStore.next()!;
       leave();
@@ -80,7 +84,7 @@ export function useQueueActions() {
       await navigate({ to: "/sing/select" });
     } catch {
       if (item.medley) queueStore.cancelMedley(item.id);
-      if (disposed || run !== attempt) return;
+      if (cancelled()) return "cancelled";
       if (item.ref) libraryStore.markFailed(item.ref);
       notify({ message: t("game.songFailed"), intent: "error" });
     } finally {
@@ -92,6 +96,7 @@ export function useQueueActions() {
   function cancel() {
     attempt++;
     setLoading(false);
+    if (starting) queueStore.cancelBegin();
   }
   /** Always through singer selection, prefilled with the song's own singers or the last ones. */
   function next() {
@@ -107,7 +112,12 @@ export function useQueueActions() {
     if (queueStore.count() && !(await confirmNewSession())) return;
     if (disposed) return;
     const item = queueStore.begin(name, refs, returnTo);
-    if (item) await prepare(item);
+    if (!item) return;
+    // Back during the first song's load (or leaving the screen) puts the queue back as it was.
+    starting = true;
+    const result = await prepare(item);
+    starting = false;
+    if (result === "cancelled") queueStore.cancelBegin();
   }
   async function playMedley() {
     if (busy || disposed) return;

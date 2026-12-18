@@ -125,6 +125,16 @@ export function SongSearch(props: SearchProps) {
     changeSource(sources()[(sources().indexOf(pool() as never) + delta + sources().length) % sources().length]!);
   const finishEdit = () => setEditing(false);
   const search = () => setEditing((value) => !value);
+  const openSearch = () => setEditing(true);
+  // Like the song select, Back first clears a search. Finding a replacement starts from the song's own name,
+  // so there Back leaves right away.
+  const clearable = () => !props.original && !!query().trim();
+  const clearSearch = () => {
+    setQuery("");
+    list.set(0);
+    playSound("confirm");
+  };
+  const back = () => (editing() ? finishEdit() : clearable() ? clearSearch() : props.back());
   const virtualKeyboard = () => editing() && keyMode() === "gamepad";
   const focused = () => (editing() ? undefined : results()[list.position()]);
   const confirmLabel = createMemo(() => {
@@ -145,7 +155,8 @@ export function SongSearch(props: SearchProps) {
     layer: props.layer,
     actions: {
       search,
-      back: editing() ? finishEdit : props.back,
+      ...(!editing() && { "song-search": openSearch }),
+      back,
       ...(editing() && { confirm: { up: finishEdit }, down: finishEdit }),
       ...(switchable() &&
         !editing() && {
@@ -195,7 +206,7 @@ export function SongSearch(props: SearchProps) {
       }
       header={
         <div class="flex items-center justify-between">
-          <TitleBar title={t(props.playlist ? "playlists.addSongs" : "playlists.find")} onBack={props.back} />
+          <TitleBar title={t(props.playlist ? "playlists.addSongs" : "playlists.find")} onBack={back} />
           <Show when={switchable()}>
             <div class="flex items-center gap-3 text-xl font-bold">
               <Show when={!virtualKeyboard()}>
@@ -227,7 +238,13 @@ export function SongSearch(props: SearchProps) {
           <KeyHints
             hints={hints()}
             confirmLabel={confirmLabel()}
-            backLabel={virtualKeyboard() || props.playlist ? t("virtualKeyboard.done") : undefined}
+            backLabel={
+              !editing() && clearable()
+                ? t("sing.clearSearch")
+                : virtualKeyboard() || props.playlist
+                  ? t("virtualKeyboard.done")
+                  : undefined
+            }
           />
         </div>
       }

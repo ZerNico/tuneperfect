@@ -10,6 +10,7 @@ import KeyHints from "~/components/key-hints";
 import LoadingPanel from "~/components/loading-panel";
 import type { MenuItem } from "~/components/menu";
 import { PlaylistDeck, PlaylistMix } from "~/components/playlists/art";
+import { songCount } from "~/components/playlists/picker";
 import { Cover } from "~/components/playlists/rows";
 import { poolIcon } from "~/components/song-select/library-popup";
 import Button from "~/components/ui/button";
@@ -33,6 +34,10 @@ function includesUsdb(source: SongPool) {
   return source === "usdb" || source === "mixed";
 }
 
+/** Nothing to draw from: a playlist says so itself, the rest may still be waiting for USDB. */
+const emptyMessage = (source: SongPool) =>
+  t(playlistIdOf(source) !== undefined ? "songPool.emptyPlaylist" : "songPool.empty");
+
 /**
  * A draft source belongs to the settings screen, not to the browser or a resumable game. "Songs from" opens a list
  * of every source in place of the settings. Moving through it previews that source's songs, A takes it, B keeps
@@ -52,9 +57,12 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
     }),
   );
   const [picking, setPicking] = createSignal(false);
-  // The source the picker is on, previewed before it's taken.
-  const [peek, setPeek] = createSignal<SongPool>();
-  const shown = () => (picking() && peek()) || source();
+  // The source the picker is on, previewed before it's taken. The picker hands over its live position (no copy a
+  // flush behind). Cleared while it goes away, hence `ownedWrite`.
+  const [peek, setPeek] = createSignal<{ read: () => SongPool | undefined } | undefined>(undefined, {
+    ownedWrite: true,
+  });
+  const shown = () => (picking() && peek()?.read()) || source();
   createEffect(
     () => includesUsdb(shown()),
     (online) => {
@@ -75,7 +83,7 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
       if (status === "offline") return t("library.offline");
       if (status === "signed-out" || status === "disabled") return t("library.signedOut");
     }
-    if (!total()) return t("songPool.empty");
+    if (!total()) return emptyMessage(shown());
     return t("songPool.candidates", { local: formatNumber(local.length), online: formatNumber(online.length) });
   };
   const repeats = () => total() > 0 && total() < (cells?.() ?? 0);
@@ -121,10 +129,7 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
 
   /** Every source, in place of the settings. Its own layer, so the menu behind it doesn't move. */
   const Picker = () => {
-    const close = () => {
-      setPicking(false);
-      setPeek(undefined);
-    };
+    const close = () => setPicking(false);
     const take = (index: number) => {
       const next = options()[index];
       if (next) setSource(next);
@@ -142,13 +147,9 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
     onSettled(() => {
       const index = untrack(() => options().findIndex((id) => id === source()));
       if (index > 0) list.select(index, "instant");
+      setPeek({ read: () => options()[list.position()] });
+      return () => setPeek(undefined);
     });
-    createEffect(
-      () => options()[list.position()],
-      (id) => {
-        setPeek(id);
-      },
-    );
     const heading = (id: SongPool, index: number) => {
       if (id === "favorites") return t("library.saved");
       if (playlistIdOf(id) !== undefined && playlistIdOf(options()[index - 1] ?? "") === undefined)
@@ -189,6 +190,9 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
                       {(list) => <PlaylistMix songs={list().songs} class="h-[2.4cqw]" />}
                     </Show>
                     <span class="min-w-0 grow truncate">{libraryStore.poolLabel(id)}</span>
+                    <Show when={playlist()}>
+                      {(list) => <span class="shrink-0 text-base text-white/75">{songCount(list().songs.length)}</span>}
+                    </Show>
                     <Show when={id === source()}>
                       <IconCheck class="shrink-0" />
                     </Show>
@@ -290,7 +294,7 @@ export function usePartyDraw() {
     }
     if (controller.signal.aborted) return;
     if (!songs.length) {
-      notify({ message: t("songPool.empty"), intent: "error" });
+      notify({ message: emptyMessage(source), intent: "error" });
       return;
     }
     ready({ source, songs });

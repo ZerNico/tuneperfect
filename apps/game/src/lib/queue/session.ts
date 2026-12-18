@@ -134,17 +134,24 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       });
     return added;
   }
+  // The queue the last new session replaced. Only put back while that session is untouched.
+  let replaced: { before: Session; upcoming: QueueItem[] } | undefined;
   function begin(name: string, refs: SongRef[], returnTo: QueueOrigin) {
-    latest = {
-      ...empty(),
-      name,
-      returnTo,
-      upcoming: unique(refs, new Set()).map(item),
-      requests: latest.requests,
-      carry: latest.carry,
-    };
+    const upcoming = unique(refs, new Set()).map(item);
+    replaced = { before: latest, upcoming };
+    latest = { ...empty(), name, returnTo, upcoming, requests: latest.requests, carry: latest.carry };
     setState(latest);
     return first(latest);
+  }
+  /** Back while the first song of a new session loads: the queue as it was before, unless something changed it since
+   * (e.g. a phone added a song). Requests and the remembered singers stay as they are now. */
+  function cancelBegin() {
+    const begun = replaced;
+    replaced = undefined;
+    if (!begun || latest.upcoming !== begun.upcoming || latest.current) return false;
+    latest = { ...begun.before, requests: latest.requests, carry: latest.carry };
+    setState(latest);
+    return true;
   }
   function edit(id: string, change: (rows: QueueItem[], index: number) => void) {
     const index = latest.upcoming.findIndex((entry) => entry.id === id);
@@ -318,6 +325,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     stageMedley,
     cancelMedley,
     begin,
+    cancelBegin,
     remove,
     replace,
     move,

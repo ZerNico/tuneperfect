@@ -106,6 +106,36 @@ describe("full-round sessions", () => {
     expect(session.state().upcoming.map((row) => row.ref)).toEqual([saved]);
   });
 
+  it("puts the previous queue back when a new session's start is cancelled", () => {
+    const session = queue();
+    session.addMany([track(1), track(2)]);
+    flush();
+    const before = session.state();
+    session.begin("Set", [track(3), track(4)], { to: "/sing/playlists", search: { id: "set" } });
+    session.request("guest", "Guest", track(5), "approval");
+    flush();
+    const requests = session.state().requests;
+    expect(session.cancelBegin()).toBe(true);
+    expect(session.cancelBegin()).toBe(false);
+    flush();
+    expect(session.state().upcoming).toBe(before.upcoming);
+    expect(session.state().name).toBeUndefined();
+    expect(session.state().returnTo).toBe("/sing");
+    expect(session.state().requests).toBe(requests);
+  });
+
+  it("keeps a new session that changed before its start was cancelled", () => {
+    const session = queue();
+    session.add(track(1));
+    session.begin("Set", [track(3)], "/sing");
+    // A phone adds a song while the first one loads.
+    session.request("phone", "Phone", track(4), "open");
+    expect(session.cancelBegin()).toBe(false);
+    flush();
+    expect(session.state().name).toBe("Set");
+    expect(session.state().upcoming.map((row) => row.ref)).toEqual([track(3), track(4)]);
+  });
+
   it("starts fresh when the host empties an idle playlist queue, retaining requests and singers", () => {
     const session = queue();
     const first = session.begin("Set", [track(1), track(2)], { to: "/sing/playlists", search: { id: "set" } })!;

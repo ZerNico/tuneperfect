@@ -2,6 +2,7 @@ import { getRouteApi, useNavigate } from "@tanstack/solid-router";
 import { playlistSource } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import IconMove from "~icons/ph/arrows-down-up-bold";
+import IconBackspace from "~icons/ph/backspace-fill";
 import IconCards from "~icons/ph/cards-fill";
 import IconGrip from "~icons/ph/dots-six-vertical-bold";
 import IconMore from "~icons/ph/dots-three-bold";
@@ -41,7 +42,7 @@ import Button from "~/components/ui/button";
 import ChipButton from "~/components/ui/chip-button";
 import KeyGlyph from "~/components/ui/key-glyph";
 import { createListNavigation } from "~/hooks/list-navigation";
-import { useNavigation } from "~/hooks/navigation";
+import { keyMode, useNavigation } from "~/hooks/navigation";
 import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
@@ -387,11 +388,18 @@ function Editor(props: {
     get count() {
       return visible().length;
     },
-    actions: () => {
+    actions: (position) => {
       const previous = switching() ? () => props.step(-1) : null;
       const next = switching() ? () => props.step(1) : null;
+      const slot = visible()[position];
       return {
         back,
+        // Backspace, like Up next. The pad's X adds songs here, so the pad removes through the song's options.
+        clear: slot
+          ? (event) => {
+              if (event.origin !== "gamepad") void remove(slot);
+            }
+          : null,
         menu: options,
         search: add,
         filter: ready().length ? play : null,
@@ -536,6 +544,11 @@ function Editor(props: {
           />
           <Show when={slots().length}>
             <div class={cn("flex items-center gap-3", { invisible: moving() })} inert={moving()}>
+              <Show when={current() && keyMode() !== "gamepad"}>
+                <ChipButton icon={IconDelete} onClick={() => remove(current()!)} hint={<IconBackspace />}>
+                  {t("playlists.remove")}
+                </ChipButton>
+              </Show>
               <ChipButton icon={IconPlus} onClick={add} hint={<KeyGlyph keyboard={IconF3} gamepad={IconX} />}>
                 {t("playlists.addSongs")}
               </ChipButton>

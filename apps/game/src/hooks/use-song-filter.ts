@@ -128,11 +128,12 @@ interface UseSongFilterOptions<T extends SongLike> {
 export function useSongFilter<T extends SongLike>(
   options: UseSongFilterOptions<T>,
 ): Accessor<T[]> & { flush: () => void } {
-  // Starts from the current query: a browser that keeps its search must not flash unfiltered.
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = createSignal(untrack(options.searchQuery));
+  // The query typing into a large library settled on. Starts from the current query: a browser that keeps its search
+  // must not flash unfiltered.
+  const [settledQuery, setSettledQuery] = createSignal(untrack(options.searchQuery));
 
   // oxlint-disable-next-line solid/reactivity
-  const debouncedSetQuery = debounce(setDebouncedSearchQuery, 500);
+  const debouncedSetQuery = debounce(setSettledQuery, 500);
 
   // Only a change across the threshold re-runs the effect below (re-applying the same query), not every rescan.
   const large = createMemo(() => options.items().length > DEBOUNCE_THRESHOLD);
@@ -140,23 +141,28 @@ export function useSongFilter<T extends SongLike>(
   createEffect(
     () => ({ query: options.searchQuery(), large: large() }),
     ({ query, large }) => {
-      // Clearing applies at once; only typing into large libraries waits.
       if (query.trim() && large) {
         debouncedSetQuery(query);
       } else {
         debouncedSetQuery.clear();
-        setDebouncedSearchQuery(query);
+        setSettledQuery(query);
       }
     },
     { defer: true },
   );
+  // Clearing applies at once, and so does everything in a small library (in the same update as the query, not a
+  // copy one flush behind). Only typing into a large library waits.
+  const searchQuery = createMemo(() => {
+    const query = options.searchQuery();
+    return query.trim() && large() ? settledQuery() : query;
+  });
 
   const sortedItems = createMemo(() => sortSongs(options.items(), options.sortOption()));
 
   const results = createMemo(() => {
     const songs = sortedItems();
     const filters = options.filters();
-    const query = debouncedSearchQuery().trim();
+    const query = searchQuery().trim();
     const scope = options.searchFieldScope();
 
     // Library filters apply independently of the text search.
@@ -177,7 +183,7 @@ export function useSongFilter<T extends SongLike>(
   });
   const flush = () => {
     debouncedSetQuery.clear();
-    setDebouncedSearchQuery(untrack(options.searchQuery));
+    setSettledQuery(untrack(options.searchQuery));
   };
   return Object.assign(results, { flush });
 }
