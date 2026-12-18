@@ -118,14 +118,14 @@ function Manager(props: { layer: number; playing: boolean; close: (action?: Choi
         clear: index >= 0 && index < upcoming().length + requests().length ? () => remove(index) : null,
         left: index < 0 && medleyButton() ? () => setMedleyButton(false) : null,
         // Y moves a song to the front on gamepad: a deliberate press, unlike a stray Right on the stick.
-        // The arrow key keeps doing it on keyboard.
+        // The arrow key (and a phone's Right) keeps doing it.
         filter: canPlayNext ? () => playNext(item) : null,
         right:
           index < 0 && !props.playing && !medleyButton()
             ? () => setMedleyButton(true)
             : canPlayNext
               ? (event) => {
-                  if (event.origin === "keyboard") playNext(item);
+                  if (event.origin !== "gamepad") playNext(item);
                 }
               : null,
       };

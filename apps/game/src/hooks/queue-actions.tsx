@@ -146,7 +146,8 @@ export function useQueueActions() {
     });
     if (songs.length < 2 || busy || disposed) return;
     if (refs.length !== songs.length && !(await confirmMedley(songs.length, refs.length - songs.length, true))) return;
-    if (disposed || !checkSpots()) return;
+    // A queue song may have started loading while the dialog was open.
+    if (disposed || busy || !checkSpots()) return;
     selectionStore.set(songs, "medley", undefined, origin);
     void navigate({ to: "/sing/select" });
   }

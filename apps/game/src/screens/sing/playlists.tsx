@@ -456,7 +456,8 @@ function Editor(props: {
   function grab(event: PointerEvent, slot: Slot) {
     if (event.button !== 0 || moving() || !canMove()) return;
     event.preventDefault();
-    const row = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-row]")?.parentElement;
+    // The row's slot: the positioned wrapper around its rounded box, as tall as the rows' spacing.
+    const row = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-row]")?.parentElement?.parentElement;
     const scroller = row?.closest<HTMLElement>(".overflow-y-auto");
     if (!row || !scroller) return;
     let y = event.clientY;
@@ -490,7 +491,7 @@ function Editor(props: {
   }
   /** Points the move at the row slot under height `y`. Rows slide while moving, so the row element under the pointer isn't reliable. */
   function aim(scroller: HTMLElement, y: number) {
-    const height = scroller.querySelector<HTMLElement>("[data-row]")?.parentElement?.offsetHeight;
+    const height = scroller.querySelector<HTMLElement>("[data-row]")?.parentElement?.parentElement?.offsetHeight;
     if (!height) return;
     const index = Math.floor((y - scroller.getBoundingClientRect().top + scroller.scrollTop) / height);
     const target = Math.max(0, Math.min(visible().length - 1, index));
