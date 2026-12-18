@@ -16,7 +16,7 @@ import type { QueueItem } from "~/lib/queue/session";
 import { roundSummary } from "~/lib/queue/summary";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
 import { canControl, isMember, lobbyMember } from "~/lib/remote/access";
-import { voiceCount } from "~/lib/ultrastar/song";
+import { type Song, voiceCount } from "~/lib/ultrastar/song";
 import { getVoiceName } from "~/lib/utils/song";
 import { isApiUser } from "~/lib/utils/user";
 import { watchState } from "~/lib/utils/watch-state";
@@ -42,6 +42,28 @@ function row(item: QueueItem) {
   };
 }
 
+/** Who sings an upcoming row, by spot. Phones without full control only learn about singers picked for it. */
+function singersOf(item: QueueItem, full: boolean, spots: number) {
+  if (!full && !item.lineup) return {};
+  const song = queueStore.chart(item);
+  const { singers } = queueStore.lineupFor(item, song);
+  return {
+    custom: !!item.lineup,
+    singers: Array.from({ length: Math.min(spots, 4) }, (_, index) => {
+      const singer = singers[index];
+      if (!singer) return null;
+      return {
+        ...(full ? { id: singerId(singer.player) } : {}),
+        name: singer.player.username ?? t("lobby.unknownPlayer"),
+        // Without a chart the part isn't decided yet.
+        ...(song ? { voice: singer.voice } : {}),
+      };
+    }),
+    ...(song ? { voices: voiceNames(song) } : {}),
+  };
+}
+const voiceNames = (song: Song) => Array.from({ length: voiceCount(song) }, (_, index) => getVoiceName(song, index));
+
 function stateFor(userId: string): QueueState {
   if (!isMember(userId))
     return {
@@ -65,6 +87,7 @@ function stateFor(userId: string): QueueState {
   // Long playlists are managed on the TV. Don't resend thousands of rows for every singer change.
   const visible = upcoming.slice(0, 100);
   if (next && !visible.includes(next)) visible.push(next);
+  const spots = singerSpots();
   // Past the cut, the phone still has to know which songs wait, or it offers them again: just their ids.
   const waiting =
     upcoming.length > visible.length
@@ -81,11 +104,11 @@ function stateFor(userId: string): QueueState {
       (libraryStore.status() === "syncing" && libraryStore.entries("usdb").length > 0),
     count: upcoming.length,
     current: current ? row(current) : null,
-    upcoming: visible.map(row),
+    upcoming: visible.map((item) => ({ ...row(item), ...singersOf(item, full, spots.length) })),
     ...(waiting ? { waiting } : {}),
     requests: requests.filter((request) => full || request.voters.some((voter) => voter.userId === userId)).map(row),
     nextId: next?.id ?? null,
-    voices: song ? Array.from({ length: voiceCount(song) }, (_, index) => getVoiceName(song, index)) : [],
+    voices: song ? voiceNames(song) : [],
     players: full
       ? queueStore.users().map((user) => ({
           id: singerId(user),
@@ -93,7 +116,7 @@ function stateFor(userId: string): QueueState {
           phone: isApiUser(user),
         }))
       : [],
-    spots: singerSpots().map((spot, index) => {
+    spots: spots.map((spot, index) => {
       const singer = singers[index];
       const phone = spot.kind === "phone";
       return {
@@ -136,7 +159,15 @@ export function dispatchQueue(userId: string, action: QueueAction): ActResult {
     if (mode === "disabled") return NOT_ALLOWED;
     const entry = resolveSongId(action.songId);
     if (!entry || !libraryStore.playable(entry) || songIdOf(entry.ref) !== action.songId) return UNAVAILABLE;
-    return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode));
+    // Only full control picks others. Anyone may sign themselves up.
+    const lineup = queueStore.requestLineup(
+      entry.ref,
+      user,
+      mode === "control" ? action.singers : undefined,
+      action.sing,
+    );
+    if (lineup === false) return STALE;
+    return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode, lineup));
   }
   if (action.type === "withdraw") return result(queueStore.review(action.id, false, userId));
   const next = queueStore.next();
@@ -151,10 +182,14 @@ export function dispatchQueue(userId: string, action: QueueAction): ActResult {
     case "move":
       return result(queueStore.move(action.id, action.by));
     case "assign": {
-      if (!next || action.id !== next.id) return STALE;
+      const item = queueStore.state().upcoming.find((row) => row.id === action.id);
+      // A medley's songs are only ever next.
+      if (!item || (item.medley && item !== next)) return STALE;
       const player = queueStore.users().find((user) => singerId(user) === action.player);
       if (action.player !== null && !player) return STALE;
-      return result(queueStore.assign(next, action.spot, player ? { player, voice: action.voice } : null, "phone"));
+      return result(queueStore.assign(item, action.spot, player ? { player, voice: action.voice } : null, "phone"));
     }
+    case "reset":
+      return result(queueStore.resetLineup(action.id));
   }
 }

@@ -5,9 +5,9 @@ import { t } from "~/lib/i18n";
 import { currentSongId } from "~/lib/library/song-id";
 import type { LibraryEntry, SongRef } from "~/lib/library/types";
 import { phoneMics } from "~/lib/phone-mic";
-import { singerSpots, spotSelection } from "~/lib/phone-mic/spots";
+import { type Spot, singerSpots, spotSelection } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
-import { assignSinger, resolveLineup, seatedLineup, type Singer, singerId } from "~/lib/queue/lineup";
+import { assignSinger, type Lineup, resolveLineup, seatedLineup, type Singer, singerId } from "~/lib/queue/lineup";
 import { createQueueSession, type QueueItem } from "~/lib/queue/session";
 import type { ApiUser, User } from "~/lib/types";
 import { type Song, voiceCount } from "~/lib/ultrastar/song";
@@ -94,10 +94,19 @@ export function useQueueHost(hasConnections: () => boolean) {
   });
 }
 
+/** The part count of the row's chart, when it's known: a USDB song's loads only once it's next. */
+function knownVoices(item: QueueItem, song = chart(item)) {
+  if (item.medley) return 1;
+  return song ? voiceCount(song) : undefined;
+}
+/** Without a chart, parts picked while it was known (then moved down the queue) stay until it's known again. */
+const voiceLimit = (lineup: Lineup, voices: number | undefined) =>
+  voices ?? Math.max(1, ...lineup.map((slot) => (slot?.voice ?? 0) + 1));
+
 function lineupFor(item: QueueItem, song = chart(item)) {
   const lineup = item.lineup ?? session.state().carry;
   const spots = singerSpots();
-  const singers = resolveLineup(lineup, spots, users(), song && !item.medley ? voiceCount(song) : 1);
+  const singers = resolveLineup(lineup, spots, users(), voiceLimit(lineup, knownVoices(item, song)));
   const players = singers.flatMap((singer, index) => {
     const spot = spots[index];
     const player = spot && singer && spotSelection(spot, singer.player, singer.voice);
@@ -106,57 +115,108 @@ function lineupFor(item: QueueItem, song = chart(item)) {
   return { singers, lineup, players };
 }
 
-const voicesOf = (item: QueueItem) => {
-  const song = chart(item);
-  return song ? voiceCount(song) : 1;
-};
+/** Checks a remote or TV pick against the roster and the spot. A part only counts for a known chart: without one,
+ * the slot keeps no part and the default one applies once the chart is known (no forced first part in a duet). */
+function checkedPick(spot: Spot, singer: Singer | null, voices: number | undefined) {
+  if (!singer) return null;
+  if (voices !== undefined && (singer.voice < 0 || singer.voice >= voices)) return false;
+  if (spot.kind === "phone" && !isApiUser(singer.player)) return false;
+  if (!users().some((user) => singerId(user) === singerId(singer.player))) return false;
+  return { player: singer.player, voice: voices === undefined ? undefined : singer.voice };
+}
 
 /** Both TV and controller pick a known identity and a configured spot. No microphone or
  * player object supplied remotely ever makes it into a round. */
 function assign(item: QueueItem, index: number, singer: Singer | null, from: "tv" | "phone" = "tv") {
   const spot = singerSpots()[index];
   if (!spot) return false;
-  const voices = voicesOf(item);
-  if (singer) {
-    if (singer.voice < 0 || singer.voice >= voices) return false;
-    if (spot.kind === "phone" && !isApiUser(singer.player)) return false;
-    if (!users().some((user) => singerId(user) === singerId(singer.player))) return false;
-  }
+  const voices = knownVoices(item);
+  const pick = checkedPick(spot, singer, voices);
+  if (pick === false) return false;
   return session.changeLineup(
     item.id,
     (lineup) => {
       // An explicit choice also acknowledges removed mics or players. Don't carry an invisible
       // former singer forever.
-      const singers = resolveLineup(lineup, singerSpots(), users(), voices);
-      return assignSinger(seatedLineup(lineup, singers), index, spot, singer);
+      const singers = resolveLineup(lineup, singerSpots(), users(), voiceLimit(lineup, voices));
+      return assignSinger(seatedLineup(lineup, singers), index, spot, pick);
     },
     from,
   );
 }
 
+/** Seats `player` in an empty spot (their phone's when its mic is connected, else a wired one) or changes or
+ * withdraws their own part. */
+function seatSelf(lineup: Lineup, player: ApiUser, sing: boolean, voice: number | undefined, voices: number) {
+  const spots = singerSpots();
+  // Use the same vacancies the TV and phones show, but leave unrelated stale
+  // slots in the draft so the host must still confirm a smaller lineup.
+  const singers = resolveLineup(lineup, spots, users(), voices);
+  const own = singers.findIndex((singer) => singer && singerId(singer.player) === singerId(player));
+  if (!sing && own === -1) return;
+  const free = (kind: "phone" | "wired") => spots.findIndex((spot, i) => spot.kind === kind && !singers[i]);
+  let index = own;
+  if (index === -1 && phoneMics.isConnected(player.id)) index = free("phone");
+  if (index === -1) index = free("wired");
+  const spot = spots[index];
+  if (!spot) return;
+  return assignSinger(lineup, index, spot, sing ? { player, voice } : null);
+}
+
 /** Guests can take only an empty spot or change/withdraw their own part. */
 function volunteer(item: QueueItem, player: ApiUser, sing: boolean, voice: number) {
-  const voices = voicesOf(item);
-  if (voice < 0 || voice >= voices) return false;
-  const spots = singerSpots();
+  const voices = knownVoices(item);
+  if (voice < 0 || voice >= (voices ?? 4)) return false;
   return session.changeLineup(
     item.id,
-    (lineup) => {
-      // Use the same vacancies the TV and phones show, but leave unrelated stale
-      // slots in the draft so the host must still confirm a smaller lineup.
-      const singers = resolveLineup(lineup, spots, users(), voices);
-      const own = singers.findIndex((singer) => singer && singerId(singer.player) === singerId(player));
-      if (!sing && own === -1) return;
-      const free = (kind: "phone" | "wired") => spots.findIndex((spot, i) => spot.kind === kind && !singers[i]);
-      let index = own;
-      if (index === -1 && phoneMics.isConnected(player.id)) index = free("phone");
-      if (index === -1) index = free("wired");
-      const spot = spots[index];
-      if (!spot) return;
-      return assignSinger(lineup, index, spot, sing ? { player, voice } : null);
-    },
+    (lineup) => seatSelf(lineup, player, sing, voices === undefined ? undefined : voice, voiceLimit(lineup, voices)),
     "phone",
   );
 }
 
-export const queueStore = { ...session, available, users, online, lineupFor, assign, volunteer, chart, load };
+/**
+ * The singers a phone picked with a request, checked like `assign`: `picks` by spot (full control, `null` keeps the
+ * usual singer there), `sing` seats the requester like `volunteer`. Undefined when nothing was picked, false when a
+ * pick isn't valid. With no free spot left, the song is still queued.
+ */
+function requestLineup(
+  ref: SongRef,
+  requester: ApiUser,
+  picks: ({ player: string; voice?: number } | null)[] = [],
+  sing = false,
+): Lineup | undefined | false {
+  const entry = libraryStore.resolve(ref);
+  const voices = entry?.local ? voiceCount(entry.local) : undefined;
+  const spots = singerSpots();
+  const carry = session.state().carry;
+  let lineup: Lineup | undefined;
+  for (const [index, choice] of picks.entries()) {
+    if (!choice) continue;
+    const spot = spots[index];
+    const player = users().find((user) => singerId(user) === choice.player);
+    if (!spot || !player) return false;
+    const pick = checkedPick(spot, { player, voice: choice.voice ?? 0 }, voices);
+    if (!pick) return false;
+    if (choice.voice === undefined) pick.voice = undefined;
+    const base = lineup ?? seatedLineup(carry, resolveLineup(carry, spots, users(), voiceLimit(carry, voices)));
+    lineup = assignSinger(base, index, spot, pick);
+  }
+  if (sing) {
+    const from = lineup ?? carry;
+    lineup = seatSelf(from, requester, true, undefined, voiceLimit(from, voices)) ?? lineup;
+  }
+  return lineup;
+}
+
+export const queueStore = {
+  ...session,
+  available,
+  users,
+  online,
+  lineupFor,
+  assign,
+  volunteer,
+  requestLineup,
+  chart,
+  load,
+};

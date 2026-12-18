@@ -15,6 +15,7 @@ import IconX from "~icons/ph/x-bold";
 
 import SongCover from "~/components/song-cover";
 import { PlaylistSheet } from "~/components/song-library";
+import { WhoSingsSheet } from "~/components/song-queue";
 import SourceSheet, { sourceIcon } from "~/components/source-sheet";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
@@ -24,6 +25,7 @@ import { useGameConnection } from "~/contexts/game-client";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
+import { QueueContext } from "~/lib/queue";
 import { useRemote } from "~/lib/remote";
 
 type TextExtra = NonNullable<Extras["text"]>;
@@ -282,8 +284,12 @@ const labelOf = (options: { value: string; label: string }[], value: string | nu
 function SongCard(props: { songs: SongsExtra }) {
   const remote = useRemote();
   const library = useContext(LibraryContext);
+  const queue = useContext(QueueContext);
   const client = useGameConnection();
   const surface = () => props.songs.surface;
+  // The song whose singers are being picked before it's queued.
+  const [asking, setAsking] = createSignal<{ hash: string; title: string }>();
+  const addToQueue = (hash: string) => remote.act({ type: "songs.queue", surface: surface(), hash });
   const hasActions = () => props.songs.favorite !== undefined || props.songs.queued !== undefined || library.full();
   /** Whether the last song had buttons: while nothing matches, the card keeps their room, so nothing below moves. */
   const hadActions = createMemo<boolean>((previous) => (props.songs.song ? hasActions() : (previous ?? false)));
@@ -346,7 +352,11 @@ function SongCard(props: { songs: SongsExtra }) {
                   <SongButton
                     done={props.songs.queued}
                     label={props.songs.queued ? t("queue.queued") : t("queue.addSong", { title: song().title })}
-                    onClick={() => void remote.act({ type: "songs.queue", surface: surface(), hash: song().hash })}
+                    onClick={() =>
+                      queue.singers() && queue.state()?.spots.length
+                        ? setAsking({ hash: song().hash, title: song().title })
+                        : void addToQueue(song().hash)
+                    }
                   >
                     <Show when={props.songs.queued} fallback={<IconListPlus />}>
                       <IconCheck class="text-green-300" />
@@ -372,6 +382,20 @@ function SongCard(props: { songs: SongsExtra }) {
         )}
       </Show>
       <PlaylistSheet />
+      <Show when={asking()}>
+        {(picked) => (
+          <WhoSingsSheet
+            title={picked().title}
+            // The usual singers: queued by the TV, which shows it. Picked ones go with a request.
+            onSubmit={(choice) =>
+              choice.singers
+                ? queue.act({ type: "request", songId: picked().hash, singers: choice.singers })
+                : addToQueue(picked().hash)
+            }
+            onClose={() => setAsking(undefined)}
+          />
+        )}
+      </Show>
     </div>
   );
 }

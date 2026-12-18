@@ -25,8 +25,16 @@ export function resolveLineup(lineup: Lineup, spots: Spot[], users: User[], voic
   });
 }
 
-/** Picking a named player moves them. Anonymous guests on separate wired mics can sing together. */
-export function assignSinger(lineup: Lineup, index: number, spot: Spot, singer: Singer | null): Lineup {
+/**
+ * Picking a named player moves them. Anonymous guests on separate wired mics can sing together.
+ * A singer without a part (`voice` undefined) gets the default one once the chart is known.
+ */
+export function assignSinger(
+  lineup: Lineup,
+  index: number,
+  spot: Spot,
+  singer: { player: User; voice?: number } | null,
+): Lineup {
   const next = [...lineup];
   if (!singer) {
     next[index] = undefined;
@@ -35,7 +43,7 @@ export function assignSinger(lineup: Lineup, index: number, spot: Spot, singer: 
   const id = singerId(singer.player);
   const previous = next.findIndex((other) => other?.id === id);
   if (!isGuestUser(singer.player) && previous !== -1) next[previous] = undefined;
-  next[index] = { id, kind: spot.kind, voice: singer.voice };
+  next[index] = singer.voice === undefined ? { id, kind: spot.kind } : { id, kind: spot.kind, voice: singer.voice };
   return next;
 }
 

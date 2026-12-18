@@ -347,3 +347,110 @@ describe("phone queue authorization", () => {
     expect(queueStore.lineupFor(queueStore.next()!).players.map((player) => player.player.id)).toEqual(["room"]);
   });
 });
+
+describe("singers picked from phones", () => {
+  const rowOf = (index: number) => queueStore.state().upcoming[index]!;
+  const stateOf = async (userId: string) => {
+    const watch = watchQueue(userId);
+    try {
+      return (await watch.next()).value!;
+    } finally {
+      await watch.return(undefined);
+    }
+  };
+
+  it("stores the singers a phone with full control queues a song with on its row, for this song only", async () => {
+    queueStore.begin("Test", [], "/sing");
+    flush();
+    const request = { type: "request", songId: song.hash } as const;
+    expect(dispatchQueue("host", { ...request, singers: [null, { player: "local:room" }] }).ok).toBe(false);
+    expect(dispatchQueue("host", { ...request, singers: [{ player: "user:fake" }] }).ok).toBe(false);
+    expect(dispatchQueue("host", { ...request, singers: [null, { player: "user:guest", voice: 2 }] }).ok).toBe(false);
+    expect(
+      dispatchQueue("host", { ...request, singers: [{ player: "local:room" }, { player: "user:guest", voice: 1 }] }).ok,
+    ).toBe(true);
+    flush();
+    expect(rowOf(0)).toMatchObject({
+      lineup: [
+        { id: "local:room", kind: "wired" },
+        { id: "user:guest", kind: "phone", voice: 1 },
+      ],
+      phoneLineup: true,
+    });
+    const host = await stateOf("host");
+    expect(host.upcoming[0]).toMatchObject({
+      custom: true,
+      voices: [expect.any(String), expect.any(String)],
+      singers: [
+        { id: "local:room", voice: 0 },
+        { id: "user:guest", voice: 1 },
+      ],
+    });
+  });
+
+  it("ignores other singers from phones without full control but seats the requester who wants to sing", async () => {
+    queueStore.begin("Test", [copy(2)], "/sing");
+    flush();
+    const songId = song.hash;
+    const request = { type: "request", songId, sing: true } as const;
+    expect(dispatchQueue("guest", { ...request, singers: [{ player: "local:room" }] }).ok).toBe(true);
+    flush();
+    expect(rowOf(1).lineup).toEqual([undefined, { id: "user:guest", kind: "phone" }]);
+    const other = await stateOf("other");
+    // Rows with the usual singers say nothing, the others only names.
+    expect(other.upcoming[0]).not.toHaveProperty("singers");
+    expect(other.upcoming[1]).toMatchObject({ custom: true, singers: [null, { name: apiUser("guest").username }] });
+    expect(other.upcoming[1]!.singers![1]).not.toHaveProperty("id");
+    // Without a connected phone mic, a wired spot.
+    queueStore.remove(rowOf(1).id);
+    connected = false;
+    expect(dispatchQueue("other", request).ok).toBe(true);
+    flush();
+    expect(rowOf(1).lineup).toEqual([{ id: "user:other", kind: "wired" }]);
+  });
+
+  it("changes and resets the singers of any upcoming row, with full control only", () => {
+    queueStore.begin("Test", [ref, copy(2)], "/sing");
+    flush();
+    const id = rowOf(1).id;
+    const action = { type: "assign", id, spot: 1, player: "user:guest", voice: 1 } as const;
+    expect(dispatchQueue("guest", action).ok).toBe(false);
+    expect(dispatchQueue("host", action).ok).toBe(true);
+    flush();
+    expect(rowOf(1)).toMatchObject({ lineup: [undefined, { id: "user:guest", kind: "phone", voice: 1 }] });
+    expect(rowOf(0).lineup).toBeUndefined();
+    expect(dispatchQueue("guest", { type: "reset", id }).ok).toBe(false);
+    expect(dispatchQueue("host", { type: "reset", id }).ok).toBe(true);
+    flush();
+    expect(rowOf(1).lineup).toBeUndefined();
+    expect(rowOf(1).phoneLineup).toBeUndefined();
+    expect(dispatchQueue("host", { type: "reset", id }).ok).toBe(false);
+  });
+
+  it("keeps no part for a row whose chart isn't known yet, so a duet's default parts apply later", async () => {
+    const online: SongRef = { source: "usdb", songId: 7, title: "Online", artist: "Artist" };
+    queueStore.begin("Test", [ref, online], "/sing");
+    flush();
+    const id = rowOf(1).id;
+    expect(dispatchQueue("host", { type: "assign", id, spot: 1, player: "user:guest", voice: 1 }).ok).toBe(true);
+    flush();
+    expect(rowOf(1).lineup).toEqual([undefined, { id: "user:guest", kind: "phone" }]);
+    const row = (await stateOf("host")).upcoming[1]!;
+    expect(row).not.toHaveProperty("voices");
+    expect(row.singers?.[1]).toEqual({ id: "user:guest", name: apiUser("guest").username });
+  });
+
+  it("carries the singers of an approved request onto its row", () => {
+    setRequestMode("approval");
+    queueStore.begin("Test", [], "/sing");
+    flush();
+    expect(dispatchQueue("guest", { type: "request", songId: song.hash, sing: true }).ok).toBe(true);
+    flush();
+    const request = queueStore.state().requests[0]!;
+    expect(request.lineup).toEqual([undefined, { id: "user:guest", kind: "phone" }]);
+    expect(queueStore.count()).toBe(0);
+    expect(dispatchQueue("host", { type: "review", id: request.id, accept: true }).ok).toBe(true);
+    flush();
+    expect(rowOf(0)).toMatchObject({ lineup: request.lineup, phoneLineup: true });
+  });
+});

@@ -1,27 +1,32 @@
 import type { JSX } from "@solidjs/web";
-import type { QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
+import type { QueueEntry, QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createSignal, For, Show, useContext } from "solid-js";
+import IconReset from "~icons/ph/arrow-counter-clockwise-bold";
 import IconDown from "~icons/ph/arrow-down-bold";
 import IconUp from "~icons/ph/arrow-up-bold";
 import IconCaret from "~icons/ph/caret-down-bold";
 import IconCheck from "~icons/ph/check-bold";
 import IconListPlus from "~icons/ph/list-plus-bold";
+import IconMicrophone from "~icons/ph/microphone-stage-fill";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
 import IconRemove from "~icons/ph/x-bold";
 
 import SongCover, { SongCoverPlaceholder } from "~/components/song-cover";
 import Button from "~/components/ui/button";
+import Dialog from "~/components/ui/dialog";
 import DropdownMenu from "~/components/ui/dropdown-menu";
 import EmptyState from "~/components/ui/empty-state";
 import IconButton from "~/components/ui/icon-button";
 import RowPlaceholders from "~/components/ui/row-placeholders";
 import SectionHeading from "~/components/ui/section-heading";
 import { useGameClient } from "~/contexts/game-client";
+import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { QueueContext } from "~/lib/queue";
 
 export function RequestButton(props: { songId: string; title: string }) {
-  const { state, act } = useContext(QueueContext);
+  const { state, act, singers } = useContext(QueueContext);
+  const [asking, setAsking] = createSignal(false);
   // The song playing now can be requested again for later, like on the TV.
   // A long queue's rows are cut: newer games list every waiting song in `waiting`, older ones send only the rows.
   const queued = () => {
@@ -43,7 +48,12 @@ export function RequestButton(props: { songId: string; title: string }) {
               label={t(mode() === "open" ? "queue.addSong" : "queue.requestSong", {
                 title: props.title,
               })}
-              onClick={() => void act({ type: "request", songId: props.songId })}
+              onClick={() =>
+                // Older games would drop the singers: they queue at once, like with no mics set up.
+                singers() && state()?.spots.length
+                  ? setAsking(true)
+                  : void act({ type: "request", songId: props.songId })
+              }
             >
               <IconListPlus />
             </IconButton>
@@ -52,7 +62,101 @@ export function RequestButton(props: { songId: string; title: string }) {
           <span class="px-2 text-sm font-bold text-white/75">{t("queue.sent")}</span>
         </Show>
       </Show>
+      <Show when={asking()}>
+        <WhoSingsSheet
+          title={props.title}
+          onSubmit={(choice) => act({ type: "request", songId: props.songId, ...choice })}
+          onClose={() => setAsking(false)}
+        />
+      </Show>
     </Show>
+  );
+}
+
+/** One singer per spot, by player id. Null keeps the spot's usual singer. */
+export type SingerPicks = ({ player: string } | null)[];
+
+/**
+ * Who sings a song this phone adds to the queue. Full control picks a singer for each spot ("Automatic" keeps the
+ * usual one), everyone else can sign up to sing it. For games listing `QUEUE_SINGERS_FEATURE`.
+ */
+export function WhoSingsSheet(props: {
+  title: string;
+  /** Sends the song with the choice: `singers` only when someone was picked, `sing` only when on. */
+  onSubmit: (choice: { singers?: SingerPicks; sing?: boolean }) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const { state } = useContext(QueueContext);
+  const [picks, setPicks] = createSignal<string[]>([]);
+  const [sing, setSing] = createSignal(false);
+  const full = () => !!state()?.full;
+  // A named player sings at one spot only, as on the TV. Any number of guests can.
+  const pick = (index: number, id: string) =>
+    setPicks((previous) => {
+      const next = previous.map((other) => (id && id !== "guest" && other === id ? "" : other));
+      next[index] = id;
+      return next;
+    });
+  const submit = async () => {
+    const singers = (state()?.spots ?? []).map((_, index) => {
+      const player = picks()[index];
+      return player ? { player } : null;
+    });
+    await props.onSubmit(full() ? (singers.some(Boolean) ? { singers } : {}) : sing() ? { sing: true } : {});
+    props.onClose();
+  };
+  return (
+    <Dialog title={t("queue.whoSings")} onClose={props.onClose}>
+      <Dialog.Description class="-mt-3 truncate">{props.title}</Dialog.Description>
+      <Show
+        when={full()}
+        fallback={
+          <button
+            type="button"
+            aria-pressed={sing() ? "true" : "false"}
+            class={cn(
+              "flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 py-2 text-start transition-colors",
+              sing() ? "bg-white/14 ring-2 ring-white/60 ring-inset" : "bg-white/6 hover:bg-white/10",
+            )}
+            onClick={() => setSing((value) => !value)}
+          >
+            <IconMicrophone class={cn("shrink-0 text-xl", sing() ? "text-green-300" : "text-white/60")} />
+            <span class="flex min-w-0 grow flex-col">
+              <span class="font-bold">{t("queue.singAlong")}</span>
+              <span class="text-sm text-white/60">{t("queue.singAlongHint")}</span>
+            </span>
+            <Show when={sing()}>
+              <IconCheck class="shrink-0 text-green-300" />
+            </Show>
+          </button>
+        }
+      >
+        <div class="flex flex-col gap-3">
+          <For keyed={false} each={state()?.spots ?? []}>
+            {(spot, index) => {
+              const label = () => t(spot().phone ? "queue.phone" : "queue.mic", { number: index + 1 });
+              return (
+                <div class="flex flex-col gap-1">
+                  <span class="text-sm font-bold text-white/70">{label()}</span>
+                  <QueueChoice
+                    label={label()}
+                    value={picks()[index] ?? ""}
+                    options={[
+                      { id: "", name: t("queue.auto") },
+                      ...(state()?.players ?? []).filter((user) => !spot().phone || user.phone),
+                    ]}
+                    onSelect={(id) => pick(index, id)}
+                  />
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
+      <Button intent="gradient" class="mt-2" onClick={submit}>
+        {t(full() || state()?.requestMode === "open" ? "queue.addToQueue" : "queue.sendRequest")}
+      </Button>
+    </Dialog>
   );
 }
 
@@ -61,7 +165,12 @@ export function byline(artist: string, year?: number | null) {
   return year ? `${artist} · ${year}` : artist;
 }
 
-export function Label(props: { song: QueueSong & { year?: number | null }; detail?: string }) {
+export function Label(props: {
+  song: QueueSong & { year?: number | null };
+  detail?: string;
+  /** A third line, e.g. who sings. */
+  extra?: string;
+}) {
   const client = useGameClient();
   return (
     <>
@@ -79,6 +188,9 @@ export function Label(props: { song: QueueSong & { year?: number | null }; detai
         <p class="truncate text-sm text-white/55">{byline(props.song.artist, props.song.year)}</p>
         <Show when={props.detail}>
           <p class="truncate text-sm text-white/75">{props.detail}</p>
+        </Show>
+        <Show when={props.extra}>
+          <p class="truncate text-sm text-white/75">{props.extra}</p>
         </Show>
       </div>
     </>
@@ -133,9 +245,18 @@ export function OnlineRequests(props: { query: string; actions?: (song: QueueSon
   );
 }
 
+/** "Sung by Nina, Max" for a row with singers picked for it. */
+const sungBy = (row: QueueEntry) => {
+  const names = row.custom ? row.singers?.flatMap((singer) => (singer ? [singer.name] : [])) : undefined;
+  return names?.length ? t("queue.sungBy", { names: names.join(", ") }) : undefined;
+};
+
 export function SongQueue(props: { state: QueueState }) {
   const { act } = useContext(QueueContext);
   const next = () => props.state.upcoming.find((song) => song.id === props.state.nextId);
+  // The row whose singers are open. Full control changes any row's on games that describe them.
+  const [open, setOpen] = createSignal<string>();
+  const editable = (row: QueueEntry) => props.state.full && row.singers !== undefined;
   return (
     <div class="flex flex-col gap-6 pb-5">
       <Show when={props.state.current || next()}>
@@ -154,9 +275,7 @@ export function SongQueue(props: { state: QueueState }) {
                 <div class="flex items-center gap-3">
                   <Label song={song()} detail={song().requester} />
                 </div>
-                <Show when={song().id} keyed>
-                  {(id) => <Singers id={id} state={props.state} />}
-                </Show>
+                <Singers row={song()} state={props.state} />
               </section>
             )}
           </Show>
@@ -170,38 +289,65 @@ export function SongQueue(props: { state: QueueState }) {
             keyed={(item) => item.id}
             fallback={<EmptyState compact title={t("queue.empty")} />}
           >
-            {(item, index) => (
-              <div class="flex min-h-16 items-center gap-3 rounded-[12px] bg-white/6 p-2">
-                <Label song={item()} detail={item().available ? item().requester : t("queue.missing")} />
-                <Show when={props.state.full}>
-                  <div class="flex shrink-0">
-                    <IconButton
-                      intent="ghost"
-                      label={t("queue.up")}
-                      disabled={!index()}
-                      onClick={() => void act({ type: "move", id: item().id, by: -1 })}
-                    >
-                      <IconUp />
-                    </IconButton>
-                    <IconButton
-                      intent="ghost"
-                      label={t("queue.down")}
-                      disabled={index() + 1 >= props.state.count}
-                      onClick={() => void act({ type: "move", id: item().id, by: 1 })}
-                    >
-                      <IconDown />
-                    </IconButton>
-                    <IconButton
-                      intent="ghost"
-                      label={t("queue.remove")}
-                      onClick={() => void act({ type: "remove", id: item().id })}
-                    >
-                      <IconRemove />
-                    </IconButton>
+            {(item, index) => {
+              const expanded = () => editable(item()) && open() === item().id;
+              const label = () => (
+                <Label
+                  song={item()}
+                  detail={item().available ? item().requester : t("queue.missing")}
+                  extra={sungBy(item())}
+                />
+              );
+              return (
+                <div class={cn("flex flex-col rounded-[12px]", expanded() ? "bg-white/9" : "bg-white/6")}>
+                  <div class="flex min-h-16 items-center gap-3 p-2">
+                    <Show when={editable(item())} fallback={label()}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded() ? "true" : "false"}
+                        aria-label={t("queue.singersFor", { title: item().title })}
+                        class="flex min-w-0 grow cursor-pointer items-center gap-3 rounded-[8px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        onClick={() => setOpen(expanded() ? undefined : item().id)}
+                      >
+                        {label()}
+                      </button>
+                    </Show>
+                    <Show when={props.state.full}>
+                      <div class="flex shrink-0">
+                        <IconButton
+                          intent="ghost"
+                          label={t("queue.up")}
+                          disabled={!index()}
+                          onClick={() => void act({ type: "move", id: item().id, by: -1 })}
+                        >
+                          <IconUp />
+                        </IconButton>
+                        <IconButton
+                          intent="ghost"
+                          label={t("queue.down")}
+                          disabled={index() + 1 >= props.state.count}
+                          onClick={() => void act({ type: "move", id: item().id, by: 1 })}
+                        >
+                          <IconDown />
+                        </IconButton>
+                        <IconButton
+                          intent="ghost"
+                          label={t("queue.remove")}
+                          onClick={() => void act({ type: "remove", id: item().id })}
+                        >
+                          <IconRemove />
+                        </IconButton>
+                      </div>
+                    </Show>
                   </div>
-                </Show>
-              </div>
-            )}
+                  <Show when={expanded()}>
+                    <div class="px-3 pt-1 pb-3">
+                      <Singers row={item()} state={props.state} />
+                    </div>
+                  </Show>
+                </div>
+              );
+            }}
           </For>
         </div>
         <Show when={props.state.count > props.state.upcoming.length}>
@@ -255,18 +401,35 @@ export function SongQueue(props: { state: QueueState }) {
   );
 }
 
-function Singers(props: { state: QueueState; id: string }) {
+/**
+ * A queued row's singers by spot: full control picks them, everyone else sees them and can sign up for the next song.
+ * The next song's come with the state itself (older games describe only that one), other rows' with the row.
+ */
+function Singers(props: { state: QueueState; row: QueueEntry }) {
   const { act } = useContext(QueueContext);
-  const me = () => props.state.spots.find((spot) => spot.singer?.self)?.singer;
-  const volunteer = (sing: boolean, voice = 0) => act({ type: "volunteer", id: props.id, sing, voice });
+  const id = () => props.row.id;
+  const next = () => props.row.id === props.state.nextId || !props.row.singers;
+  const spots = () =>
+    next()
+      ? props.state.spots
+      : props.state.spots.map((spot, index) => {
+          const singer = props.row.singers?.[index];
+          return {
+            phone: spot.phone,
+            singer: singer && { ...singer, voice: singer.voice ?? 0, self: false, offline: false },
+          };
+        });
+  const voices = (): string[] => (next() ? props.state.voices : (props.row.voices ?? []));
+  const me = () => spots().find((spot) => spot.singer?.self)?.singer;
+  const volunteer = (sing: boolean, voice = 0) => act({ type: "volunteer", id: id(), sing, voice });
   return (
     <div class="flex flex-col gap-2">
-      <For keyed={false} each={props.state.spots}>
+      <For keyed={false} each={spots()}>
         {(spot, index) => {
           const singer = () => spot().singer;
           const label = () => t(spot().phone ? "queue.phone" : "queue.mic", { number: index + 1 });
           const assign = (player: string | null, voice: number) =>
-            act({ type: "assign", id: props.id, spot: index, player, voice });
+            act({ type: "assign", id: id(), spot: index, player, voice });
           return (
             <Show
               when={props.state.full}
@@ -275,7 +438,7 @@ function Singers(props: { state: QueueState; id: string }) {
                   {(who) => (
                     <p class="truncate text-sm font-bold">
                       {who().name}
-                      <Show when={props.state.voices[who().voice]}>{(voice) => <> · {voice()}</>}</Show>{" "}
+                      <Show when={voices()[who().voice]}>{(voice) => <> · {voice()}</>}</Show>{" "}
                       {who().offline && t("queue.offline")}
                     </p>
                   )}
@@ -296,12 +459,12 @@ function Singers(props: { state: QueueState; id: string }) {
                     ]}
                     onSelect={(id) => void assign(id || null, singer()?.voice ?? 0)}
                   />
-                  <Show when={props.state.voices.length > 1 && singer()}>
+                  <Show when={voices().length > 1 && singer()}>
                     {(who) => (
                       <QueueChoice
                         label={t("queue.voice")}
                         value={String(who().voice)}
-                        options={props.state.voices.map((name, i) => ({ id: String(i), name }))}
+                        options={voices().map((name, i) => ({ id: String(i), name }))}
                         onSelect={(value) => void assign(who().id ?? null, Number(value))}
                       />
                     )}
@@ -312,9 +475,15 @@ function Singers(props: { state: QueueState; id: string }) {
           );
         }}
       </For>
-      <Show when={!props.state.full && (me() || props.state.spots.some((spot) => !spot.singer))}>
+      <Show when={props.state.full && props.row.custom}>
+        <Button size="compact" intent="ghost" class="self-start px-3" onClick={() => act({ type: "reset", id: id() })}>
+          <IconReset />
+          {t("queue.reset")}
+        </Button>
+      </Show>
+      <Show when={!props.state.full && next() && (me() || spots().some((spot) => !spot.singer))}>
         <Show
-          when={props.state.voices.length > 1}
+          when={voices().length > 1}
           fallback={
             <Show when={!me()}>
               <Button size="compact" intent="gradient" onClick={() => volunteer(true)}>
@@ -324,7 +493,7 @@ function Singers(props: { state: QueueState; id: string }) {
           }
         >
           <p class="text-sm font-bold text-white/70">{t("queue.voice")}</p>
-          <For each={props.state.voices}>
+          <For each={voices()}>
             {(voice, i) => (
               <Button
                 size="compact"

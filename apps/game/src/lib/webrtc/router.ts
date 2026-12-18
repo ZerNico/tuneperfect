@@ -6,6 +6,7 @@ import {
   PHONE_MIC_FEATURE,
   PHONE_TIMING_FEATURE,
   QUEUE_FEATURE,
+  QUEUE_SINGERS_FEATURE,
   REMOTE_FEATURE,
   type SongSummary,
 } from "@tuneperfect/webrtc/contracts/game";
@@ -59,6 +60,7 @@ export const gameRouter = os.router({
       PHONE_MIC_FEATURE,
       PHONE_TIMING_FEATURE,
       QUEUE_FEATURE,
+      QUEUE_SINGERS_FEATURE,
       LIBRARY_FEATURE,
     ],
   })),

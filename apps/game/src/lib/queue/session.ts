@@ -30,6 +30,9 @@ interface Request extends Single {
   voters: { userId: string; name: string }[];
   songId: string;
 }
+/** A new row: singers picked on a phone play this song only, like `changeLineup` from a phone. */
+const withLineup = (row: Single, lineup: Lineup | undefined): Single =>
+  lineup ? { ...row, lineup, phoneLineup: true } : row;
 const withVoters = (request: Request, voters: Request["voters"]): Request => ({
   ...request,
   voters,
@@ -120,7 +123,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       const request = latest.requests.find((row) => row.songId === id);
       if (!request) return item(ref);
       fulfilled.add(request);
-      return { ...item(ref), requester: request.requester };
+      return withLineup({ ...item(ref), requester: request.requester }, request.lineup);
     });
     if (added.length)
       update({
@@ -168,9 +171,10 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     const index = latest.upcoming.findIndex((entry) => entry.id === id);
     return moveTo(id, index + by);
   }
+  /** Any upcoming row's singers. Rows without their own sing the remembered ones. */
   function changeLineup(id: string, change: (lineup: Lineup) => Lineup | undefined, from: "tv" | "phone" = "tv") {
-    const entry = first(latest);
-    if (entry?.id !== id) return false;
+    const entry = latest.upcoming.find((row) => row.id === id);
+    if (!entry) return false;
     const lineup = change(entry.lineup ?? latest.carry);
     if (!lineup) return false;
     return edit(id, (rows, index) => {
@@ -189,6 +193,14 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       upcoming: latest.upcoming.filter((row) => row.id !== id),
     });
   }
+  /** Back to the remembered singers. */
+  function resetLineup(id: string) {
+    const entry = latest.upcoming.find((row) => row.id === id);
+    if (!entry?.lineup) return false;
+    return edit(id, (rows, index) => {
+      rows[index] = { ...entry, lineup: undefined, phoneLineup: undefined };
+    });
+  }
   /** The singers to prefill next time, e.g. after a round started outside the queue. */
   function remember(lineup: Lineup) {
     return update({ carry: carriedLineup(lineup) });
@@ -203,7 +215,14 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       update({ current: undefined, upcoming });
     } else update({ current: undefined });
   }
-  function request(userId: string, requester: string, ref: SongRef, mode: "open" | "approval" | "control") {
+  /** `lineup`: the singers picked with the request. A request someone else made first keeps its own. */
+  function request(
+    userId: string,
+    requester: string,
+    ref: SongRef,
+    mode: "open" | "approval" | "control",
+    lineup?: Lineup,
+  ) {
     const id = songId(ref);
     // The phone sees only the first page. Check the whole live order, including simultaneous taps.
     // A medley excerpt doesn't fulfil a request for the full song. Like on the TV, the song
@@ -224,11 +243,14 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     }
     if (mode !== "approval") {
       // A direct add of an already requested song fulfils that request, not the rest of the backlog.
-      const entry = {
-        ...item(ref),
-        requester: existing?.requester ?? requester,
-        requestedBy: mode === "open" ? userId : undefined,
-      };
+      const entry = withLineup(
+        {
+          ...item(ref),
+          requester: existing?.requester ?? requester,
+          requestedBy: mode === "open" ? userId : undefined,
+        },
+        lineup ?? existing?.lineup,
+      );
       return update({
         upcoming: [...latest.upcoming, entry],
         requests: existing ? latest.requests.filter((row) => row !== existing) : latest.requests,
@@ -240,7 +262,9 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
       const voted = withVoters(existing, [...existing.voters, voter]);
       return update({ requests: latest.requests.map((row) => (row === existing ? voted : row)) });
     }
-    return update({ requests: [...latest.requests, { ...item(ref), voters: [voter], requester, songId: id }] });
+    return update({
+      requests: [...latest.requests, { ...withLineup(item(ref), lineup), voters: [voter], requester, songId: id }],
+    });
   }
   function review(id: string, accept: boolean, withdrawAs?: string) {
     const request = latest.requests.find((row) => row.id === id);
@@ -258,7 +282,9 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     if (add && !available(request.ref)) return false;
     return update({
       requests: latest.requests.filter((row) => row.id !== id),
-      upcoming: add ? [...latest.upcoming, { ...item(request.ref), requester: request.requester }] : latest.upcoming,
+      upcoming: add
+        ? [...latest.upcoming, withLineup({ ...item(request.ref), requester: request.requester }, request.lineup)]
+        : latest.upcoming,
     });
   }
   return {
@@ -274,6 +300,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     move,
     moveTo,
     changeLineup,
+    resetLineup,
     remember,
     play,
     leave,
