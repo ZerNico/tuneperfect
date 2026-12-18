@@ -174,7 +174,8 @@ export function dirname(path: string) {
 
 /** An entry's path, made absolute against the folder of the playlist file it came from. */
 export function resolveEntryPath(entry: string, playlistPath: string) {
-  return normalizePath(isAbsolutePath(entry) ? entry : `${dirname(playlistPath)}/${entry}`);
+  const folder = dirname(playlistPath);
+  return normalizePath(isAbsolutePath(entry) ? entry : `${folder.endsWith("/") ? folder : `${folder}/`}${entry}`);
 }
 
 /** A file name for `name` that every OS accepts, without the extension. */
@@ -187,6 +188,7 @@ export function sanitizeFileName(name: string) {
     .replace(/^\.+|[. ]+$/g, "")
     .slice(0, 120)
     .trim();
-  // Windows reserves these names with any extension too ("con.upl", "con.foo.upl").
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) || !clean ? `${clean}_playlist`.replace(/^_/, "") : clean;
+  if (!clean) return "playlist";
+  // Windows reserves these names whatever follows the first dot ("con.upl", "con.foo.upl").
+  return clean.replace(/^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, "$1_playlist");
 }

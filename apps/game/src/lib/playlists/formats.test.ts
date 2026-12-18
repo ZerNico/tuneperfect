@@ -191,6 +191,7 @@ describe("paths", () => {
     expect(resolveEntryPath("../Songs/a/a.txt", "/home/me/Lists/party.m3u")).toBe("/home/me/Songs/a/a.txt");
     expect(resolveEntryPath("a\\a.txt", "C:\\Lists\\party.m3u8")).toBe("C:/Lists/a/a.txt");
     expect(resolveEntryPath("/abs/a.txt", "/home/me/party.m3u")).toBe("/abs/a.txt");
+    expect(resolveEntryPath("song.txt", "/list.m3u")).toBe("/song.txt");
     expect(resolveEntryPath("D:\\x.txt", "C:\\Lists\\party.m3u")).toBe("D:/x.txt");
   });
 });
@@ -209,7 +210,7 @@ describe("file names", () => {
     expect(sanitizeFileName("  ...hidden. ")).toBe("hidden");
     expect(sanitizeFileName("")).toBe("playlist");
     expect(sanitizeFileName("CON")).toBe("CON_playlist");
-    expect(sanitizeFileName("con.mix")).toBe("con.mix_playlist");
+    expect(sanitizeFileName("con.mix")).toBe("con_playlist.mix");
     expect(sanitizeFileName("Grün & Blau")).toBe("Grün & Blau");
   });
 });

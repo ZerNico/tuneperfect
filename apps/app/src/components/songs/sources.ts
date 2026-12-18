@@ -60,9 +60,15 @@ export function createSongSources(options: {
       playlist: item.kind === "playlist",
     })),
   ]);
-  // A source that's gone (USDB went offline, a deleted playlist) falls back to the local songs.
-  const active = () => (queue.supported() && sources().some((item) => item.value === source()) ? source() : "local");
-  const current = () => sources().find((item) => item.value === active()) ?? sources()[0]!;
+  // A source that's gone (USDB went offline, a deleted playlist) falls back to the local songs. Not while the game's
+  // state is briefly missing for a reconnect: the picked source stays.
+  const reconnecting = () => !queue.state() || (library.supported() && !library.state());
+  const active = () =>
+    queue.supported() && (reconnecting() || sources().some((item) => item.value === source())) ? source() : "local";
+  const current = createMemo(
+    (previous?: Source) =>
+      sources().find((item) => item.value === active()) ?? (previous?.value === active() ? previous : sources()[0]!),
+  );
   /** The source the game pages, or null for older games (their local list and USDB search). */
   const pagedSource = () => (library.supported() ? active() : null);
   const pagedState = () => {

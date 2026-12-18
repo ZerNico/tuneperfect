@@ -1,6 +1,7 @@
 import { createMemo, For, onSettled } from "solid-js";
 
 import { NavigationGate } from "~/hooks/navigation";
+import { press, release } from "~/hooks/navigation-router";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { popup } from "~/lib/popup";
@@ -42,12 +43,14 @@ export default function PopupContainer() {
                 the fade ends. */}
             <div class="absolute inset-0 animate-backdrop-in" onClick={handleBackdropClick} />
 
-            {/* Popups built around a glass panel close on a click beside it, like Back. */}
+            {/* A click beside a glass panel is a Back press: a popup that steps back (e.g. ends a move) does that. */}
             <div
               onClick={(event) => {
                 const target = event.target as Element;
                 if (leaving() || target.closest("[data-popup-panel]")) return;
-                if (event.currentTarget.querySelector("[data-popup-panel]")) item().resolve(null);
+                if (!event.currentTarget.querySelector("[data-popup-panel]")) return;
+                press("pointer:outside", { origin: "keyboard", originalKey: "Escape", actions: ["back"] });
+                release("pointer:outside");
               }}
               class={cn("relative z-10 h-full w-full", {
                 "transition-[opacity,scale] duration-200 starting:scale-95 starting:opacity-0": effectsEnabled(),

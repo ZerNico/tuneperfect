@@ -30,6 +30,8 @@ export function useQueueActions() {
   let attempt = 0;
   // A new session's first song is loading: cancelling it also puts the previous queue back.
   let starting = false;
+  // The latest start: an older one finishing late never touches the queue a newer start made.
+  let starts = 0;
   onCleanup(() => {
     disposed = true;
   });
@@ -118,8 +120,10 @@ export function useQueueActions() {
     const item = queueStore.begin(name, refs, returnTo);
     if (!item) return;
     // Back during the first song's load (or leaving the screen) puts the queue back as it was.
+    const run = ++starts;
     starting = true;
     const result = await prepare(item);
+    if (run !== starts) return;
     starting = false;
     if (result === "cancelled") queueStore.cancelBegin();
   }
