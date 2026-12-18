@@ -36,42 +36,46 @@ function ControllerComponent() {
   };
 
   return (
-    <main class="mx-auto flex w-full max-w-md grow flex-col gap-6 px-6 pt-4 pb-8">
+    <main class="mx-auto flex w-full max-w-md grow flex-col px-6 pt-4 pb-4">
       <PageHeader back={{ to: "/", label: t("lobby.title") }} title={t("remote.title")} />
-
-      {/* Nothing until the game said, so "update the game" doesn't flash up first. */}
-      <Show when={remote.supported() === false}>
-        <Notice title={t("remote.unsupported")} />
-      </Show>
-      <Show when={remote.supported()}>
-        {/* With full control the pad comes first and always sits in the same spot: whatever a screen
+      {/* The header brings its own space below, like on the other pages. */}
+      <div class="flex flex-col gap-6 pt-1">
+        {/* Nothing until the game said, so "update the game" doesn't flash up first. */}
+        <Show when={remote.supported() === false}>
+          <Notice title={t("remote.unsupported")} />
+        </Show>
+        <Show when={remote.supported()}>
+          {/* With full control the pad comes first and always sits in the same spot: whatever a screen
             adds goes below it, so nothing appearing or going away moves the buttons under a thumb. */}
-        <Show when={fullControl()}>
-          <NavPad
-            hidden={hidden()}
-            // Where the pad is clumsy, the screen adds a few direct controls. On the song select the
-            // search belongs to its strip.
-            afterBack={
-              <Show
-                when={remote.state()?.extras?.songs}
-                fallback={<Show when={remote.state()?.extras?.text}>{(text) => <TextExtraField text={text()} />}</Show>}
-              >
-                {(songs) => <SongsStrip songs={songs()} text={remote.state()?.extras?.text} />}
+          <Show when={fullControl()}>
+            <NavPad
+              hidden={hidden()}
+              // Where the pad is clumsy, the screen adds a few direct controls. On the song select the
+              // search belongs to its strip.
+              afterBack={
+                <Show
+                  when={remote.state()?.extras?.songs}
+                  fallback={
+                    <Show when={remote.state()?.extras?.text}>{(text) => <TextExtraField text={text()} />}</Show>
+                  }
+                >
+                  {(songs) => <SongsStrip songs={songs()} text={remote.state()?.extras?.text} />}
+                </Show>
+              }
+            />
+          </Show>
+          <Show
+            when={remote.state()?.panel}
+            fallback={
+              <Show when={!fullControl()}>
+                <Notice title={t("remote.nothing")}>{t("remote.nothingHint")}</Notice>
               </Show>
             }
-          />
+          >
+            {(panel) => <RemotePanel panel={panel()} />}
+          </Show>
         </Show>
-        <Show
-          when={remote.state()?.panel}
-          fallback={
-            <Show when={!fullControl()}>
-              <Notice title={t("remote.nothing")}>{t("remote.nothingHint")}</Notice>
-            </Show>
-          }
-        >
-          {(panel) => <RemotePanel panel={panel()} />}
-        </Show>
-      </Show>
+      </div>
     </main>
   );
 }

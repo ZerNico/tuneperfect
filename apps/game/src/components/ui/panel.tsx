@@ -23,6 +23,7 @@ export interface PanelProps {
   onMouseEnter?: (event: MouseEvent) => void;
   onMouseLeave?: (event: MouseEvent) => void;
   onPointerDown?: (event: PointerEvent) => void;
+  onPointerMove?: (event: PointerEvent) => void;
   children?: JSX.Element;
 }
 

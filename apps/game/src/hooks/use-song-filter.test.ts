@@ -90,7 +90,7 @@ describe("useSongFilter", () => {
       return useSongFilter({
         items: () => library,
         getId: (song) => song.id,
-        searchIndex: () => createSongSearchIndex(library, "id"),
+        searchKeys: (query, scope) => searchSongIds(createSongSearchIndex(library, "id"), query, scope),
         sortOption: () => "artist",
         searchQuery,
         searchFieldScope: () => "all",

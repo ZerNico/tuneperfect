@@ -125,6 +125,15 @@ export const contract = {
     pickFolder: base.output(type<string | null>()),
     /** Lets the user pick an image (PNG, JPEG or WebP) and returns it as a data URL. */
     pickImage: base.output(type<string | null>()),
+    /** Asks where to save a playlist (`.upl` or `.m3u8`), suggesting `name`. Returns the picked path. */
+    savePlaylist: base.input(v.object({ name: v.string() })).output(type<string | null>()),
+    /** Writes text to the path `savePlaylist` just returned, once. Any other path fails. */
+    writeSaved: base.input(v.object({ path: v.string(), contents: v.string() })),
+    /**
+     * Lets the user pick a playlist file (`.upl`, `.m3u`, `.m3u8`) and returns its path and bytes as base64
+     * (a plain result can't carry binary, and the encoding is only known once the bytes are seen).
+     */
+    openPlaylist: base.output(type<{ path: string; data: string } | null>()),
   },
   window: {
     toggleFullscreen: base,

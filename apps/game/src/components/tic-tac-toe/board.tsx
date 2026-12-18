@@ -4,6 +4,7 @@ import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import { getColorVar } from "~/lib/utils/color";
+import { libraryStore } from "~/stores/library";
 import type { Cell, Mark } from "~/stores/party/tic-tac-toe";
 
 import MarkGlyph from "./mark-glyph";
@@ -169,7 +170,7 @@ function BoardCell(props: BoardCellProps) {
       })}
     >
       <div class="absolute inset-0 overflow-hidden rounded-[1cqw] bg-black">
-        <Show when={props.cell.song?.coverUrl}>
+        <Show when={libraryStore.coverUrl(props.cell.song)}>
           {(url) => (
             <img
               src={url()}

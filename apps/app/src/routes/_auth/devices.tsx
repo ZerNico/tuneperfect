@@ -6,7 +6,8 @@ import IconDeviceMobile from "~icons/ph/device-mobile-bold";
 import IconSignOut from "~icons/ph/sign-out-bold";
 
 import PageHeader from "~/components/page-header";
-import Button from "~/components/ui/button";
+import { LoadError } from "~/components/query-boundary";
+import IconButton from "~/components/ui/icon-button";
 import { confirm } from "~/lib/dialog";
 import { locale, t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
@@ -109,12 +110,7 @@ function DevicesComponent() {
         <Show
           // Only a first load that failed: a failed refresh keeps showing the list it has.
           when={!sessionsQuery.isLoadingError}
-          fallback={
-            <div class="flex flex-col items-center gap-3 rounded-[12px] bg-white/7 px-4 py-6 text-center">
-              <p class="text-white/70">{t("devices.loadFailed")}</p>
-              <Button onClick={() => void sessionsQuery.refetch()}>{t("error.retry")}</Button>
-            </div>
-          }
+          fallback={<LoadError message={t("devices.loadFailed")} onRetry={() => sessionsQuery.refetch()} />}
         >
           <Show when={sessionsQuery.data}>
             {(sessions) => (
@@ -147,15 +143,14 @@ function DevicesComponent() {
                           </span>
                         </div>
                         <Show when={!session.current}>
-                          <button
-                            type="button"
-                            class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-xl text-red-300 transition-colors hover:bg-red-400/10 disabled:opacity-40"
-                            aria-label={t("devices.signOutNamed", { device: name() })}
+                          <IconButton
+                            intent="danger"
+                            label={t("devices.signOutNamed", { device: name() })}
                             disabled={revokeMutation.isPending}
                             onClick={() => void signOutDevice(session.id, name())}
                           >
                             <IconSignOut />
-                          </button>
+                          </IconButton>
                         </Show>
                       </li>
                     );

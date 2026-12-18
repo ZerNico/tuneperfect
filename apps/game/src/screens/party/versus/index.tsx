@@ -12,7 +12,8 @@ import IconGamepadRB from "~icons/sing/gamepad-rb";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
-import SongPlayer from "~/components/song-player";
+import PartyPreview from "~/components/party/preview";
+import { usePartyDraw } from "~/components/party/song-pool";
 import { SongScroller, type SongScrollerRef } from "~/components/song-select/song-scroller";
 import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
@@ -23,16 +24,17 @@ import { useNavigation } from "~/hooks/navigation";
 import { type ClassValue, cn } from "~/lib/cn";
 import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { formatNumber, t } from "~/lib/i18n";
-import { buildDuelPlayers, partySongs, slotColor } from "~/lib/party/common";
+import { buildDuelPlayers, slotColor } from "~/lib/party/common";
+import { versusDrawSize, type PartyPool } from "~/lib/party/song-pool";
 import { duelSpots, singerSpots } from "~/lib/phone-mic/spots";
 import { NOT_ALLOWED, STALE, UNAVAILABLE, useRemoteSurface } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
 import type { User } from "~/lib/types";
-import { type LocalSong } from "~/lib/ultrastar/song";
+import type { Song } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
+import { libraryStore } from "~/stores/library";
 import { type Round, versusStore } from "~/stores/party/versus";
 import { useRoundActions } from "~/stores/round";
-import { settingsStore } from "~/stores/settings";
 
 const SPIN_MS = 3000;
 /** The reel is a short strip of random songs, not the whole library. */
@@ -49,7 +51,7 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 interface ReelSlot {
   id: string;
-  song: LocalSong;
+  song: Song;
 }
 /** Up to this many jokers are shown as dice; more collapse into a counter. */
 const MAX_DICE = 5;
@@ -92,17 +94,27 @@ function calculateStandings(players: User[], rounds: Record<string, Round[]>): S
 }
 
 export default function VersusScreen() {
+  // Starting another draw rebuilds the strip, but spending a joker or updating standings never does.
+  return (
+    <Show when={versusStore.state().pool} keyed>
+      {(pool) => <VersusDraw pool={pool} />}
+    </Show>
+  );
+}
+
+function VersusDraw(props: { pool: PartyPool }) {
   const navigate = useNavigate();
   const roundActions = useRoundActions();
+  const { draw, Loading } = usePartyDraw();
   const onBack = () => navigate({ to: "/party/versus/settings" });
 
   const state = () => versusStore.state();
   const availableSongs = createMemo(() => {
     const failed = new Set(state().failedSongs);
-    return partySongs().filter((song) => !failed.has(song.hash));
+    return props.pool.songs.filter((song) => !failed.has(song.hash));
   });
 
-  const randomUnplayedSong = (exclude?: LocalSong | null) => {
+  const randomUnplayedSong = (exclude?: Song | null) => {
     const played = new Set(state().playedSongs.map((song) => song.hash));
     const others = availableSongs().filter((song) => song.hash !== exclude?.hash);
     const unplayed = others.filter((song) => !played.has(song.hash));
@@ -112,7 +124,7 @@ export default function VersusScreen() {
 
   const randomSong = () => availableSongs()[Math.floor(Math.random() * availableSongs().length)];
   // Slot index in the id: a song may appear more than once, and refilled slots get fresh covers.
-  const slot = (index: number, song: LocalSong): ReelSlot => ({ id: `${index}:${song.hash}`, song });
+  const slot = (index: number, song: Song): ReelSlot => ({ id: `${index}:${song.hash}`, song });
 
   // Picked once; later picks come from re-rolls. After a failed round this is already a new song for the same
   // matchup, as the failed one is never picked again.
@@ -124,7 +136,7 @@ export default function VersusScreen() {
         : [],
     ),
   );
-  const [currentSong, setCurrentSong] = createSignal<LocalSong | null>(initialSong);
+  const [currentSong, setCurrentSong] = createSignal<Song | null>(initialSong);
   const [centredIndex, setCentredIndex] = createSignal(0);
   const [spinning, setSpinning] = createSignal(false);
   let scroller: SongScrollerRef | undefined;
@@ -135,8 +147,9 @@ export default function VersusScreen() {
   const standings = createMemo(() => calculateStandings(state().players, state().rounds));
 
   const maxJokers = () => versusStore.settings()?.jokers ?? 0;
-  // Each matchup (this screen is opened again for every one) starts with all jokers.
-  const [jokers, setJokers] = createSignal<[number, number]>((): [number, number] => [maxJokers(), maxJokers()]);
+  const jokers = (player: 0 | 1) => maxJokers() - state().spentJokers[player];
+  const redraw = (ready: (pool: PartyPool) => void) =>
+    void draw(props.pool.source, versusDrawSize(state().players.length, maxJokers()), ready, state().failedSongs);
 
   // Free re-rolls in a row after a preview failed; reset once a preview plays or a joker is used.
   let autoRerolls = 0;
@@ -147,12 +160,12 @@ export default function VersusScreen() {
 
   /** The song a re-roll would land on, or null when there's nothing (else) to spin to right now. */
   const nextSong = () => {
-    if (rolling || !matchup()) return null;
+    if (rolling || !matchup() || !currentSong()) return null;
     const next = randomUnplayedSong(currentSong());
     return next && next.hash !== currentSong()?.hash ? next : null;
   };
 
-  const spinTo = async (next: LocalSong) => {
+  const spinTo = async (next: Song) => {
     if (!scroller || rolling) return;
     rolling = true;
 
@@ -167,7 +180,8 @@ export default function VersusScreen() {
     });
     setStrip(refilled);
     // Warm the cache so the landing cover is there when the reel stops.
-    if (next.coverUrl) new Image().src = next.coverUrl;
+    const cover = libraryStore.coverUrl(next);
+    if (cover) new Image().src = cover;
 
     setSpinning(true);
     try {
@@ -179,28 +193,30 @@ export default function VersusScreen() {
     }
   };
 
+  const canReroll = (player: 0 | 1) =>
+    jokers(player) > 0 && !!currentSong() && !spinning() && availableSongs().length > 1;
+
   const reroll = async (player: 0 | 1) => {
-    if (jokers()[player] <= 0) return;
+    if (jokers(player) <= 0) return;
     const next = nextSong();
     if (!next || !scroller) return;
 
     autoRerolls = 0;
-    setJokers((current) => {
-      const updated: [number, number] = [...current];
-      updated[player] -= 1;
-      return updated;
-    });
+    versusStore.spendJoker(player);
     playSound("confirm");
     await spinTo(next);
   };
 
   // A song whose preview can't be played is broken: never pick it again and spin to another one without a joker.
   // Capped, so a library full of broken songs doesn't keep the reel spinning forever.
-  const onPreviewError = (song: LocalSong) => {
+  const onPreviewError = (song: Song) => {
+    if (rolling || song !== currentSong()) return;
     versusStore.markSongFailed(song);
-    if (autoRerolls >= MAX_AUTO_REROLLS) return;
     const next = nextSong();
-    if (!next) return;
+    if (!next || autoRerolls >= MAX_AUTO_REROLLS) {
+      setCurrentSong(null);
+      return;
+    }
 
     autoRerolls += 1;
     void spinTo(next);
@@ -228,8 +244,8 @@ export default function VersusScreen() {
       ? { back: null, "joker-1": null, "joker-2": null }
       : {
           back: onBack,
-          "joker-1": () => void reroll(0),
-          "joker-2": () => void reroll(1),
+          "joker-1": canReroll(0) ? () => void reroll(0) : null,
+          "joker-2": canReroll(1) ? () => void reroll(1) : null,
         },
   }));
 
@@ -255,14 +271,14 @@ export default function VersusScreen() {
           slot,
           device: device ? { kind: device.kind, number: spots.indexOf(device) + 1 } : undefined,
           color: slotColor(slot),
-          jokers: jokers()[slot],
+          jokers: jokers(slot),
           maxJokers: maxJokers(),
           opponent: {
             name: name(pair[other]),
-            jokers: jokers()[other],
+            jokers: jokers(other),
             image: "image" in pair[other] ? (pair[other].image ?? null) : null,
           },
-          canReroll: jokers()[slot] > 0 && !spinning() && availableSongs().length > 1,
+          canReroll: canReroll(slot),
           song: songInfo,
         },
         attention: true,
@@ -272,7 +288,7 @@ export default function VersusScreen() {
       if (action.type !== "versus.reroll") return UNAVAILABLE;
       const slot = matchup()?.findIndex((user) => user.id === userId);
       if (slot !== 0 && slot !== 1) return NOT_ALLOWED;
-      if (jokers()[slot] <= 0 || !nextSong()) return STALE;
+      if (!canReroll(slot) || rolling) return STALE;
       void reroll(slot);
       return { ok: true };
     },
@@ -280,7 +296,7 @@ export default function VersusScreen() {
 
   // A memo: the labels follow the language.
   const menuItems = createMemo((): MenuItem[] => [
-    { type: "button", label: t("party.versus.continue"), action: () => versusStore.continueRound() },
+    { type: "button", label: t("party.versus.continue"), action: () => redraw(versusStore.continueRound) },
     { type: "button", label: t("party.versus.exit"), action: onBack },
   ]);
 
@@ -298,9 +314,9 @@ export default function VersusScreen() {
               gradient="gradient-party"
               class="w-[16cqw]"
               loading={spinning()}
-              onClick={startRound}
+              onClick={() => (currentSong() ? startRound() : redraw(versusStore.refill))}
             >
-              {t("party.versus.start")}
+              {currentSong() ? t("party.versus.start") : t("songPool.redraw")}
             </Button>
           </Show>
         </div>
@@ -309,15 +325,7 @@ export default function VersusScreen() {
         <Show when={!champion() && !spinning() && currentSong()} keyed>
           {(song) => (
             <div class="h-full w-full animate-[hide_0.4s_ease-out_reverse_both]">
-              <SongPlayer
-                mode="preview"
-                volume={settingsStore.getVolume("preview")}
-                class="h-full w-full opacity-40"
-                playing
-                song={song}
-                onCanPlayThrough={() => (autoRerolls = 0)}
-                onError={() => onPreviewError(song)}
-              />
+              <PartyPreview song={song} onReady={() => (autoRerolls = 0)} onError={() => onPreviewError(song)} />
             </div>
           )}
         </Show>
@@ -339,7 +347,7 @@ export default function VersusScreen() {
                     user={pair()[0]}
                     index={0}
                     color={slotColor(0)}
-                    jokers={jokers()[0]}
+                    jokers={jokers(0)}
                     maxJokers={maxJokers()}
                     onReroll={() => void reroll(0)}
                   />
@@ -350,7 +358,7 @@ export default function VersusScreen() {
                     user={pair()[1]}
                     index={1}
                     color={slotColor(1)}
-                    jokers={jokers()[1]}
+                    jokers={jokers(1)}
                     maxJokers={maxJokers()}
                     onReroll={() => void reroll(1)}
                   />
@@ -362,26 +370,35 @@ export default function VersusScreen() {
               // Height follows the covers (sized from the width), plus room for the centred one's lift.
               class="relative aspect-[5] max-h-[22cqh] w-full [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]"
             >
-              <SongScroller
-                ref={scroller}
-                items={strip()}
-                getId={(reelSlot) => reelSlot.id}
-                selectedIndex={centredIndex()}
-                interactive={false}
-                class="h-full"
-                itemSize={0.15}
-                onCenteredItemChange={(_, index) => setCentredIndex(index)}
-                onConfirm={() => startRound()}
+              <Show
+                when={currentSong()}
+                fallback={
+                  <div class="flex h-full items-center justify-center text-2xl font-bold">
+                    {t("songPool.exhausted")}
+                  </div>
+                }
               >
-                {(reelSlot, _index, item) => (
-                  <ReelCover
-                    song={reelSlot.song}
-                    emphasis={item().emphasis}
-                    // Only the picked cover can be clicked (to start the round).
-                    clickable={Math.abs(item().offset) < 0.5 && !spinning()}
-                  />
-                )}
-              </SongScroller>
+                <SongScroller
+                  ref={scroller}
+                  items={strip()}
+                  getId={(reelSlot) => reelSlot.id}
+                  selectedIndex={centredIndex()}
+                  interactive={false}
+                  class="h-full"
+                  itemSize={0.15}
+                  onCenteredItemChange={(_, index) => setCentredIndex(index)}
+                  onConfirm={() => startRound()}
+                >
+                  {(reelSlot, _index, item) => (
+                    <ReelCover
+                      song={reelSlot.song}
+                      emphasis={item().emphasis}
+                      // Only the picked cover can be clicked (to start the round).
+                      clickable={Math.abs(item().offset) < 0.5 && !spinning()}
+                    />
+                  )}
+                </SongScroller>
+              </Show>
             </div>
 
             {/* Out of the flow and top-anchored: titles of any length never move the stage. */}
@@ -404,6 +421,7 @@ export default function VersusScreen() {
           </div>
         </div>
       </Show>
+      <Loading />
     </Layout>
   );
 }
@@ -616,7 +634,7 @@ function Champion(props: { standings: Standing[]; menuItems: MenuItem[]; onBack:
 }
 
 /** A cover on the reel: the picked (centred) one lifts, brightens and gets a white outline. */
-function ReelCover(props: { song: LocalSong; emphasis: number; clickable: boolean }) {
+function ReelCover(props: { song: Song; emphasis: number; clickable: boolean }) {
   return (
     <button
       type="button"
@@ -631,7 +649,7 @@ function ReelCover(props: { song: LocalSong; emphasis: number; clickable: boolea
       <div class="relative h-full w-full" style={{ transform: `translateY(${-props.emphasis * 0.6}cqw)` }}>
         <div class="relative h-full w-full overflow-hidden rounded-[0.8cqw] bg-black">
           <Show
-            when={props.song.coverUrl}
+            when={libraryStore.coverUrl(props.song)}
             fallback={
               <div class="flex h-full w-full items-center justify-center bg-white/8">
                 <IconMusic class="text-4xl opacity-25" />

@@ -1,6 +1,7 @@
-import { Link, useLocation } from "@tanstack/solid-router";
+import { useLocation } from "@tanstack/solid-router";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
@@ -52,12 +53,9 @@ export default function RemoteSheet() {
       title={(panel() && panelTitle(panel()!)) ?? t("remote.yourMove")}
     >
       <Show when={panel()}>{(panel) => <RemotePanel panel={panel()} titled={false} />}</Show>
-      <Link
-        to="/controller"
-        class="mt-3 flex h-12 items-center justify-center rounded-[12px] font-bold text-white/70 transition-colors hover:bg-white/8 hover:text-white"
-      >
+      <Button to="/controller" intent="ghost">
         {t("remote.open")}
-      </Link>
+      </Button>
     </Dialog>
   );
 }

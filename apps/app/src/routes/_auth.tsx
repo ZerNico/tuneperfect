@@ -4,7 +4,7 @@ import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/solid-
 import { createEffect, createMemo, onCleanup } from "solid-js";
 import * as v from "valibot";
 
-import { OfflineErrorUI } from "~/components/connection-state";
+import { OfflineErrorUI, SessionPendingUI } from "~/components/connection-state";
 import { sessionQueryOptions } from "~/lib/auth";
 import { tryCatch } from "~/lib/utils/try-catch";
 import { startConnection, stopConnection } from "~/stores/connection";
@@ -12,6 +12,7 @@ import { startConnection, stopConnection } from "~/stores/connection";
 export const Route = createFileRoute("/_auth")({
   component: AuthLayout,
   errorComponent: OfflineErrorUI,
+  pendingComponent: SessionPendingUI,
   validateSearch: v.object({
     redirect: v.optional(v.string()),
   }),

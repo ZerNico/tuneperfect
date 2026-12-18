@@ -4,7 +4,8 @@ import type { UsdbSearchEntry } from "~/lib/native/types.gen";
 
 import { catalogWatermark, collectCatalog, mergeCatalog, parseCatalogData } from "./usdb-catalog";
 
-const entry = (songId: number, usdbMtime: number, title = "") => ({ songId, usdbMtime, title }) as UsdbSearchEntry;
+const entry = (songId: number, usdbMtime: number, title = "") =>
+  ({ songId, usdbMtime, title, artist: "Example" }) as UsdbSearchEntry;
 
 async function* events<T>(...items: T[]) {
   for (const item of items) yield item;

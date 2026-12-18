@@ -1,71 +1,101 @@
+import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import { reconcileSelection, type Selection } from "./selection";
+import { adjacentArtist, createResultSelection, pageIndex } from "./selection";
 
 type Song = { id: string };
 const songs = (...ids: string[]): Song[] => ids.map((id) => ({ id }));
 const getId = (song: Song) => song.id;
 
-/** Runs a sequence of result lists through the reconciliation, like the browser's memo does. */
-function run(steps: { items: Song[]; requested: string | null; library?: string[] }[]) {
-  let previous: Selection<Song> | undefined;
-  return steps.map(({ items, requested, library }) => {
-    const inLibrary = (id: string) => (library ?? items.map(getId)).includes(id);
-    previous = reconcileSelection(previous, items, requested, getId, inLibrary);
-    return { id: previous.id, index: previous.index };
+function browser(ids: string[], initial: string | null = null) {
+  return createRoot((dispose) => {
+    const [items, setItems] = createSignal(songs(...ids));
+    let library = ids;
+    const { selection, select } = createResultSelection(items, initial, getId, (id) => library.includes(id));
+    const current = () => {
+      flush();
+      const { id, index } = selection();
+      return { id, index };
+    };
+    return {
+      current,
+      pick(index: number) {
+        select(index);
+        return current();
+      },
+      show(results: string[], all = results) {
+        library = all;
+        setItems(songs(...results));
+        return current();
+      },
+      dispose,
+    };
   });
 }
 
-describe("reconcileSelection", () => {
-  it("selects the requested song, or the first one", () => {
-    expect(run([{ items: songs("a", "b", "c"), requested: "b" }])).toEqual([{ id: "b", index: 1 }]);
-    expect(run([{ items: songs("a", "b"), requested: null }])).toEqual([{ id: "a", index: 0 }]);
-    expect(run([{ items: songs("a", "b"), requested: "x" }])).toEqual([{ id: "a", index: 0 }]);
+describe("song selection", () => {
+  it("jumps to the first song of the neighbouring artist in the displayed order", () => {
+    const items = ["Queen", "QUEEN", "Beyoncé", "Beyonce", "ABBA"].map((artist) => ({ artist }));
+    expect(adjacentArtist(items, 0, 1)).toBe(2);
+    expect(adjacentArtist(items, 3, -1)).toBe(0);
+    expect(adjacentArtist(items, 4, -1)).toBe(2);
+    expect(adjacentArtist(items, 4, 1)).toBe(4);
+    expect(adjacentArtist([], -1, 1)).toBe(-1);
+  });
+
+  it("pages by visible slots and stops at partial pages without wrapping", () => {
+    expect(pageIndex(1, 50, 20, 1)).toBe(21);
+    expect(pageIndex(21, 50, 20, -1)).toBe(1);
+    expect(pageIndex(6, 12, 8, 1)).toBe(11);
+    expect(pageIndex(3, 12, 8, -1)).toBe(0);
+    expect(pageIndex(-1, 0, 8, 1)).toBe(-1);
+  });
+
+  it("selects the remembered song, or the first one", () => {
+    for (const id of ["b", null, "x"]) {
+      const view = browser(["a", "b"], id);
+      expect(view.current()).toEqual(id === "b" ? { id: "b", index: 1 } : { id: "a", index: 0 });
+      view.dispose();
+    }
   });
 
   it("follows its song when the results move around it", () => {
-    const [, second] = run([
-      { items: songs("a", "b", "c"), requested: "c" },
-      { items: songs("c", "b", "a"), requested: "c" },
-    ]);
-    expect(second).toEqual({ id: "c", index: 0 });
+    const view = browser(["a", "b", "c"], "c");
+    expect(view.show(["c", "b", "a"])).toEqual({ id: "c", index: 0 });
+    view.dispose();
   });
 
   it("hands the selection to the nearest neighbour when its song leaves the library", () => {
-    const [, gone, later] = run([
-      { items: songs("a", "b", "c", "d"), requested: "c" },
-      { items: songs("a", "b", "d"), requested: "c" },
-      // Another change before the browser wrote the fallback back: it stays on the neighbour.
-      { items: songs("a", "b", "d", "e"), requested: "c" },
-    ]);
-    expect(gone).toEqual({ id: "d", index: 2 });
-    expect(later).toEqual({ id: "d", index: 2 });
+    const view = browser(["a", "b", "c", "d"], "c");
+    view.current();
+    expect(view.show(["a", "b", "d"])).toEqual({ id: "d", index: 2 });
+    expect(view.show(["a", "b", "d", "e"])).toEqual({ id: "d", index: 2 });
+    view.dispose();
   });
 
   it("goes to the first result when the search hides its song", () => {
-    const [, hidden] = run([
-      { items: songs("a", "b", "c"), requested: "c" },
-      { items: songs("a", "b"), requested: "c", library: ["a", "b", "c"] },
-    ]);
-    expect(hidden).toEqual({ id: "a", index: 0 });
+    const all = ["a", "b", "c"];
+    const view = browser(all, "c");
+    view.current();
+    expect(view.show(["a", "b"], all)).toEqual({ id: "a", index: 0 });
+    view.dispose();
   });
 
   it("keeps the song to come back to while nothing matches", () => {
-    const [, empty, back] = run([
-      { items: songs("a", "b"), requested: "b" },
-      { items: [], requested: "b", library: ["a", "b"] },
-      { items: songs("a", "b"), requested: "b" },
-    ]);
-    expect(empty).toEqual({ id: "b", index: -1 });
-    expect(back).toEqual({ id: "b", index: 1 });
+    const all = ["a", "b"];
+    const view = browser(all, "b");
+    expect(view.show([], all)).toEqual({ id: "b", index: -1 });
+    expect(view.show(all)).toEqual({ id: "b", index: 1 });
+    view.dispose();
   });
 
-  it("lets a new request win over the fallback", () => {
-    const [, , picked] = run([
-      { items: songs("a", "b", "c"), requested: "b" },
-      { items: songs("a", "c"), requested: "b" },
-      { items: songs("a", "c"), requested: "a" },
-    ]);
-    expect(picked).toEqual({ id: "a", index: 0 });
+  it("lets the player pick the same song again immediately after clearing a search", () => {
+    const all = ["a", "b", "c"];
+    const view = browser(all);
+    expect(view.pick(1)).toEqual({ id: "b", index: 1 });
+    expect(view.show(["a"], all)).toEqual({ id: "a", index: 0 });
+    expect(view.show(all)).toEqual({ id: "a", index: 0 });
+    expect(view.pick(1)).toEqual({ id: "b", index: 1 });
+    view.dispose();
   });
 });

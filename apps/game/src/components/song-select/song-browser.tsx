@@ -1,165 +1,217 @@
 import type { JSX } from "@solidjs/web";
-import type MiniSearch from "minisearch";
-import { type Accessor, createEffect, createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import IconCoverflow from "~icons/ph/cards-fill";
+import IconCloudOff from "~icons/ph/cloud-slash-fill";
 import IconDices from "~icons/ph/dice-five-fill";
 import IconMenu from "~icons/ph/list-bold";
 import IconMusic from "~icons/ph/music-notes-fill";
+import IconPlaylist from "~icons/ph/playlist-fill";
+import IconQueue from "~icons/ph/queue-fill";
 import IconGrid from "~icons/ph/squares-four-fill";
-import IconF5Key from "~icons/sing/f5-key";
-import IconGamepadSelect from "~icons/sing/gamepad-select";
 import IconGamepadStart from "~icons/sing/gamepad-start";
 import IconTabKey from "~icons/sing/tab-key";
 
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
+import { choose } from "~/components/playlists/dialog";
 import TitleBar from "~/components/title-bar";
 import ChipButton from "~/components/ui/chip-button";
 import KeyGlyph from "~/components/ui/key-glyph";
-import { useNavigation } from "~/hooks/navigation";
+import { keyMode, useNavigation } from "~/hooks/navigation";
 import {
   countActiveFilters,
   DEFAULT_FILTERS,
   type SearchFieldScope,
   type SongFilters,
-  type SongLike,
   type SortOption,
   useSongFilter,
 } from "~/hooks/use-song-filter";
 import { t } from "~/lib/i18n";
+import { groupVersions } from "~/lib/library/catalog";
+import { filterFields, filterValue, poolSorts, withFilterValue } from "~/lib/library/song-filter";
+import type { LibraryEntry } from "~/lib/library/types";
 import { OK, STALE, useRemoteExtras } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
-import { formatDecade, getFacets, typeLabel } from "~/lib/utils/song-facets";
+import { collectionsStore } from "~/stores/collections";
+import { libraryStore } from "~/stores/library";
+import { queueStore } from "~/stores/queue-state";
 import { settingsStore } from "~/stores/settings";
 
 import { FilterButton } from "./filter-button";
 import { FilterChips } from "./filter-chips";
 import { FilterPopup } from "./filter-popup";
+import { LibraryPopup, poolIcon } from "./library-popup";
 import { MenuPopup, type MenuPopupItem } from "./menu-popup";
 import { SearchButton } from "./search-button";
 import { SCOPE_OPTIONS, SearchPopup } from "./search-popup";
-import { reconcileSelection, type Selection } from "./selection";
+import { adjacentArtist, createResultSelection, pageIndex } from "./selection";
 import { SongCard, SongGridCard } from "./song-card";
 import { SongGrid } from "./song-grid";
 import { SongScroller } from "./song-scroller";
+import { SongShortcut } from "./song-shortcut";
 import { type SongInfo, SongTitle } from "./song-title";
-import { SortSelect } from "./sort-select";
 
 export type SongBrowserView = "grid" | "coverflow";
 
-/**
- * Search, filter, sort and selection of a browser. Create it at module level to
- * keep it across visits (local library) or inside the route to reset it (online).
- */
-export function createSongBrowserState(defaultSort: SortOption) {
-  const [searchQuery, setSearchQuery] = createSignal("");
-  const [searchFieldScope, setSearchFieldScope] = createSignal<SearchFieldScope>("all");
-  const [filters, setFilters] = createSignal<SongFilters>({ ...DEFAULT_FILTERS });
-  const [sortOption, setSortOption] = createSignal<SortOption>(defaultSort);
-  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+// Keep the query and focused item when going to a round and back. A dedicated order per pool
+// means a playlist always opens in its saved order, even after sorting the local library.
+const [searchQuery, setSearchQuery] = createSignal("");
+const [searchFieldScope, setSearchFieldScope] = createSignal<SearchFieldScope>("all");
+const [filters, setFilters] = createSignal<SongFilters>({ ...DEFAULT_FILTERS });
+const [orders, setOrders] = createSignal(new Map<string, SortOption>());
+const pool = libraryStore.pool;
+const sortOptions = () => poolSorts(pool());
+const sortOption = () => orders().get(pool()) ?? sortOptions()[0]!;
+const setSortOption = (value: SortOption) => {
+  const id = pool();
+  setOrders((previous) => new Map(previous).set(id, value));
+};
+const getId = (item: LibraryEntry) => item.key;
+const [version, setVersion] = createSignal<string>();
+let lastId: string | null = null;
 
-  return {
-    searchQuery,
-    setSearchQuery,
-    searchFieldScope,
-    setSearchFieldScope,
-    filters,
-    setFilters,
+/** One source for the visible song, its preview and its actions. They must all change
+ * in the same update, even when a held direction skips through multiple covers. */
+export function createSongSelection() {
+  const items = createMemo(() => libraryStore.entries(pool()));
+  const filtered = useSongFilter<LibraryEntry>({
+    items,
+    getId,
+    searchKeys: (text, scope) => libraryStore.searchKeys(pool(), text, scope),
+    voiceCount: libraryStore.voiceCount,
     sortOption,
-    setSortOption,
-    selectedId,
-    setSelectedId,
+    searchQuery,
+    searchFieldScope,
+    filters,
+  });
+
+  const grouped = createMemo(() => (pool() === "mixed" ? groupVersions(filtered()) : null));
+  const filteredItems = createMemo(() => grouped()?.visible ?? filtered());
+  const versionOf = (item: LibraryEntry) =>
+    grouped()
+      ?.versions.get(item.key)
+      ?.find((other) => other.key === version()) ?? item;
+  const { selection, select } = createResultSelection(filteredItems, lastId, getId, (id) =>
+    untrack(items).some((item) => getId(item) === id),
+  );
+  const selectedIndex = () => selection().index;
+  const selected = createMemo(() => {
+    const item = selection().items[selection().index];
+    return item ? versionOf(item) : null;
+  });
+  const versions = createMemo(() => grouped()?.versions.get(selection().id ?? ""));
+  createEffect(
+    () => selection().id,
+    (id) => {
+      if (id) lastId = id;
+    },
+  );
+
+  async function pickVersion() {
+    const choices = versions();
+    if (!choices) return;
+    const id = await choose({
+      title: t("library.chooseVersion"),
+      description: selected()?.title,
+      selected: selected()?.key,
+      items: choices.map((item) => ({
+        id: item.key,
+        label: item.online ? `USDB #${item.online.songId}` : t("library.localBadge"),
+        hint: [item.year, item.creator].filter(Boolean).join(" · "),
+      })),
+    });
+    if (id) setVersion(id);
+  }
+  return {
+    items,
+    filteredItems,
+    selected,
+    selectedIndex,
+    versions,
+    versionOf,
+    select,
+    pickVersion,
+    flushSearch: filtered.flush,
   };
 }
 
-export type SongBrowserState = ReturnType<typeof createSongBrowserState>;
-
-interface SongBrowserProps<T extends SongLike> {
-  title: string;
-  state: SongBrowserState;
-  /** Unfiltered items; the browser searches, filters and sorts them. */
-  items: T[];
-  getId: (item: T) => string;
-  describe: (item: T) => SongInfo;
-  coverOf: (item: T) => string | null;
-  /** Defer cover loading while scrolling (remote catalogues). */
-  lazyCovers?: boolean;
-  sortOptions: SortOption[];
-  /** Prebuilt search index over `items` (see `createSongSearchIndex`). */
-  searchIndex: Accessor<MiniSearch<T>>;
-  /** Whether solo/duet can be filtered. Defaults to true (local library). */
-  showTypeFilter?: boolean;
-  countLabel: (filtered: number, total: number) => string;
+interface SongBrowserProps {
+  describe: (item: LibraryEntry) => SongInfo;
   emptyLabel?: string;
-  /** Called after back has nothing left to clear (search, then filters). */
   onBack: () => void;
-  onConfirm: (item: T) => void;
-  /** Called once per change of the selected song; null while nothing matches. */
-  onSelectedChange?: (item: T | null) => void;
-  /** Screen-specific entries for the top-right menu, after the view switch. */
-  menuItems?: MenuPopupItem[];
-  /** Next to the title panel, e.g. highscores. Called once per view; `item` follows the selection. */
-  side?: (item: Accessor<T | null>, view: SongBrowserView) => JSX.Element;
-  background?: JSX.Element;
+  onConfirm: (item: LibraryEntry) => void;
+  selection: ReturnType<typeof createSongSelection>;
+  menuItems: MenuPopupItem[];
+  onQueue: () => void;
+  onToggleFavorite: (item: LibraryEntry) => void;
+  onAddToQueue: (item: LibraryEntry) => void;
+  queueLabel: string;
+  /** Menu entries for the selected song, shown in their own group at the top of the menu. */
+  songMenu: (item: LibraryEntry) => MenuPopupItem[];
+  actions: (item: LibraryEntry) => JSX.Element;
+  onManage: () => void;
+  status: string | null;
+  reconnect?: () => void;
+  waiting: boolean;
+  side: (item: Accessor<LibraryEntry | null>, view: SongBrowserView) => JSX.Element;
+  background: JSX.Element;
 }
 
-/**
- * The song browsing experience shared by the local library and the online
- * catalogue: toolbar, grid or coverflow (per settings), title panel and all
- * keyboard/gamepad/mouse controls.
- */
-export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
-  // The state object is fixed for the browser's lifetime (its signals are what changes).
-  const state = untrack(() => props.state);
-  const [openPanel, setOpenPanel] = createSignal<"search" | "filter" | "menu" | null>(null);
-  const togglePanel = (panel: "search" | "filter" | "menu") =>
-    setOpenPanel((current) => (current === panel ? null : panel));
-
-  const filteredItems = useSongFilter<T>({
-    items: () => props.items,
-    getId: (item) => props.getId(item),
-    searchIndex: () => props.searchIndex(),
-    sortOption: state.sortOption,
-    searchQuery: state.searchQuery,
-    searchFieldScope: state.searchFieldScope,
-    filters: state.filters,
-  });
-
-  // The one selection the grid and coverflow show: they report picks by index and follow changes of it. Built
-  // from the last pick and the results, so a song that leaves the library hands it to its neighbour (see
-  // `reconcileSelection`) without the views having to agree on it.
-  const selection = createMemo<Selection<T>>((previous) =>
-    reconcileSelection(previous, filteredItems(), state.selectedId(), props.getId, (id) =>
-      untrack(() => props.items).some((item) => props.getId(item) === id),
-    ),
+export function SongBrowser(props: SongBrowserProps) {
+  const { items, filteredItems, selected, selectedIndex, versionOf, select, flushSearch } = untrack(
+    () => props.selection,
   );
-  const selectedIndex = () => selection().index;
-  const selected = createMemo(() => selection().items[selection().index] ?? null);
+  type Panel = "library" | "search" | "filter" | "menu";
+  const [openPanel, setPanel] = createSignal<Panel | null>(null);
+  // Leaving search applies a query still waiting for its debounce, so A never picks a stale result.
+  const setOpenPanel = (panel: Panel | null) => {
+    if (untrack(openPanel) === "search" && panel !== "search") flushSearch();
+    setPanel(panel);
+  };
+  const togglePanel = (panel: Panel) => setOpenPanel(untrack(openPanel) === panel ? null : panel);
+  // The list returns to Sort & Filter when it was opened from there.
+  const [libraryReturn, setLibraryReturn] = createSignal<Panel | null>(null);
+  const openLibrary = () => {
+    setLibraryReturn(openPanel() === "filter" ? "filter" : null);
+    setOpenPanel("library");
+  };
+  const stepLibrary = (direction: -1 | 1) => {
+    const pools = libraryStore.pools();
+    const index = pools.findIndex((entry) => entry.id === pool());
+    const next = pools[(index + direction + pools.length) % pools.length];
+    if (next) collectionsStore.setPool(next.id);
+  };
+  /** A saved collection: favorites, recently played or a playlist. */
+  const collection = () => {
+    const id = pool();
+    return id === "favorites" || id === "recent" || playlistIdOf(id) !== undefined;
+  };
+  const openQueue = () => {
+    setOpenPanel(null);
+    props.onQueue();
+  };
+
+  // One shared surface, like the other chips, so the labels stay readable over preview videos.
+  const tools = (item: LibraryEntry) => (
+    <div class="flex h-[2.6cqw] items-center gap-x-0.5 rounded-[0.9cqw] bg-black/25 px-1 ring-1 ring-white/10 backdrop-blur-md ring-inset">
+      {props.actions(item)}
+    </div>
+  );
   const selectedInfo = createMemo(() => {
     const item = selected();
     return item ? props.describe(item) : null;
   });
-
-  // The one place that reports the selection. Only a song it fell back to (the pick left the results) is
-  // remembered as the new pick, so the next visit (the local library keeps its state) comes back to it. Picks
-  // themselves are written by `select`, not relayed from here.
-  createEffect(
-    () => {
-      const item = selected();
-      return { item, id: item ? props.getId(item) : null, picked: state.selectedId(), report: props.onSelectedChange };
-    },
-    ({ item, id, picked, report }) => {
-      report?.(item);
-      if (id && id !== picked) state.setSelectedId(id);
-    },
-  );
-
-  /** Selects the result at `index` (a move in the grid or coverflow): an action, so it reads everything as it is. */
-  const select = (index: number) =>
-    untrack(() => {
-      const item = filteredItems()[index];
-      if (item) state.setSelectedId(props.getId(item));
-    });
 
   const view = (): SongBrowserView => settingsStore.general().songSelectStyle;
   const toggleView = () =>
@@ -168,7 +220,36 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
       songSelectStyle: view() === "grid" ? "coverflow" : "grid",
     });
 
-  const menuItems = (): MenuPopupItem[] => [
+  const menuItems = (): MenuPopupItem[] => {
+    const item = selected();
+    const song = item ? props.songMenu(item) : [];
+    const screen = screenMenuItems();
+    const [first, ...rest] = screen;
+    return song.length && item && first
+      ? [{ ...song[0]!, heading: item.title }, ...song.slice(1), { ...first, separated: true }, ...rest]
+      : screen;
+  };
+  const screenMenuItems = (): MenuPopupItem[] => [
+    {
+      label: (
+        <span class="flex items-center gap-2">
+          <IconQueue />
+          {props.queueLabel}
+        </span>
+      ),
+      shortcut: "open-queue",
+      hint: <SongShortcut action="upNext" />,
+      action: props.onQueue,
+    },
+    {
+      label: (
+        <span class="flex items-center gap-2">
+          <IconPlaylist />
+          {t("library.playlists")}
+        </span>
+      ),
+      action: props.onManage,
+    },
     {
       label: (
         <span class="flex items-center gap-2">
@@ -178,7 +259,7 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
       ),
       action: toggleView,
     },
-    ...(props.menuItems ?? []),
+    ...props.menuItems,
   ];
   const selectRandom = () => {
     // The grid or coverflow jumps there like after any other change of the selection.
@@ -186,21 +267,64 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
     playSound("select");
   };
 
-  const moveSort = (direction: -1 | 1) => {
-    const options = props.sortOptions;
-    const index = options.indexOf(state.sortOption());
-    state.setSortOption(options[(index + direction + options.length) % options.length] ?? options[0]!);
+  const jump = (index: number) => {
+    if (index < 0 || index === selectedIndex()) return;
+    select(index);
     playSound("select");
+  };
+  const jumpArtist = (direction: -1 | 1) => jump(adjacentArtist(filteredItems(), selectedIndex(), direction));
+  // The coverflow fits eight slots. The grid measures its own page in full rows.
+  const jumpPage = (direction: -1 | 1) => jump(pageIndex(selectedIndex(), filteredItems().length, 8, direction));
+
+  const moveSort = (direction: -1 | 1) => {
+    const options = sortOptions();
+    const index = options.indexOf(sortOption());
+    setSortOption(options[(index + direction + options.length) % options.length] ?? options[0]!);
+  };
+
+  // F6/F7 change the sort without opening the popup: the filter button shows the new one for a moment.
+  const [sortFeedback, setSortFeedback] = createSignal(false);
+  let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(feedbackTimer));
+  const quickSort = (direction: -1 | 1) => {
+    moveSort(direction);
+    playSound("select");
+    setSortFeedback(true);
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => setSortFeedback(false), 1200);
   };
 
   const back = () => {
     playSound("confirm");
-    if (state.searchQuery().trim()) {
-      state.setSearchQuery("");
-    } else if (countActiveFilters(state.filters()) > 0) {
-      state.setFilters({ ...DEFAULT_FILTERS });
+    if (openPanel()) {
+      setOpenPanel(null);
+    } else if (searchQuery().trim()) {
+      setSearchQuery("");
+    } else if (countActiveFilters(filters()) > 0) {
+      setFilters({ ...DEFAULT_FILTERS });
     } else {
       props.onBack();
+    }
+  };
+
+  const backLabel = () => {
+    if (openPanel())
+      return t(openPanel() === "search" && keyMode() === "gamepad" ? "virtualKeyboard.done" : "common.keyHints.back");
+    if (searchQuery().trim()) return t("sing.clearSearch");
+    if (countActiveFilters(filters())) return t("sing.clearFilters");
+    return t("common.keyHints.back");
+  };
+  const confirmLabel = () => {
+    switch (openPanel()) {
+      case "filter":
+        return t("sing.change");
+      case "search":
+        return keyMode() === "gamepad" ? t("sing.typeKey") : t("virtualKeyboard.done");
+      case "library":
+      case "menu":
+        return t("common.keyHints.confirm");
+      default:
+        return t("sing.title");
     }
   };
 
@@ -214,90 +338,114 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
     playSound("select");
   };
 
-  useNavigation({
+  useNavigation(() => ({
     actions: {
       back,
-      search: toggle("search"),
+      library: () => {
+        if (openPanel() === "library") setOpenPanel(null);
+        else openLibrary();
+        playSound("select");
+      },
+      // On gamepad this screen swaps the two: X picks a random song and View opens Search.
+      // Other screens keep X as their search or add button, so it's swapped here, by origin.
+      search: (event) => (event.origin === "gamepad" ? selected() && selectRandom() : toggle("search")()),
+      "song-search": toggle("search"),
       filter: toggle("filter"),
+      "song-filter": toggle("filter"),
+      "previous-artist": selected() ? () => jumpArtist(-1) : null,
+      "next-artist": selected() ? () => jumpArtist(1) : null,
+      ...(view() === "coverflow" &&
+        selected() && {
+          "page-up": () => jumpPage(-1),
+          "page-down": () => jumpPage(1),
+        }),
       menu: toggle("menu"),
-      random: selectRandom,
-      "sort-left": () => moveSort(-1),
-      "sort-right": () => moveSort(1),
-      confirm: { up: confirm },
+      random: (event) => (event.origin === "gamepad" ? toggle("search")() : selected() && selectRandom()),
+      "song-random": () => selected() && selectRandom(),
+      "sort-left": () => quickSort(-1),
+      "sort-right": () => quickSort(1),
+      confirm: selected() ? { up: confirm } : null,
     },
-  });
+  }));
 
-  const total = () => props.items.length;
+  const total = createMemo(() => (pool() === "mixed" ? groupVersions(items()).visible.length : items().length), {
+    lazy: true,
+  });
+  const countLabel = () =>
+    countActiveFilters(filters()) || searchQuery().trim()
+      ? t("sing.songCount.filtered", { filtered: filteredItems().length, total: total() })
+      : t(filteredItems().length === 1 ? "sing.songCount.one" : "sing.songCount.other", {
+          count: filteredItems().length,
+        });
 
   // Phones with full control type the search and pick the sort and filters directly; the pad does
-  // the rest. Always, also while a popup is open: the popups show the same state.
-  const filterOptions = createMemo(() => {
-    const facets = getFacets(props.items);
-    const strings = (values: string[]) => values.map((value) => ({ value, label: value }));
-    const list: { id: keyof SongFilters; label: string; options: { value: string; label: string }[] }[] = [];
-    if (props.showTypeFilter !== false) {
-      list.push({
-        id: "type",
-        label: t("sing.filter.type"),
-        options: (["solo", "duet"] as const).map((value) => ({ value, label: typeLabel(value) })),
-      });
-    }
-    const decades = facets.decades.map((decade) => ({ value: String(decade), label: formatDecade(decade) }));
-    if (decades.length > 0) list.push({ id: "decade", label: t("sing.filter.decade"), options: decades });
-    if (facets.genres.length > 0)
-      list.push({ id: "genre", label: t("sing.filter.genre"), options: strings(facets.genres) });
-    if (facets.languages.length > 0) {
-      list.push({ id: "language", label: t("sing.filter.language"), options: strings(facets.languages) });
-    }
-    if (facets.editions.length > 0) {
-      list.push({ id: "edition", label: t("sing.filter.edition"), options: strings(facets.editions) });
-    }
-    return list;
-  });
-
-  /** A filter's value as phones see it: null while it's off. */
-  const filterValue = (filters: SongFilters, id: keyof SongFilters): string | null => {
-    const value = filters[id];
-    if (id === "type") return value === "all" ? null : String(value);
-    return value === null ? null : String(value);
-  };
+  // the rest. Always, also while a popup is open: changes show in the popup at once.
+  const filterOptions = createMemo(() => filterFields(items()));
 
   useRemoteExtras({
     layer: false,
-    text: () => ({ label: t("sing.search"), value: state.searchQuery(), set: state.setSearchQuery }),
+    text: () => (props.waiting ? null : { label: t("sing.search"), value: searchQuery(), set: setSearchQuery }),
     songs: () => {
+      if (props.waiting) return null;
       const item = selected();
-      const info = item ? props.describe(item) : null;
-      const filters = state.filters();
+      const info = selectedInfo();
+      const currentFilters = filters();
       return {
-        sort: state.sortOption(),
-        sorts: props.sortOptions.map((option) => ({ value: option, label: t(`sing.sort.${option}`) })),
-        scope: state.searchFieldScope(),
+        songActions: item
+          ? {
+              favorite: collectionsStore.favorite(item.ref),
+              toggleFavorite: () => props.onToggleFavorite(item),
+              queued: queueStore.queued(item.ref),
+              addToQueue: () => props.onAddToQueue(item),
+            }
+          : undefined,
+        sort: sortOption(),
+        sorts: sortOptions().map((option) => ({ value: option, label: t(`sing.sort.${option}`) })),
+        scope: searchFieldScope(),
         scopes: SCOPE_OPTIONS.map((option) => ({ value: option.value, label: option.label() })),
         setScope: (scope) => {
           const option = SCOPE_OPTIONS.find((candidate) => candidate.value === scope);
           if (!option) return STALE;
-          state.setSearchFieldScope(option.value);
+          setSearchFieldScope(option.value);
           playSound("select");
           return OK;
         },
-        filters: filterOptions().map((filter) => ({ ...filter, value: filterValue(filters, filter.id) })),
-        song: item && info ? { hash: info.id, title: info.title, artist: info.artist } : null,
+        filters: [
+          {
+            id: "pool",
+            label: t("library.title"),
+            value: pool(),
+            options: libraryStore.pools().map(({ id, label }) => ({ value: id, label })),
+          },
+          ...filterOptions().map((filter) => ({ ...filter, value: filterValue(currentFilters, filter.id) })),
+        ],
+        song:
+          item && info
+            ? {
+                hash: info.id,
+                title: info.title,
+                artist: info.artist,
+                ...(info.coverUrl ? { coverUrl: info.coverUrl } : {}),
+              }
+            : null,
         setSort: (sort) => {
-          const option = props.sortOptions.find((candidate) => candidate === sort);
+          const option = sortOptions().find((candidate) => candidate === sort);
           if (!option) return STALE;
-          state.setSortOption(option);
+          setSortOption(option);
           playSound("select");
           return OK;
         },
         setFilter: (id, value) => {
+          if (id === "pool") {
+            if (value === null) return OK;
+            const next = libraryStore.pools().find((p) => p.id === value);
+            if (!next) return STALE;
+            collectionsStore.setPool(next.id);
+            return OK;
+          }
           const filter = filterOptions().find((candidate) => candidate.id === id);
           if (!filter || (value !== null && !filter.options.some((option) => option.value === value))) return STALE;
-          const current = state.filters();
-          if (filter.id === "type") state.setFilters({ ...current, type: (value ?? "all") as SongFilters["type"] });
-          else if (filter.id === "decade")
-            state.setFilters({ ...current, decade: value === null ? null : Number(value) });
-          else state.setFilters({ ...current, [filter.id]: value });
+          setFilters(withFilterValue(filters(), filter.id, value));
           playSound("select");
           return OK;
         },
@@ -310,79 +458,122 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
       intent="secondary"
       background={props.background}
       header={
-        <div class="flex items-center justify-between gap-12">
-          <div class="flex items-center gap-12">
-            <TitleBar title={props.title} onBack={back} />
-            <div class="relative flex items-center gap-3">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex min-w-0 items-center gap-3">
+            {/* The back click closes the panel itself. Don't also dismiss it on outside mousedown. */}
+            <div onMouseDown={(event) => event.stopPropagation()}>
+              <TitleBar title={t("sing.songs")} onBack={back} />
+            </div>
+            <div class="relative flex min-w-0 items-center gap-3">
               <SearchButton
-                searchQuery={state.searchQuery()}
-                searchFieldScope={state.searchFieldScope()}
+                searchQuery={searchQuery()}
+                searchFieldScope={searchFieldScope()}
                 onClick={() => setOpenPanel("search")}
               />
               <Show when={openPanel() === "search"}>
                 <SearchPopup
-                  searchQuery={state.searchQuery()}
-                  searchFieldScope={state.searchFieldScope()}
-                  onSearchQuery={state.setSearchQuery}
-                  onSearchFieldScope={state.setSearchFieldScope}
+                  searchQuery={searchQuery()}
+                  searchFieldScope={searchFieldScope()}
+                  onSearchQuery={setSearchQuery}
+                  onSearchFieldScope={setSearchFieldScope}
                   onClose={() => setOpenPanel(null)}
                 />
               </Show>
               <div class="relative">
-                <FilterButton onClick={() => setOpenPanel("filter")} />
+                <FilterButton
+                  onClick={() => setOpenPanel("filter")}
+                  status={sortFeedback() ? `${t("sing.filter.sortBy")} · ${t(`sing.sort.${sortOption()}`)}` : null}
+                />
                 <Show when={openPanel() === "filter"}>
                   <FilterPopup
-                    songs={props.items}
-                    filters={state.filters()}
-                    onChange={state.setFilters}
+                    songs={items()}
+                    filters={filters()}
+                    onChange={setFilters}
                     onClose={() => setOpenPanel(null)}
-                    showTypeFilter={props.showTypeFilter}
+                    onLibrary={openLibrary}
+                    library={{ label: libraryStore.poolLabel(pool()), onStep: stepLibrary }}
+                    onQueue={openQueue}
+                    sort={sortOption()}
+                    onSort={moveSort}
                   />
                 </Show>
               </div>
-              <FilterChips
-                filters={state.filters()}
-                onChange={state.setFilters}
-                showTypeFilter={props.showTypeFilter}
-              />
-              <ChipButton static icon={IconMusic}>
-                {props.countLabel(filteredItems().length, total())}
-              </ChipButton>
+              {/* No wrapper while empty: an empty item would still add a gap to the toolbar. */}
+              <Show when={countActiveFilters(filters())}>
+                <div class="min-w-0 overflow-hidden">
+                  <FilterChips filters={filters()} onChange={setFilters} />
+                </div>
+              </Show>
+              <div class="relative shrink-0">
+                {/* Opens the library list (L, LB). Only a saved collection is worth naming here. */}
+                <ChipButton
+                  icon={props.status ? IconCloudOff : collection() ? poolIcon(pool()) : IconMusic}
+                  label={t("library.title")}
+                  hint={<SongShortcut action="library" />}
+                  onClick={openLibrary}
+                >
+                  <Show when={collection()}>
+                    <span class="max-w-[13cqw] truncate">{libraryStore.poolLabel(pool())}</span>
+                    <span class="text-white/70">·</span>
+                  </Show>
+                  <span class={{ "text-white/70": collection() }}>{countLabel()}</span>
+                </ChipButton>
+                <Show when={openPanel() === "library"}>
+                  <LibraryPopup
+                    status={props.status}
+                    reconnect={props.reconnect}
+                    onManage={props.onManage}
+                    onQueue={openQueue}
+                    onClose={() => setOpenPanel(libraryReturn())}
+                    onFilters={() => setOpenPanel("filter")}
+                  />
+                </Show>
+              </div>
             </div>
           </div>
-          <div class="relative">
-            <ChipButton
-              icon={IconMenu}
-              label={t("sing.menu.title")}
-              leadingHint={<KeyGlyph keyboard={IconTabKey} gamepad={IconGamepadStart} />}
-              onClick={() => setOpenPanel("menu")}
-            >
-              {t("sing.menu.title")}
-            </ChipButton>
-            <Show when={openPanel() === "menu"}>
-              <MenuPopup items={menuItems()} onClose={() => setOpenPanel(null)} />
-            </Show>
+          <div class="flex shrink-0 items-center gap-3">
+            <div class="relative">
+              <ChipButton
+                icon={IconMenu}
+                label={t("sing.menu.title")}
+                leadingHint={<KeyGlyph keyboard={IconTabKey} gamepad={IconGamepadStart} />}
+                onClick={() => setOpenPanel("menu")}
+              >
+                {t("sing.menu.title")}
+              </ChipButton>
+              <Show when={openPanel() === "menu"}>
+                <MenuPopup items={menuItems()} onClose={() => setOpenPanel(null)} onLibrary={openLibrary} />
+              </Show>
+            </div>
           </div>
         </div>
       }
       footer={
         <div class="flex justify-between">
-          <KeyHints hints={["back", "navigate", "confirm"]} />
-          <div class="flex items-center gap-12">
+          <KeyHints
+            hints={
+              !openPanel() && !selected()
+                ? ["back"]
+                : openPanel() === "search" && keyMode() === "keyboard"
+                  ? ["back", "confirm"]
+                  : ["back", "navigate", "confirm"]
+            }
+            backLabel={backLabel()}
+            confirmLabel={confirmLabel()}
+          />
+          <div class="flex items-center gap-4">
+            <Show when={selected()} keyed>
+              {(item) => tools(item)}
+            </Show>
             <ChipButton
               icon={IconDices}
               label={t("sing.random")}
-              leadingHint={<KeyGlyph keyboard={IconF5Key} gamepad={IconGamepadSelect} />}
+              class={{ invisible: !selected() }}
+              leadingHint={<SongShortcut action="random" />}
               onClick={selectRandom}
             >
               {t("sing.random")}
             </ChipButton>
-            <SortSelect
-              selected={state.sortOption()}
-              options={props.sortOptions}
-              onSelect={state.setSortOption}
-              onMove={moveSort}
-            />
           </div>
         </div>
       }
@@ -391,7 +582,8 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
         when={filteredItems().length > 0}
         fallback={
           <div class="flex h-full items-center justify-center">
-            <p class="text-xl font-bold opacity-60">{props.emptyLabel ?? t("online.noResults")}</p>
+            <p class="grow text-center text-xl font-bold opacity-60">{props.emptyLabel ?? t("online.noResults")}</p>
+            <div class="flex h-full">{untrack(() => props.side(selected, "coverflow"))}</div>
           </div>
         }
       >
@@ -405,49 +597,55 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
                   class="absolute inset-0"
                   renderCard={(item, isSelected) => (
                     <SongGridCard
-                      coverUrl={props.coverOf(item)}
+                      coverUrl={libraryStore.coverUrl(versionOf(item))}
                       title={item.title}
                       selected={isSelected()}
-                      lazy={props.lazyCovers}
+                      lazy={!!versionOf(item).online}
+                      online={!!versionOf(item).online}
+                      favorite={collectionsStore.favorite(versionOf(item).ref)}
                     />
                   )}
                   onSelect={select}
-                  onConfirm={props.onConfirm}
+                  onConfirm={(item) => props.onConfirm(versionOf(item))}
                 />
               </div>
               <div class="flex w-1/2 flex-col">
-                <div class="flex h-1/3 items-center">
+                <div class="flex min-h-[16cqw] flex-col justify-center gap-3">
                   <SongTitle song={selectedInfo()} />
                 </div>
-                <div class="mt-8 flex min-h-0 flex-1 gap-2">{untrack(() => props.side?.(selected, "grid"))}</div>
+                <div class="mt-8 flex min-h-0 flex-1 gap-2">{untrack(() => props.side(selected, "grid"))}</div>
               </div>
             </div>
           </Match>
           <Match when={view() === "coverflow"}>
-            <div class="relative grid h-full grid-rows-[1fr_auto]">
-              <div class="flex grow items-center">
-                <div class="flex grow flex-col">
+            <div class="relative grid h-full grid-rows-[minmax(0,1fr)_auto]">
+              <div class="relative flex min-h-0 items-center pb-8">
+                <div class="flex min-w-0 grow flex-col">
                   <SongTitle song={selectedInfo()} maxWidthClass="max-w-200" />
                 </div>
-                <div class="flex h-full gap-2">{untrack(() => props.side?.(selected, "coverflow"))}</div>
+                <div class="flex h-full shrink-0 flex-col items-end gap-2">
+                  {untrack(() => props.side(selected, "coverflow"))}
+                </div>
               </div>
               <SongScroller
                 items={filteredItems()}
-                getId={props.getId}
+                getId={getId}
                 selectedIndex={selectedIndex()}
                 // 10cqw past each stage edge, fading out there: wide windows see covers drift into the
                 // letterbox instead of a hard cut. Slots shrink to match so covers stay 12cqw wide.
                 itemSize={0.1}
-                class="-mx-[calc(4rem+10cqw)] h-80 w-[120cqw] [mask-image:linear-gradient(90deg,transparent,black_10cqw,black_calc(100%_-_10cqw),transparent)]"
+                class="-mx-[14cqw] h-80 w-[120cqw] [mask-image:linear-gradient(90deg,transparent,black_10cqw,black_calc(100%_-_10cqw),transparent)]"
                 onCenteredItemChange={(_, index) => select(index)}
-                onConfirm={props.onConfirm}
+                onConfirm={(item) => props.onConfirm(versionOf(item))}
               >
                 {(item, _index, itemState) => (
                   <SongCard
-                    coverUrl={props.coverOf(item)}
+                    coverUrl={libraryStore.coverUrl(versionOf(item))}
                     title={item.title}
                     emphasis={itemState().emphasis}
-                    lazy={props.lazyCovers}
+                    lazy={!!versionOf(item).online}
+                    online={!!versionOf(item).online}
+                    favorite={collectionsStore.favorite(versionOf(item).ref)}
                   />
                 )}
               </SongScroller>

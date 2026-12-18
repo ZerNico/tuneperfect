@@ -114,27 +114,27 @@ export default function HighscoreList(props: HighscoreListProps) {
       <div ref={containerRef} class="styled-scrollbars absolute flex h-full w-full flex-col overflow-y-auto">
         <div class="flex min-h-full flex-col justify-center-safe gap-2 px-2">
           <div class="flex flex-col gap-1">
-            <For each={rankedScores()}>
+            <For each={rankedScores()} keyed={(score) => score.user.id}>
               {(score, index) => (
                 <div
                   class={cn(
                     "flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.7cqw] bg-black/30 px-3 text-base font-bold",
                     {
                       "animate-title-in": effectsEnabled(),
-                      "ring-[0.12cqw] ring-yellow-300/70 ring-inset": score.rank === 1,
+                      "ring-[0.12cqw] ring-yellow-300/70 ring-inset": score().rank === 1,
                     },
                   )}
                   style={{ "animation-delay": `${Math.min(index(), 8) * 40}ms` }}
                 >
-                  <span class="w-5 shrink-0 text-center font-black" style={{ color: rankText(score.rank) }}>
-                    {score.rank}
+                  <span class="w-5 shrink-0 text-center font-black" style={{ color: rankText(score().rank) }}>
+                    {score().rank}
                   </span>
-                  <Avatar user={score.user} class="h-6 w-6 shrink-0" />
-                  <span class="min-w-0 truncate">{score.user.username || "?"}</span>
-                  <Show when={score.rank === 1}>
+                  <Avatar user={score().user} class="h-6 w-6 shrink-0" />
+                  <span class="min-w-0 truncate">{score().user.username || "?"}</span>
+                  <Show when={score().rank === 1}>
                     <IconCrown class="shrink-0 text-yellow-300" />
                   </Show>
-                  <span class="ml-auto shrink-0 pl-3 font-black tabular-nums">{fmt(score.score)}</span>
+                  <span class="ml-auto shrink-0 pl-3 font-black tabular-nums">{fmt(score().score)}</span>
                 </div>
               )}
             </For>

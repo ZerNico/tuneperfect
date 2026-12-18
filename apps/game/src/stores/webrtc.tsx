@@ -6,6 +6,7 @@ import { createHostConnection, type HostConnection } from "~/lib/webrtc/host-con
 import { getIceServers } from "~/lib/webrtc/ice-servers";
 
 import { lobbyStore } from "./lobby";
+import { useQueueHost } from "./queue-state";
 
 /** A `disconnected` connection often recovers by itself (a phone switching networks or waking up). */
 const DISCONNECT_GRACE_MS = 30_000;
@@ -253,6 +254,10 @@ function createWebRTCStore() {
     closeConnection,
     /** Whether `userId`'s phone has a connection (it may be recovering from a dropout). Reactive. */
     isConnected: (userId: string) => connection(userId) !== undefined,
+    hasConnections: () => {
+      connectionsVersion();
+      return connections.size > 0;
+    },
   };
 }
 
@@ -260,6 +265,7 @@ export const webrtcStore = createWebRTCStore();
 
 /** Listens for phones while there's a lobby; a different lobby starts over. */
 export function useWebRTCAutoConnect() {
+  useQueueHost(webrtcStore.hasConnections);
   // The lobby lives in the settings store, which changes for unrelated reasons (e.g. a local player
   // added); only a different lobby id may restart signaling and drop the phones.
   const lobbyId = createMemo(() => lobbyStore.lobby()?.lobby.id);

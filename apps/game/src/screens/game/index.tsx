@@ -20,6 +20,8 @@ import { phoneMics } from "~/lib/phone-mic";
 import { notify } from "~/lib/toast";
 import { isLocalSong, isUsdbSong } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
+import { libraryStore } from "~/stores/library";
+import { queueStore } from "~/stores/queue-state";
 import { isPartyRound, roundStore, useRoundActions } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
@@ -83,10 +85,12 @@ export default function GameScreen() {
     actions: started()
       ? {
           back: pause,
+          // Start (Tab on the keyboard) pauses too, like in most games.
+          menu: pause,
           skip,
           instrumental: () => setPreferInstrumental((value) => !value),
         }
-      : { back: null, skip: null, instrumental: null },
+      : { back: null, menu: null, skip: null, instrumental: null },
   }));
 
   const waiting = createMemo(() =>
@@ -111,6 +115,8 @@ export default function GameScreen() {
       console.error("Failed to start the game:", error);
       notify({ message: t("game.microphonesFailed"), intent: "error" });
       // Not the song's fault: no result, so party modes don't drop it as unplayable.
+      const id = roundStore.settings()?.queueItemId;
+      if (id) queueStore.leave(id, true);
       roundActions.abortRound();
     });
   });
@@ -180,6 +186,12 @@ export default function GameScreen() {
   const handleError = () =>
     endOnce(() => {
       notify({ message: t("game.songFailed"), intent: "error" });
+      const current = queueStore.state().current;
+      if (current && current.id === roundStore.settings()?.queueItemId) {
+        const failed = current.ref ?? current.medley[roundStore.results().length]?.song.ref;
+        if (failed) libraryStore.markFailed(failed);
+        queueStore.leave(current.id, true);
+      }
       roundActions.failRound();
     });
 

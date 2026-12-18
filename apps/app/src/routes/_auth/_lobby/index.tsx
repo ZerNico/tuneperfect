@@ -19,6 +19,8 @@ import SongCover, { SongCoverPlaceholder } from "~/components/song-cover";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
+import EmptyState from "~/components/ui/empty-state";
+import SectionHeading from "~/components/ui/section-heading";
 import Tag from "~/components/ui/tag";
 import { useGameConnection } from "~/contexts/game-client";
 import { sessionQueryOptions } from "~/lib/auth";
@@ -335,11 +337,9 @@ function Players() {
 
   return (
     <section class="flex flex-col gap-2">
-      <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">
-        {t("lobby.playersTitle")} · {users().length}
-      </h2>
+      <SectionHeading count={users().length}>{t("lobby.playersTitle")}</SectionHeading>
 
-      <Show when={users().length > 0} fallback={<p class="py-4 text-white/50">{t("lobby.noUsers")}</p>}>
+      <Show when={users().length > 0} fallback={<EmptyState compact title={t("lobby.noUsers")} />}>
         <div class="flex flex-col gap-2">
           <For each={users()} keyed={(user) => user.id}>
             {(user) => {

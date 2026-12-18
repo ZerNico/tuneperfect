@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
-import IconCloudSlash from "~icons/ph/cloud-slash-fill";
 import IconConfetti from "~icons/ph/confetti-fill";
 import IconGear from "~icons/ph/gear-six-fill";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
@@ -15,9 +14,7 @@ import Avatar from "~/components/ui/avatar";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
-import { hasPhoneSlots, singerSpots } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions } from "~/lib/queries";
-import { notify } from "~/lib/toast";
 import { lobbyStore } from "~/stores/lobby";
 
 const MAX_LOBBY_AVATARS = 6;
@@ -31,17 +28,9 @@ export default function HomeScreen() {
       gradient: "gradient-sing",
       icon: IconMicrophone,
       description: t("home.singDescription"),
+      // Library organization works without a microphone. Check the spots at playback instead.
       action: () => {
-        // Phone slots only count online, with a lobby to pick their singers from.
-        if (singerSpots().length === 0) {
-          notify({
-            message: hasPhoneSlots() ? t("home.phonesNeedLobby") : t("home.microphoneRequired"),
-            intent: "error",
-          });
-          return;
-        }
-
-        navigate({ to: "/sing" });
+        void navigate({ to: "/sing" });
       },
     },
     {
@@ -79,7 +68,7 @@ export default function HomeScreen() {
         <div class="flex items-center justify-between">
           <h1 class="text-5xl font-black tracking-tight">Tune Perfect</h1>
           {/* Only the avatars wait for the API (or give up on it): the menu is usable right away. */}
-          <Errored fallback={<LobbyAvatarsUnavailable />}>
+          <Errored fallback={null}>
             <Loading fallback={<LobbyAvatarsPlaceholder />}>
               <LobbyAvatars />
             </Loading>
@@ -102,7 +91,8 @@ export default function HomeScreen() {
 /** Just the faces of who's in the lobby; the join code below says what it is. */
 function LobbyAvatars() {
   const lobbyQuery = useQuery(() => lobbyQueryOptions());
-  const users = () => lobbyQuery.data?.users ?? [];
+  // Keep the query mounted after a failed first load so the next poll can restore the avatars.
+  const users = () => (lobbyQuery.isLoadingError ? [] : (lobbyQuery.data?.users ?? []));
 
   return (
     <Show when={users().length > 0}>
@@ -123,13 +113,4 @@ function LobbyAvatars() {
 /** One faint avatar while the lobby loads: the real row may well be empty, so no row of fakes. */
 function LobbyAvatarsPlaceholder() {
   return <div class={cn("size-10 rounded-full bg-white/10", { "animate-pulse": effectsEnabled() })} />;
-}
-
-/** The lobby couldn't be loaded: a quiet sign in the avatars' place. The next successful poll brings them back. */
-function LobbyAvatarsUnavailable() {
-  return (
-    <div class="flex size-10 items-center justify-center rounded-full bg-white/10 text-xl text-white/50">
-      <IconCloudSlash />
-    </div>
-  );
 }

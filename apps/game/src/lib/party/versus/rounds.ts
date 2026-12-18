@@ -1,7 +1,8 @@
 import type { User } from "~/lib/types";
-import type { LocalSong } from "~/lib/ultrastar/song";
+import type { Song } from "~/lib/ultrastar/song";
 
 import type { DuelResult } from "../common";
+import type { PartyPool } from "../song-pool";
 import type { Matchup } from "./matchup";
 
 export interface Settings {
@@ -17,18 +18,36 @@ export interface State {
   players: User[];
   rounds: Record<User["id"], Round[]>;
   matchups: Matchup[];
-  playedSongs: LocalSong[];
+  playedSongs: Song[];
+  pool: PartyPool;
+  /** Survives returning from a failed round, resets only when this matchup is over. */
+  spentJokers: [number, number];
   /** Hashes of songs that failed to play (in a round or as the preview); they're never picked again. */
   failedSongs: string[];
   playing: boolean;
 }
 
 export function emptyState(): State {
-  return { players: [], rounds: {}, matchups: [], playedSongs: [], failedSongs: [], playing: false };
+  return {
+    players: [],
+    rounds: {},
+    matchups: [],
+    playedSongs: [],
+    failedSongs: [],
+    playing: false,
+    pool: { source: "local", songs: [] },
+    spentJokers: [0, 0],
+  };
+}
+
+export function spendJoker(state: State, player: 0 | 1): State {
+  const spentJokers: [number, number] = [...state.spentJokers];
+  spentJokers[player]++;
+  return { ...state, spentJokers };
 }
 
 /** Remembers a song that couldn't be played, so it is never picked again. */
-export function markSongFailed(state: State, song: LocalSong): State {
+export function markSongFailed(state: State, song: Song): State {
   return state.failedSongs.includes(song.hash) ? state : { ...state, failedSongs: [...state.failedSongs, song.hash] };
 }
 
@@ -55,5 +74,5 @@ export function resolveDuel(state: State, result: DuelResult): State {
     rounds[player.id] = [...(rounds[player.id] ?? []), { result: outcome, score }];
   }
 
-  return { ...played, rounds, matchups: state.matchups.slice(1) };
+  return { ...played, rounds, spentJokers: [0, 0], matchups: state.matchups.slice(1) };
 }

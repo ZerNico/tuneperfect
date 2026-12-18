@@ -16,6 +16,8 @@ interface ChipButtonProps {
   label?: string;
   /** Render as static text instead of a button. */
   static?: boolean;
+  /** The surrounding toolbar already provides the glass surface. */
+  grouped?: boolean;
 }
 
 /** Rounded glass chip for toolbars: search, filters, counts, menus. */
@@ -27,12 +29,21 @@ export default function ChipButton(props: ChipButtonProps) {
       aria-label={props.label}
       onClick={() => props.onClick?.()}
       class={cn(
-        "group inline-flex h-[2.6cqw] shrink-0 items-center rounded-[0.9cqw] bg-black/25 ring-1 ring-white/10 backdrop-blur-md ring-inset",
-        !props.static && "cursor-pointer transition-[scale,background-color] hover:bg-black/40 active:scale-95",
+        "group inline-flex h-[2.6cqw] shrink-0 items-center",
+        props.grouped
+          ? "rounded-xl hover:bg-white/10"
+          : "rounded-[0.9cqw] bg-black/25 ring-1 ring-white/10 backdrop-blur-md ring-inset",
+        !props.static && "cursor-pointer transition-[scale,background-color] active:scale-95",
+        !props.static && !props.grouped && "hover:bg-black/40",
         props.class,
       )}
     >
-      <span class="flex min-w-0 grow items-center gap-[0.6cqw] px-[1.1cqw] text-[1cqw] font-bold">
+      <span
+        class={cn(
+          "flex min-w-0 grow items-center text-[1cqw] font-bold",
+          props.grouped ? "gap-2 px-3" : "gap-[0.6cqw] px-[1.1cqw]",
+        )}
+      >
         <Show when={props.leadingHint}>
           <span class="flex shrink-0 text-[1.2cqw] opacity-90">{props.leadingHint}</span>
         </Show>

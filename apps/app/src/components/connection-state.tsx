@@ -18,6 +18,15 @@ export function ConnectionPendingUI() {
   );
 }
 
+/** Checking the session with the API, e.g. right after a reload. Without it a slow API left the page blank. */
+export function SessionPendingUI() {
+  return (
+    <main class="flex grow items-center justify-center px-6">
+      <ConnectionState icon={IconCircleNotch} spinning title={t("common.loading")} />
+    </main>
+  );
+}
+
 /**
  * The API couldn't be reached to check the session (offline, server trouble). That isn't being
  * signed out, so it offers a retry instead of sign-in, and retries by itself once back online.

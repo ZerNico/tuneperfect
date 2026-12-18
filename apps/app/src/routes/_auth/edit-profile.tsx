@@ -17,6 +17,7 @@ import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
 import ImageCrop from "~/components/ui/image-crop";
 import Input from "~/components/ui/input";
+import SectionHeading from "~/components/ui/section-heading";
 import { useSignOut } from "~/hooks/use-sign-out";
 import { sessionQueryOptions } from "~/lib/auth";
 import { createForm, revalidateLogic } from "~/lib/form";
@@ -195,8 +196,8 @@ function EditProfileComponent() {
         </form.Subscribe>
       </form>
 
-      <section class="mt-8 flex flex-col gap-2">
-        <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">{t("mic.thisDevice")}</h2>
+      <section class="mt-6 flex flex-col gap-2">
+        <SectionHeading>{t("mic.thisDevice")}</SectionHeading>
         <button
           type="button"
           aria-haspopup="dialog"
@@ -211,8 +212,8 @@ function EditProfileComponent() {
         <PhoneTimingSheet open={timingOpen()} onOpenChange={setTimingOpen} />
       </section>
 
-      <section class="mt-8 flex flex-col gap-2">
-        <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">{t("editProfile.account")}</h2>
+      <section class="mt-6 flex flex-col gap-2">
+        <SectionHeading>{t("editProfile.account")}</SectionHeading>
         <Link
           to="/change-password"
           class="flex min-h-14 items-center gap-3 rounded-[12px] bg-white/7 px-4 font-bold transition-colors hover:bg-white/10"

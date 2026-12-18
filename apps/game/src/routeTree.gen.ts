@@ -27,8 +27,7 @@ import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsCreditsRouteImport } from './routes/settings/credits'
 import { Route as SettingsUsdbRouteImport } from './routes/settings/usdb'
 import { Route as SingIndexRouteImport } from './routes/sing/index'
-import { Route as SingOnlineRouteImport } from './routes/sing/online'
-import { Route as SingOnlineLoadingRouteImport } from './routes/sing/online-loading'
+import { Route as SingPlaylistsRouteImport } from './routes/sing/playlists'
 import { Route as SingSelectRouteImport } from './routes/sing/select'
 import { Route as LobbyLocalIdRouteImport } from './routes/lobby/local/$id'
 import { Route as PartyTicTacToeIndexRouteImport } from './routes/party/tic-tac-toe/index'
@@ -135,14 +134,9 @@ const SingIndexRoute = SingIndexRouteImport.update({
   path: '/sing/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SingOnlineRoute = SingOnlineRouteImport.update({
-  id: '/sing/online',
-  path: '/sing/online',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SingOnlineLoadingRoute = SingOnlineLoadingRouteImport.update({
-  id: '/sing/online-loading',
-  path: '/sing/online-loading',
+const SingPlaylistsRoute = SingPlaylistsRouteImport.update({
+  id: '/sing/playlists',
+  path: '/sing/playlists',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SingSelectRoute = SingSelectRouteImport.update({
@@ -238,8 +232,7 @@ export interface FileRoutesByFullPath {
   '/lobby/select-club': typeof LobbySelectClubRoute
   '/settings/credits': typeof SettingsCreditsRoute
   '/settings/usdb': typeof SettingsUsdbRoute
-  '/sing/online': typeof SingOnlineRoute
-  '/sing/online-loading': typeof SingOnlineLoadingRoute
+  '/sing/playlists': typeof SingPlaylistsRoute
   '/sing/select': typeof SingSelectRoute
   '/game/': typeof GameIndexRoute
   '/lobby/': typeof LobbyIndexRoute
@@ -275,8 +268,7 @@ export interface FileRoutesByTo {
   '/lobby/select-club': typeof LobbySelectClubRoute
   '/settings/credits': typeof SettingsCreditsRoute
   '/settings/usdb': typeof SettingsUsdbRoute
-  '/sing/online': typeof SingOnlineRoute
-  '/sing/online-loading': typeof SingOnlineLoadingRoute
+  '/sing/playlists': typeof SingPlaylistsRoute
   '/sing/select': typeof SingSelectRoute
   '/game': typeof GameIndexRoute
   '/lobby': typeof LobbyIndexRoute
@@ -313,8 +305,7 @@ export interface FileRoutesById {
   '/lobby/select-club': typeof LobbySelectClubRoute
   '/settings/credits': typeof SettingsCreditsRoute
   '/settings/usdb': typeof SettingsUsdbRoute
-  '/sing/online': typeof SingOnlineRoute
-  '/sing/online-loading': typeof SingOnlineLoadingRoute
+  '/sing/playlists': typeof SingPlaylistsRoute
   '/sing/select': typeof SingSelectRoute
   '/game/': typeof GameIndexRoute
   '/lobby/': typeof LobbyIndexRoute
@@ -352,8 +343,7 @@ export interface FileRouteTypes {
     | '/lobby/select-club'
     | '/settings/credits'
     | '/settings/usdb'
-    | '/sing/online'
-    | '/sing/online-loading'
+    | '/sing/playlists'
     | '/sing/select'
     | '/game/'
     | '/lobby/'
@@ -389,8 +379,7 @@ export interface FileRouteTypes {
     | '/lobby/select-club'
     | '/settings/credits'
     | '/settings/usdb'
-    | '/sing/online'
-    | '/sing/online-loading'
+    | '/sing/playlists'
     | '/sing/select'
     | '/game'
     | '/lobby'
@@ -426,8 +415,7 @@ export interface FileRouteTypes {
     | '/lobby/select-club'
     | '/settings/credits'
     | '/settings/usdb'
-    | '/sing/online'
-    | '/sing/online-loading'
+    | '/sing/playlists'
     | '/sing/select'
     | '/game/'
     | '/lobby/'
@@ -464,8 +452,7 @@ export interface RootRouteChildren {
   LobbySelectClubRoute: typeof LobbySelectClubRoute
   SettingsCreditsRoute: typeof SettingsCreditsRoute
   SettingsUsdbRoute: typeof SettingsUsdbRoute
-  SingOnlineRoute: typeof SingOnlineRoute
-  SingOnlineLoadingRoute: typeof SingOnlineLoadingRoute
+  SingPlaylistsRoute: typeof SingPlaylistsRoute
   SingSelectRoute: typeof SingSelectRoute
   GameIndexRoute: typeof GameIndexRoute
   LobbyIndexRoute: typeof LobbyIndexRoute
@@ -616,18 +603,11 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof SingIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sing/online': {
-      id: '/sing/online'
-      path: '/sing/online'
-      fullPath: '/sing/online'
-      preLoaderRoute: typeof SingOnlineRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sing/online-loading': {
-      id: '/sing/online-loading'
-      path: '/sing/online-loading'
-      fullPath: '/sing/online-loading'
-      preLoaderRoute: typeof SingOnlineLoadingRouteImport
+    '/sing/playlists': {
+      id: '/sing/playlists'
+      path: '/sing/playlists'
+      fullPath: '/sing/playlists'
+      preLoaderRoute: typeof SingPlaylistsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sing/select': {
@@ -752,8 +732,7 @@ const rootRouteChildren: RootRouteChildren = {
   LobbySelectClubRoute: LobbySelectClubRoute,
   SettingsCreditsRoute: SettingsCreditsRoute,
   SettingsUsdbRoute: SettingsUsdbRoute,
-  SingOnlineRoute: SingOnlineRoute,
-  SingOnlineLoadingRoute: SingOnlineLoadingRoute,
+  SingPlaylistsRoute: SingPlaylistsRoute,
   SingSelectRoute: SingSelectRoute,
   GameIndexRoute: GameIndexRoute,
   LobbyIndexRoute: LobbyIndexRoute,

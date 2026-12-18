@@ -20,7 +20,13 @@ export const TEXT_MAX_LENGTH = 500;
 
 const MarkSchema = v.picklist(["x", "o"]);
 
-const SongSchema = v.object({ hash: v.string(), title: v.string(), artist: v.string() });
+const SongSchema = v.object({
+  hash: v.string(),
+  title: v.string(),
+  artist: v.string(),
+  /** A USDB song's cover image, loaded by the phone itself. Older games leave it out. */
+  coverUrl: v.optional(v.pipe(v.string(), v.url())),
+});
 
 /** Your duel in versus: your jokers (a joker re-rolls the song) and who you're up against. */
 const VersusPanelSchema = v.object({
@@ -112,6 +118,7 @@ export const NAV_ACTIONS = [
   "filter-right",
   "zoom-in",
   "zoom-out",
+  // Current games don't have these four anymore; they stay so phones keep working with older games.
   "add-to-medley",
   "remove-from-medley",
   "medley-up",
@@ -156,6 +163,9 @@ const ExtrasSchema = v.object({
         v.object({ id: v.string(), label: v.string(), value: v.nullable(v.string()), options: v.array(OptionSchema) }),
       ),
       song: v.nullable(SongSchema),
+      /** State of the TV song. Omitted when the game doesn't offer that action. */
+      favorite: v.optional(v.boolean()),
+      queued: v.optional(v.boolean()),
     }),
   ),
 });
@@ -196,6 +206,9 @@ export const ActionSchema = v.variant("type", [
   v.object({ type: v.literal("ticTacToe.singerPick"), index: v.number() }),
   // Extras (with full control).
   v.object({ type: v.literal("text"), surface: v.string(), value: v.pipe(v.string(), v.maxLength(TEXT_MAX_LENGTH)) }),
+  // Ask for the desired state so a second phone's tap can't undo the first one's.
+  v.object({ type: v.literal("songs.favorite"), surface: v.string(), hash: v.string(), favorite: v.boolean() }),
+  v.object({ type: v.literal("songs.queue"), surface: v.string(), hash: v.string() }),
   v.object({ type: v.literal("songs.sort"), surface: v.string(), sort: v.string() }),
   v.object({ type: v.literal("songs.scope"), surface: v.string(), scope: v.string() }),
   v.object({ type: v.literal("songs.filter"), surface: v.string(), filter: v.string(), value: v.nullable(v.string()) }),

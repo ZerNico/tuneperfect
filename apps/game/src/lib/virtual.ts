@@ -11,7 +11,7 @@ import {
   Virtualizer,
   type VirtualizerOptions,
 } from "@tanstack/virtual-core";
-import { type Accessor, createMemo, createRenderEffect, createSignal, onSettled, untrack } from "solid-js";
+import { type Accessor, createMemo, createSignal, onSettled, untrack } from "solid-js";
 
 interface ElementVirtualizerOptions {
   count: number;
@@ -27,27 +27,38 @@ export interface ElementVirtualizer {
 }
 
 export function createElementVirtualizer(options: Accessor<ElementVirtualizerOptions>): ElementVirtualizer {
-  // Bumped whenever the virtualizer has news (scrolling, resizing, new options); that may happen while Solid updates.
+  // Bumped whenever the virtualizer has news (scrolling, resizing); that may happen while Solid updates.
   const [version, setVersion] = createSignal(0, { ownedWrite: true });
+  // New options are no news: the rows read them in the same update (a bump would draw them a frame late).
+  let applying = false;
   const resolve = (current: ElementVirtualizerOptions): VirtualizerOptions<HTMLElement, Element> => ({
     ...current,
     getScrollElement: () => current.getScrollElement() ?? null,
     observeElementRect,
     observeElementOffset,
     scrollToFn: elementScroll,
-    onChange: () => setVersion((v) => v + 1),
+    onChange: () => {
+      if (!applying) setVersion((v) => v + 1);
+    },
   });
 
   const virtualizer = new Virtualizer(resolve(untrack(options)));
 
   // `_willUpdate` and `_didMount` are the hooks TanStack's own adapters drive the core with.
   /* oxlint-disable eslint/no-underscore-dangle */
-  createRenderEffect(options, (current) => {
-    virtualizer.setOptions(resolve(current));
-    // A new size estimate only counts once measured again.
-    virtualizer.measure();
-    virtualizer._willUpdate();
-    setVersion((v) => v + 1);
+  // A memo, not an effect relaying a version bump: whatever reads the rows gets the new count in the same update.
+  const applied = createMemo(() => {
+    const current = options();
+    applying = true;
+    try {
+      virtualizer.setOptions(resolve(current));
+      // A new size estimate only counts once measured again.
+      virtualizer.measure();
+      virtualizer._willUpdate();
+    } finally {
+      applying = false;
+    }
+    return current;
   });
   onSettled(() => {
     const cleanup = virtualizer._didMount();
@@ -58,10 +69,12 @@ export function createElementVirtualizer(options: Accessor<ElementVirtualizerOpt
 
   return {
     items: createMemo(() => {
+      applied();
       version();
       return virtualizer.getVirtualItems();
     }),
     totalSize: () => {
+      applied();
       version();
       return virtualizer.getTotalSize();
     },

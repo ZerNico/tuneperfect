@@ -213,8 +213,8 @@
       background-color: rgb(0 0 0 / 0);
     }
     to {
-      backdrop-filter: blur(12px);
-      background-color: rgb(0 0 0 / 0.75);
+      backdrop-filter: blur(var(--backdrop-blur, 12px));
+      background-color: rgb(0 0 0 / var(--backdrop-dim, 0.75));
     }
   }
 
@@ -702,8 +702,13 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Popups over the video: neutral black like the toolbar chips (no tint of its own, so the blurred
-   video shows through in its own colour), darker for readability. No drop shadow. */
+/* Centered dialogs already sit on a blurred screen. Don't dim it again. Their glass matches
+   the dropdowns, so every menu on a screen has the same surface. */
+[data-backdrop="panel"] {
+  --backdrop-dim: 0;
+  --backdrop-blur: 8px;
+}
+
 @utility glass {
   background-color: rgb(0 0 0 / 0.6);
   /* Only on popups and panels: over a moving video every blurred surface is redrawn each frame
