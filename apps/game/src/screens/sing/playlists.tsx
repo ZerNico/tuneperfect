@@ -192,8 +192,13 @@ export default function PlaylistsScreen() {
     return extra.some((choice) => choice.id === action) ? (action ?? undefined) : undefined;
   }
 
-  // Checking a playlist's first song can take a moment. Back leaves the screen it was started from.
-  const leave = () => (search().id ? select() : back());
+  // Checking a playlist's first song can take a moment. Back stops it and leaves the screen it was started from.
+  const leave = () => {
+    if (!search().id) return back();
+    // The editor and the overview are one route: the load wouldn't notice the screen changed.
+    queue.cancel();
+    select();
+  };
   useNavigation(() => ({ layer: 1, enabled: queue.loading(), actions: { back: leave } }));
   return (
     <>

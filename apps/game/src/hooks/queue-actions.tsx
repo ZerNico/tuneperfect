@@ -26,6 +26,8 @@ export function useQueueActions() {
   const [loading, setLoading] = createSignal(false);
   let busy = false;
   let disposed = false;
+  // Bumped by `cancel`: a load that finishes after it doesn't go on to singer selection.
+  let attempt = 0;
   onCleanup(() => {
     disposed = true;
   });
@@ -65,9 +67,10 @@ export function useQueueActions() {
     if (busy || disposed || !checkSpots()) return;
     busy = true;
     setLoading(true);
+    const run = ++attempt;
     try {
       const songs = await queueStore.load(item);
-      if (disposed || queueStore.next()?.id !== item.id) {
+      if (disposed || run !== attempt || queueStore.next()?.id !== item.id) {
         if (item.medley) queueStore.cancelMedley(item.id);
         return;
       }
@@ -77,13 +80,18 @@ export function useQueueActions() {
       await navigate({ to: "/sing/select" });
     } catch {
       if (item.medley) queueStore.cancelMedley(item.id);
-      if (disposed) return;
+      if (disposed || run !== attempt) return;
       if (item.ref) libraryStore.markFailed(item.ref);
       notify({ message: t("game.songFailed"), intent: "error" });
     } finally {
       busy = false;
       if (!disposed) setLoading(false);
     }
+  }
+  /** Back while a song loads on a screen that stays open (e.g. a playlist's editor back to the overview). */
+  function cancel() {
+    attempt++;
+    setLoading(false);
   }
   /** Always through singer selection, prefilled with the song's own singers or the last ones. */
   function next() {
@@ -133,5 +141,5 @@ export function useQueueActions() {
       if (choice === "medley") void playMedley();
     });
   }
-  return { start, open, playlistMedley, playMedley, next, play, finish, loading };
+  return { start, open, playlistMedley, playMedley, next, play, finish, cancel, loading };
 }
