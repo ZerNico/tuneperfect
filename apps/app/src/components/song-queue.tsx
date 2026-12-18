@@ -89,6 +89,8 @@ export function WhoSingsSheet(props: {
   const { state } = useContext(QueueContext);
   const [picks, setPicks] = createSignal<string[]>([]);
   const [sing, setSing] = createSignal(false);
+  // Until the game answers: a second tap would send the song again and read as a failure.
+  const [busy, setBusy] = createSignal(false);
   const full = () => !!state()?.full;
   // A named player sings at one spot only, as on the TV. Any number of guests can.
   const pick = (index: number, id: string) =>
@@ -98,11 +100,17 @@ export function WhoSingsSheet(props: {
       return next;
     });
   const submit = async () => {
+    if (busy()) return;
+    setBusy(true);
     const singers = (state()?.spots ?? []).map((_, index) => {
       const player = picks()[index];
       return player ? { player } : null;
     });
-    await props.onSubmit(full() ? (singers.some(Boolean) ? { singers } : {}) : sing() ? { sing: true } : {});
+    try {
+      await props.onSubmit(full() ? (singers.some(Boolean) ? { singers } : {}) : sing() ? { sing: true } : {});
+    } finally {
+      setBusy(false);
+    }
     props.onClose();
   };
   return (
@@ -153,7 +161,7 @@ export function WhoSingsSheet(props: {
           </For>
         </div>
       </Show>
-      <Button intent="gradient" class="mt-2" onClick={submit}>
+      <Button intent="gradient" class="mt-2" disabled={busy()} onClick={submit}>
         {t(full() || state()?.requestMode === "open" ? "queue.addToQueue" : "queue.sendRequest")}
       </Button>
     </Dialog>
@@ -256,7 +264,9 @@ export function SongQueue(props: { state: QueueState }) {
   const next = () => props.state.upcoming.find((song) => song.id === props.state.nextId);
   // The row whose singers are open. Full control changes any row's on games that describe them.
   const [open, setOpen] = createSignal<string>();
-  const editable = (row: QueueEntry) => props.state.full && row.singers !== undefined;
+  // The next song's singers are edited in its card above. Without spots there's nothing to pick.
+  const editable = (row: QueueEntry) =>
+    props.state.full && row.singers !== undefined && row.id !== props.state.nextId && props.state.spots.length > 0;
   return (
     <div class="flex flex-col gap-6 pb-5">
       <Show when={props.state.current || next()}>
@@ -305,11 +315,11 @@ export function SongQueue(props: { state: QueueState }) {
                       <button
                         type="button"
                         aria-expanded={expanded() ? "true" : "false"}
-                        aria-label={t("queue.singersFor", { title: item().title })}
                         class="flex min-w-0 grow cursor-pointer items-center gap-3 rounded-[8px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                         onClick={() => setOpen(expanded() ? undefined : item().id)}
                       >
                         {label()}
+                        <span class="sr-only">{t("queue.singersFor", { title: item().title })}</span>
                       </button>
                     </Show>
                     <Show when={props.state.full}>

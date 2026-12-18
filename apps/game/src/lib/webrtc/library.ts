@@ -1,5 +1,6 @@
 import {
   LIBRARY_FILTER_IDS,
+  LIBRARY_FILTER_MAX_LENGTH,
   type LibraryAction,
   type LibraryPage,
   type LibraryPageFilters,
@@ -122,6 +123,17 @@ function sourceEntries(pool: SongPool): LibraryEntry[] {
   return [...entries.values()];
 }
 
+// Scrolling without a search or filter pages through the same sorted list: group it once, not for every page.
+const grouped = new WeakMap<readonly LibraryEntry[], LibraryEntry[]>();
+function mixedVersions(matches: readonly LibraryEntry[]) {
+  let visible = grouped.get(matches);
+  if (!visible) {
+    visible = groupVersions(matches).visible;
+    grouped.set(matches, visible);
+  }
+  return visible;
+}
+
 /**
  * One page of any source the TV's song select has (local, USDB, mixed, favorites, recently played, a playlist): all
  * of it without a query, else the songs matching it, filtered and sorted like the song select does it. Without a sort
@@ -147,7 +159,7 @@ export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResu
   }
   const matches = matchAll(sortSongs(all, sort), predicates);
   // Like the song select: a song both on this computer and on USDB shows once.
-  const entries = pool === "mixed" ? groupVersions(matches).visible : matches;
+  const entries = pool === "mixed" ? mixedVersions(matches) : matches;
   return {
     total: entries.length,
     songs: entries.slice(input.offset, input.offset + input.limit).map((entry) => row(entry.ref, entry)),
@@ -155,7 +167,12 @@ export function pageLibrary(userId: string, input: LibraryPage): LibraryPageResu
       ? {
           sort,
           sorts: sorts.map((value) => ({ value, label: t(`sing.sort.${value}`) })),
-          fields: filterFields(all).map((field) => ({ ...field, value: filterValue(filters, field.id) })),
+          fields: filterFields(all).map((field) => ({
+            ...field,
+            // A phone couldn't send a longer value back.
+            options: field.options.filter((option) => option.value.length <= LIBRARY_FILTER_MAX_LENGTH),
+            value: filterValue(filters, field.id),
+          })),
         }
       : {}),
   };

@@ -53,3 +53,19 @@ export const seatedLineup = (lineup: Lineup, singers: (Singer | undefined)[]): L
 
 /** The singers to prefill for the next songs: who sang where, not their duet parts. */
 export const carriedLineup = (lineup: Lineup): Lineup => lineup.map((slot) => slot && { id: slot.id, kind: slot.kind });
+
+/**
+ * Singers picked for one song, with the remembered ones in the spots left on "Automatic", as they are when it plays.
+ * A remembered named singer who was picked for another spot sings there only.
+ */
+export function withCarry(picks: Lineup, carry: Lineup): Lineup {
+  const taken = new Set(picks.flatMap((slot) => (slot && slot.id !== "guest" ? [slot.id] : [])));
+  return Array.from({ length: Math.max(picks.length, carry.length) }, (_, index) => {
+    const remembered = carry[index];
+    return picks[index] ?? (remembered && !taken.has(remembered.id) ? remembered : undefined);
+  });
+}
+
+/** The picks after a change made to `withCarry(picks, carry)`: what was picked, plus every spot the change touched. */
+export const picksAfter = (picks: Lineup, before: Lineup, after: Lineup): Lineup =>
+  after.map((slot, index) => (picks[index] || slot !== before[index] ? slot : undefined));

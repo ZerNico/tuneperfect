@@ -7,7 +7,16 @@ import type { LibraryEntry, SongRef } from "~/lib/library/types";
 import { phoneMics } from "~/lib/phone-mic";
 import { type Spot, singerSpots, spotSelection } from "~/lib/phone-mic/spots";
 import { lobbyQueryOptions, queryDataOr } from "~/lib/queries";
-import { assignSinger, type Lineup, resolveLineup, seatedLineup, type Singer, singerId } from "~/lib/queue/lineup";
+import {
+  assignSinger,
+  type Lineup,
+  picksAfter,
+  resolveLineup,
+  seatedLineup,
+  type Singer,
+  singerId,
+  withCarry,
+} from "~/lib/queue/lineup";
 import { createQueueSession, type QueueItem } from "~/lib/queue/session";
 import type { ApiUser, User } from "~/lib/types";
 import { type Song, voiceCount } from "~/lib/ultrastar/song";
@@ -104,7 +113,7 @@ const voiceLimit = (lineup: Lineup, voices: number | undefined) =>
   voices ?? Math.max(1, ...lineup.map((slot) => (slot?.voice ?? 0) + 1));
 
 function lineupFor(item: QueueItem, song = chart(item)) {
-  const lineup = item.lineup ?? session.state().carry;
+  const lineup = session.lineupOf(item, session.state().carry);
   const spots = singerSpots();
   const singers = resolveLineup(lineup, spots, users(), voiceLimit(lineup, knownVoices(item, song)));
   const players = singers.flatMap((singer, index) => {
@@ -175,9 +184,10 @@ function volunteer(item: QueueItem, player: ApiUser, sing: boolean, voice: numbe
 }
 
 /**
- * The singers a phone picked with a request, checked like `assign`: `picks` by spot (full control, `null` keeps the
- * usual singer there), `sing` seats the requester like `volunteer`. Undefined when nothing was picked, false when a
- * pick isn't valid. With no free spot left, the song is still queued.
+ * The singers a phone picked with a request, checked like `assign`: `picks` by spot (full control, `null` leaves the
+ * spot on the remembered singers), `sing` seats the requester like `volunteer`. Only the picks are kept, added to those
+ * of an earlier request for the song. Undefined when nothing was picked, false when a pick isn't valid. With no free
+ * spot left, the song is still queued.
  */
 function requestLineup(
   ref: SongRef,
@@ -185,11 +195,12 @@ function requestLineup(
   picks: ({ player: string; voice?: number } | null)[] = [],
   sing = false,
 ): Lineup | undefined | false {
+  if (!picks.some(Boolean) && !sing) return;
   const entry = libraryStore.resolve(ref);
   const voices = entry?.local ? voiceCount(entry.local) : undefined;
   const spots = singerSpots();
-  const carry = session.state().carry;
-  let lineup: Lineup | undefined;
+  const carry = session.remembered();
+  let chosen: Lineup = session.requestFor(currentSongId(ref))?.lineup ?? [];
   for (const [index, choice] of picks.entries()) {
     if (!choice) continue;
     const spot = spots[index];
@@ -198,14 +209,15 @@ function requestLineup(
     const pick = checkedPick(spot, { player, voice: choice.voice ?? 0 }, voices);
     if (!pick) return false;
     if (choice.voice === undefined) pick.voice = undefined;
-    const base = lineup ?? seatedLineup(carry, resolveLineup(carry, spots, users(), voiceLimit(carry, voices)));
-    lineup = assignSinger(base, index, spot, pick);
+    chosen = assignSinger(chosen, index, spot, pick);
   }
   if (sing) {
-    const from = lineup ?? carry;
-    lineup = seatSelf(from, requester, true, undefined, voiceLimit(from, voices)) ?? lineup;
+    // A free spot is one neither picked nor taken by a remembered singer.
+    const before = withCarry(chosen, carry);
+    const after = seatSelf(before, requester, true, undefined, voiceLimit(before, voices));
+    if (after) chosen = picksAfter(chosen, before, after);
   }
-  return lineup;
+  return chosen.some(Boolean) ? chosen : undefined;
 }
 
 export const queueStore = {

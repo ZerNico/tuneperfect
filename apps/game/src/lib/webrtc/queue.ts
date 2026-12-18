@@ -51,7 +51,8 @@ function singersOf(item: QueueItem, full: boolean, spots: number) {
     custom: !!item.lineup,
     singers: Array.from({ length: Math.min(spots, 4) }, (_, index) => {
       const singer = singers[index];
-      if (!singer) return null;
+      // Phones without full control see who was picked, not the remembered singers in the other spots.
+      if (!singer || (!full && item.picked && !item.lineup?.[index])) return null;
       return {
         ...(full ? { id: singerId(singer.player) } : {}),
         name: singer.player.username ?? t("lobby.unknownPlayer"),

@@ -453,4 +453,59 @@ describe("singers picked from phones", () => {
     flush();
     expect(rowOf(0)).toMatchObject({ lineup: request.lineup, phoneLineup: true });
   });
+
+  it("leaves the spots nobody picked to whoever is remembered when the song comes up", () => {
+    queueStore.begin("Test", [], "/sing");
+    queueStore.remember([{ id: "local:room", kind: "wired" }]);
+    flush();
+    expect(dispatchQueue("guest", { type: "request", songId: song.hash, sing: true }).ok).toBe(true);
+    flush();
+    const ids = () => queueStore.lineupFor(rowOf(0)).singers.map((singer) => singer && singer.player.id);
+    expect(ids()).toEqual(["room", "guest"]);
+    queueStore.remember([]);
+    flush();
+    expect(ids()).toEqual([undefined, "guest"]);
+  });
+
+  it("unseats a requester who withdraws while someone else still wants the song", () => {
+    queueStore.begin("Test", [], "/sing");
+    setRequestMode("approval");
+    flush();
+    expect(dispatchQueue("guest", { type: "request", songId: song.hash, sing: true }).ok).toBe(true);
+    expect(dispatchQueue("other", { type: "request", songId: song.hash }).ok).toBe(true);
+    flush();
+    const request = queueStore.state().requests[0]!;
+    expect(request.lineup).toEqual([undefined, { id: "user:guest", kind: "phone" }]);
+    expect(dispatchQueue("guest", { type: "withdraw", id: request.id }).ok).toBe(true);
+    flush();
+    expect(queueStore.state().requests[0]!.lineup).toBeUndefined();
+  });
+
+  it("seats a later requester who wants to sing an already requested song too", () => {
+    queueStore.begin("Test", [], "/sing");
+    setRequestMode("approval");
+    flush();
+    expect(dispatchQueue("guest", { type: "request", songId: song.hash, sing: true }).ok).toBe(true);
+    connected = false;
+    expect(dispatchQueue("other", { type: "request", songId: song.hash, sing: true }).ok).toBe(true);
+    flush();
+    expect(queueStore.state().requests[0]!.lineup).toEqual([
+      { id: "user:other", kind: "wired" },
+      { id: "user:guest", kind: "phone" },
+    ]);
+  });
+
+  it("keeps a row's picked singers when the TV swaps in another version of the song", () => {
+    queueStore.begin("Test", [], "/sing");
+    flush();
+    expect(
+      dispatchQueue("host", { type: "request", songId: song.hash, singers: [null, { player: "user:guest", voice: 1 }] })
+        .ok,
+    ).toBe(true);
+    flush();
+    expect(queueStore.replace(rowOf(0).id, copy(3))).toBe(true);
+    flush();
+    expect(rowOf(0)).toMatchObject({ lineup: [undefined, { id: "user:guest", kind: "phone" }], picked: true });
+    expect(rowOf(0).lineup![1]).not.toHaveProperty("voice");
+  });
 });
