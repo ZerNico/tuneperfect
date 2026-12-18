@@ -388,8 +388,8 @@ function SongCard(props: { songs: SongsExtra }) {
             title={picked().title}
             // The usual singers: queued by the TV, which shows it. Picked ones go with a request.
             onSubmit={(choice) =>
-              choice.singers
-                ? queue.act({ type: "request", songId: picked().hash, singers: choice.singers })
+              choice.singers || choice.sing
+                ? queue.act({ type: "request", songId: picked().hash, ...choice })
                 : addToQueue(picked().hash)
             }
             onClose={() => setAsking(undefined)}

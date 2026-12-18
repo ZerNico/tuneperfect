@@ -180,8 +180,9 @@ function Manager(props: { layer: number; playing: boolean; close: (action?: Choi
   function drop(index: number) {
     const id = picked();
     if (!id || index >= upcoming().length) return;
-    queueStore.moveTo(id, index);
     setPicked(undefined);
+    // Refused while a medley is first: the song stays where it was.
+    if (!queueStore.moveTo(id, index)) return;
     list.set(index + rowOffset());
     playSound("confirm");
   }

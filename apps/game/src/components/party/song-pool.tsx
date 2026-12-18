@@ -274,6 +274,8 @@ export function usePartyDraw() {
     const controller = new AbortController();
     current = controller;
     let songs: PartyPool["songs"] = [];
+    // Songs to download that didn't come: say so, not that the source is empty.
+    let online = false;
     try {
       // Cached entries are usable during an incremental sync. Only wait for a cold catalog.
       if (includesUsdb(source) && libraryStore.status() === "loading") {
@@ -282,7 +284,8 @@ export function usePartyDraw() {
         if (controller.signal.aborted) return;
       }
       const candidates = partyCandidates(libraryStore.entries(source), libraryStore.playable);
-      if (candidates.online.length) setLoading(true);
+      online = candidates.online.length > 0;
+      if (online) setLoading(true);
       songs = await drawPartySongs(candidates, count, libraryStore.load, controller.signal, failed);
     } catch (error) {
       console.warn("Could not prepare party songs", error);
@@ -294,7 +297,7 @@ export function usePartyDraw() {
     }
     if (controller.signal.aborted) return;
     if (!songs.length) {
-      notify({ message: emptyMessage(source), intent: "error" });
+      notify({ message: online ? t("songPool.empty") : emptyMessage(source), intent: "error" });
       return;
     }
     ready({ source, songs });

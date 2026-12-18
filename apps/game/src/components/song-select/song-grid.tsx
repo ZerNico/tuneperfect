@@ -175,11 +175,14 @@ export function SongGrid<T>(props: SongGridProps<T>) {
     if (index === props.selectedIndex) return cancelHover();
     if (hover?.index === index) return;
     cancelHover();
+    const song = props.items[index];
     hover = {
       index,
       timer: setTimeout(() => {
         hover = undefined;
-        select(index, "none");
+        // The results may have changed meanwhile: the song the pointer rested on, wherever it is now.
+        const now = props.items.indexOf(song!);
+        if (now >= 0) select(now, "none");
       }, HOVER_DELAY_MS),
     };
   };
