@@ -94,7 +94,9 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
           : await dialog.showOpenDialog(options);
         const file = result.canceled ? undefined : result.filePaths[0];
         if (!file) return null;
-        if ((await fsp.stat(file)).size > PLAYLIST_MAX_BYTES) throw new Error("This file is too big for a playlist");
+        const stat = await fsp.stat(file);
+        // A pipe or device would never finish reading.
+        if (!stat.isFile() || stat.size > PLAYLIST_MAX_BYTES) throw new Error("Not a readable playlist file");
         return { path: file, data: (await fsp.readFile(file)).toString("base64") };
       }),
     },

@@ -23,6 +23,7 @@ export type NavigationEvent = {
     | "song-search"
     | "song-filter"
     | "song-random"
+    | "playlist-import"
     | "page-up"
     | "page-down"
     | "previous-artist"

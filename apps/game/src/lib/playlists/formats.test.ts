@@ -209,6 +209,7 @@ describe("file names", () => {
     expect(sanitizeFileName("  ...hidden. ")).toBe("hidden");
     expect(sanitizeFileName("")).toBe("playlist");
     expect(sanitizeFileName("CON")).toBe("CON_playlist");
+    expect(sanitizeFileName("con.mix")).toBe("con.mix_playlist");
     expect(sanitizeFileName("Grün & Blau")).toBe("Grün & Blau");
   });
 });

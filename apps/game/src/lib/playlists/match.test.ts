@@ -68,6 +68,19 @@ describe("matchEntries", () => {
     expect(result.missing).toEqual([{ artist: "", title: "Missing Artist - Missing Song" }]);
   });
 
+  it("uses a folder holding several songs only through EXTINF", () => {
+    const flat = {
+      local: [local("/s/flat/Song.txt", "X", "Song"), local("/s/flat/Other.txt", "Y", "Other")],
+      usdb: [],
+    };
+    const entries = parseM3u("#EXTM3U\n#EXTINF:-1,Y - Other\n/s/flat/Other.mp3\n/s/flat/Unknown.mp3\n").map(
+      (entry) => ({ path: entry.path, song: entry.song }),
+    );
+    const result = matchEntries(entries, flat);
+    expect(result.found).toEqual([flat.local[1]!.ref]);
+    expect(result.missing).toHaveLength(1);
+  });
+
   it("finds nothing in an empty library", () => {
     const result = matchEntries([{ song: { artist: "A", title: "B" } }], { local: [], usdb: [] });
     expect(result).toEqual({ found: [], missing: [{ artist: "A", title: "B" }] });

@@ -33,9 +33,24 @@ import { libraryStore } from "~/stores/library";
 import { Dialog } from "./dialog";
 
 const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+/** The most songs read from one file, and the most missing ones listed. */
+const IMPORT_MAX_SONGS = 10_000;
+const MISSING_SHOWN = 100;
+// One import or export at a time: a phone pressing again while a dialog is open does nothing.
+let sharing = false;
+async function once<T>(run: () => Promise<T>): Promise<T | undefined> {
+  if (sharing) return;
+  sharing = true;
+  try {
+    return await run();
+  } finally {
+    sharing = false;
+  }
+}
 
 /** Saves a playlist as `.upl` (every song) or `.m3u8` (songs with a local file), as the user picks. */
-export async function exportPlaylist(playlist: Playlist) {
+export const exportPlaylist = (playlist: Playlist) => once(() => saveAs(playlist));
+async function saveAs(playlist: Playlist) {
   let path: string | null;
   try {
     path = await native.dialog.savePlaylist({ name: sanitizeFileName(playlist.name) });
@@ -94,7 +109,8 @@ function candidates(): { local: MatchCandidate[]; usdb: MatchCandidate[] } {
 }
 
 /** Reads a playlist file the user picks into a new playlist. Resolves with its id, if one was made. */
-export async function importPlaylist(): Promise<string | undefined> {
+export const importPlaylist = () => once(readPlaylist);
+async function readPlaylist(): Promise<string | undefined> {
   let file: { path: string; data: string } | null;
   try {
     file = await native.dialog.openPlaylist();
@@ -114,6 +130,7 @@ export async function importPlaylist(): Promise<string | undefined> {
     name = upl.name ?? baseName;
     entries = upl.songs.map((song) => ({ song }));
   }
+  entries = entries.slice(0, IMPORT_MAX_SONGS);
   if (!entries.length) {
     notify({ intent: "info", message: t("playlists.importEmpty") });
     return;
@@ -131,7 +148,9 @@ export async function importPlaylist(): Promise<string | undefined> {
     notify({ intent: "error", message: t("playlists.importFailed") });
     return;
   }
-  await showSummary({ name: title, found: result.found.length, total: entries.length, missing: result.missing });
+  // A song listed twice is in the playlist once.
+  const found = collectionsStore.playlist(id)?.songs.length ?? result.found.length;
+  await showSummary({ name: title, found, total: found + result.missing.length, missing: result.missing });
   return id;
 }
 
@@ -167,7 +186,7 @@ function ImportSummary(props: Summary & { layer: number; done: () => void }) {
       <Show when={props.missing.length}>
         <p class="text-lg font-bold text-yellow-300">{t("playlists.importMissing", { count: props.missing.length })}</p>
         <ul class="styled-scrollbars -mt-2 flex max-h-[30cqh] min-h-0 flex-col divide-y divide-white/15 overflow-y-auto pr-2">
-          <For each={props.missing}>
+          <For each={props.missing.slice(0, MISSING_SHOWN)}>
             {(song) => (
               <li class="truncate py-2 text-lg font-bold">
                 {song.artist ? `${song.artist} · ${song.title}` : song.title}

@@ -88,13 +88,17 @@ export function useQueueActions() {
       if (item.ref) libraryStore.markFailed(item.ref);
       notify({ message: t("game.songFailed"), intent: "error" });
     } finally {
-      busy = false;
-      if (!disposed) setLoading(false);
+      if (run === attempt) {
+        busy = false;
+        if (!disposed) setLoading(false);
+      }
     }
   }
   /** Back while a song loads on a screen that stays open (e.g. a playlist's editor back to the overview). */
   function cancel() {
     attempt++;
+    // Play works again right away: the stopped load finishes on its own.
+    busy = false;
     setLoading(false);
     if (starting) queueStore.cancelBegin();
   }

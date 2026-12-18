@@ -54,7 +54,7 @@ export function PlaylistOverview(props: {
       return {
         back: props.back,
         search: props.create,
-        random: props.importFile,
+        "playlist-import": props.importFile,
         filter: playlist?.songs.length ? () => props.play(playlist) : null,
         menu: playlist ? () => props.options(playlist) : null,
       };

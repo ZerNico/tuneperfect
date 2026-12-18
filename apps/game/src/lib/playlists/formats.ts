@@ -187,5 +187,6 @@ export function sanitizeFileName(name: string) {
     .replace(/^\.+|[. ]+$/g, "")
     .slice(0, 120)
     .trim();
-  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) || !clean ? `${clean}_playlist`.replace(/^_/, "") : clean;
+  // Windows reserves these names with any extension too ("con.upl", "con.foo.upl").
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(clean) || !clean ? `${clean}_playlist`.replace(/^_/, "") : clean;
 }

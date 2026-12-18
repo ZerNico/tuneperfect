@@ -85,7 +85,8 @@ const KEY_MAPPINGS = new Map<string, Action[]>([
   ["Shift+ArrowRight", ["next-artist"]],
   ["F3", ["search"]],
   ["F4", ["filter"]],
-  ["F5", ["random"]],
+  // Import on the playlists overview: its own action, so phones never get it as their dice button.
+  ["F5", ["random", "playlist-import"]],
   ["F6", ["sort-left", "filter-left", "zoom-out"]],
   ["F7", ["sort-right", "filter-right", "zoom-in"]],
   ["F1", ["joker-1"]],
@@ -108,7 +109,7 @@ const GAMEPAD_MAPPINGS = new Map<GamepadButton, Action[]>([
   ["A", ["confirm"]],
   ["RS", ["favorite"]],
   ["START", ["menu"]],
-  ["SELECT", ["random"]],
+  ["SELECT", ["random", "playlist-import"]],
   ["Y", ["filter"]],
   ["X", ["search", "skip", "clear"]],
   ["LB", ["library", "filter-left", "zoom-out", "joker-1", "instrumental"]],

@@ -29,6 +29,15 @@ export const songMatchKey = (song: PlaylistSong) =>
 
 const pathKey = (path: string) => normalizePath(path).normalize("NFC");
 
+function onlyBy<T>(items: readonly T[], key: (item: T) => string | undefined) {
+  const map = new Map<string, T | null>();
+  for (const item of items) {
+    const k = key(item);
+    if (k !== undefined) map.set(k, map.has(k) ? null : item);
+  }
+  return new Map([...map].filter((entry): entry is [string, T] => entry[1] !== null));
+}
+
 function firstBy<T>(items: readonly T[], key: (item: T) => string | undefined) {
   const map = new Map<string, T>();
   for (const item of items) {
@@ -59,8 +68,9 @@ export function matchEntries(
   const local = library.local.filter((item) => item.local);
   const byTxt = firstBy(local, (item) => pathKey(item.local!.txtPath));
   const byTxtLower = firstBy(local, (item) => pathKey(item.local!.txtPath).toLowerCase());
-  const byDir = firstBy(local, (item) => pathKey(item.local!.songDir));
-  const byDirLower = firstBy(local, (item) => pathKey(item.local!.songDir).toLowerCase());
+  // A folder only names a song when it holds just one (not a flat folder, or a song and its duet version).
+  const byDir = onlyBy(local, (item) => pathKey(item.local!.songDir));
+  const byDirLower = onlyBy(local, (item) => pathKey(item.local!.songDir).toLowerCase());
   const byLocalName = firstBy(library.local, songMatchKey);
   const byUsdbName = firstBy(library.usdb, songMatchKey);
 
