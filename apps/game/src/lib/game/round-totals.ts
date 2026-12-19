@@ -10,6 +10,14 @@ export interface PlayerResult {
   stats: PlayerStats;
 }
 
+/** Each song is worth the same, even across different voices. Round only after summing the medley. */
+export function songPoints(result: RoundSongResult, slot: number): number {
+  const voiceIndex = result.song.players[slot]?.voice;
+  const voice = voiceIndex === undefined ? undefined : result.song.song.voices[voiceIndex];
+  const score = result.scores[slot];
+  return voice && score ? getSongScore(score, getMaxScore(voice)) : 0;
+}
+
 /** Only single, full-length songs count for highscores. */
 export function tracksHighscore(results: readonly RoundSongResult[]): boolean {
   const first = results[0];
@@ -52,11 +60,7 @@ export function calculatePlayerResults(results: readonly RoundSongResult[]): Pla
           stats.phrasesTotal += songStats.phrasesTotal;
         }
 
-        const voiceIndex = result.song.players[index]?.voice;
-        const voice = voiceIndex === undefined ? undefined : result.song.song.voices[voiceIndex];
-        if (!voice) continue;
-
-        score += getSongScore(result.scores[index] ?? { normal: 0, golden: 0, bonus: 0 }, getMaxScore(voice));
+        score += songPoints(result, index);
       }
 
       const total = Math.floor(score);

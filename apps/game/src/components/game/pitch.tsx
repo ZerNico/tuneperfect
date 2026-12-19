@@ -1,14 +1,17 @@
-import { createMemo, For } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, For, onSettled, Show } from "solid-js";
 
 import { cn } from "~/lib/cn";
+import { effectsEnabled } from "~/lib/fx";
 import { useGame } from "~/lib/game/game-context";
 import { noteRow, sungNoteRow } from "~/lib/game/note-rows";
 import { type ProcessedBeat, usePlayer } from "~/lib/game/player-context";
 import { addProcessedBeat, type ProcessedNoteGroup } from "~/lib/game/processed-notes";
+import { beatToMsWithoutGap } from "~/lib/ultrastar/bpm";
 import type { Note } from "~/lib/ultrastar/note";
 import type { Phrase } from "~/lib/ultrastar/phrase";
 
 import NoteBar from "./note-bar";
+import { createNoteParticles } from "./note-particles";
 import SungFill from "./sung-fill";
 
 export default function Pitch() {
@@ -145,6 +148,67 @@ export default function Pitch() {
           )}
         </For>
       </div>
+      <Show when={effectsEnabled()}>
+        <PitchParticles group={groupedProcessedBeats().at(-1)} columns={columnCount()} rows={rowCount()} />
+      </Show>
+    </div>
+  );
+}
+
+function PitchParticles(props: { group?: ProcessedNoteGroup; columns: number; rows: number }) {
+  let area!: HTMLDivElement;
+  const [size, setSize] = createSignal({ width: 0, height: 0 });
+  onSettled(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  });
+  const game = useGame();
+  const player = usePlayer();
+  const particles = createNoteParticles();
+  let firstBeat = 0;
+  let run: number | undefined;
+  createRenderEffect(
+    () => ({
+      now: game.ms(),
+      beat: player.delayedBeat(),
+      scored: player.scoredBeat(),
+      song: game.song(),
+      group: props.group,
+      row: size().height / props.rows,
+      column: size().width / props.columns,
+    }),
+    ({ now, beat, scored, song, group, row, column }) => {
+      if (
+        song &&
+        group &&
+        row &&
+        column &&
+        group.midiNote === group.note.midiNote &&
+        scored === group.beat + group.length - 1
+      ) {
+        if (group.beat !== run) {
+          run = group.beat;
+          firstBeat = beat;
+        }
+        const x = (group.column - 1) * column;
+        const y = (group.row - 0.5) * row;
+        const width = group.length * column;
+        const height = 2 * row;
+        const progress = Math.min(1, Math.max(0, (beat - firstBeat) / group.length));
+        particles.trail(now, group.note, x + row * 0.3 + progress * Math.max(0, width - row), y, height);
+        // The last scored beat is still being drawn. Let the fill land before lifting off it.
+        const beatMs = beatToMsWithoutGap(song, 1);
+        particles.finish(now + Math.min(beatMs, 120), { x, y, width, height }, group, group.length * beatMs);
+      }
+      particles.draw(now);
+    },
+  );
+  return (
+    <div ref={area} class="pointer-events-none relative col-start-1 row-start-1">
+      {particles.layer}
     </div>
   );
 }

@@ -11,20 +11,18 @@ import { cn } from "~/lib/cn";
 import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
 import { t } from "~/lib/i18n";
+import { coverTransition } from "~/lib/round-transition";
 import { playSound, type SoundName } from "~/lib/sound";
 import type { TierId } from "~/lib/utils/score";
 import { isPartyRound, useRoundActions } from "~/stores/round";
 
 // Reveal timeline
-const FILL_MS = 4000;
+const ENTRANCE_MS = 420;
 /** A tick every time the bars cover this share of the way, so ticks slow down as the bars do. */
 const TICK_STEP = 0.025;
 const TIER_DELAY_MS = 350;
 const STATS_DELAY_MS = 900;
 const DONE_DELAY_MS = 600;
-
-/** Fast start, long slow finish: the last points build suspense. */
-const easeOutCubic = (progress: number) => 1 - (1 - progress) ** 3;
 
 const RANK_SOUNDS: Record<TierId, SoundName> = {
   d: "tierD",
@@ -100,17 +98,18 @@ export default function ScoreScreen() {
     setStatsShown(false);
     setDone(false);
 
-    if (!effectsEnabledNow()) {
+    const race = round.race();
+    if (!effectsEnabledNow() || !race.duration) {
       finish();
       return;
     }
 
-    // One clock for every bar, so all players rise together.
-    const startTime = performance.now();
+    // Let the players reach their lanes before the first points land.
+    const startTime = performance.now() + ENTRANCE_MS;
     let lastTick = 0;
     const step = (now: number) => {
-      const progress = Math.min((now - startTime) / FILL_MS, 1);
-      const eased = easeOutCubic(progress);
+      const progress = Math.min(Math.max(0, now - startTime) / race.duration, 1);
+      const eased = race.progress(progress);
       setFill(eased);
 
       if (eased - lastTick >= TICK_STEP) {
@@ -153,7 +152,31 @@ export default function ScoreScreen() {
   return (
     <Layout
       intent="secondary"
-      header={<TitleBar title={t("score.title")} />}
+      header={
+        <div class="flex items-center justify-between gap-8">
+          <TitleBar title={t("score.title")} />
+          <Show when={round.singleSong()}>
+            {(song) => (
+              <div class="flex min-w-0 items-center gap-3">
+                <div class="min-w-0 text-right font-bold">
+                  <div class="max-w-[42cqw] truncate text-xl">{song().title}</div>
+                  <div class="max-w-[42cqw] truncate text-sm text-white/65">{song().artist}</div>
+                </div>
+                <Show when={song().coverUrl}>
+                  {(cover) => (
+                    <img
+                      class="song-art size-12 rounded-[0.5cqw] object-cover"
+                      style={{ "--art": coverTransition(cover()) }}
+                      src={cover()}
+                      alt=""
+                    />
+                  )}
+                </Show>
+              </div>
+            )}
+          </Show>
+        </div>
+      }
       footer={
         <div class="flex items-center justify-between gap-8">
           <div class="flex items-center gap-4">
@@ -187,12 +210,11 @@ export default function ScoreScreen() {
             {(result, index) => (
               <ScoreLane
                 result={result}
-                // One shared level rises for everyone and each bar stops at its own total, so bars
-                // climb side by side and the winner only shows once the others have stopped.
-                shownScore={Math.min(result.total, round.topScore() * fill())}
+                shownScore={round.race().scoreAt(index(), fill())}
                 maxScore={round.maxScore()}
                 size={laneSize()}
                 index={index()}
+                slot={round.race().slots[index()]!}
                 tierRevealed={tiersShown() > index()}
                 statsRevealed={statsShown()}
                 newRecord={statsShown() && round.isNewRecord(result)}

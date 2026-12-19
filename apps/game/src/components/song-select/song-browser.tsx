@@ -447,6 +447,7 @@ export function SongBrowser<T extends SongLike>(props: SongBrowserProps<T>) {
                     coverUrl={props.coverOf(item)}
                     title={item.title}
                     emphasis={itemState().emphasis}
+                    selected={itemState().centred}
                     lazy={props.lazyCovers}
                   />
                 )}
