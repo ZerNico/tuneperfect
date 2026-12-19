@@ -80,6 +80,8 @@ export interface RoundSongResult {
   scores: Score[];
   stats: PlayerStats[];
   song: QueuedSong;
+  /** Cumulative raw score by chart beat per slot. Only used for the in-memory results replay. */
+  history?: { beat: number; raw: number }[][];
 }
 
 export interface RoundSettings {
@@ -164,30 +166,17 @@ export function useRoundActions() {
    * party modes don't count it as an unplayable song. */
   const abortRound = returnRound;
 
-  const endRound = (scores: Score[], stats: PlayerStats[]) => {
+  const endRound = (result: Omit<RoundSongResult, "song">, endMedley = false) => {
     const song = roundStore.settings()?.songs[0];
     if (!song) return;
 
-    roundStore.setResults((prev) => [...prev, { scores, stats, song }]);
-
-    const nextSong = roundStore.settings()?.songs[1];
-
-    if (nextSong) {
+    roundStore.setResults((prev) => [...prev, { ...result, song }]);
+    if (endMedley) {
+      roundStore.setSettings((prev) => (prev ? { ...prev, songs: prev.songs.slice(0, 1) } : prev));
+    } else if (roundStore.settings()?.songs[1]) {
       navigate({ to: "/game/next" });
-
       return;
     }
-
-    navigate({ to: "/game/score" });
-  };
-
-  const endMedley = (scores: Score[], stats: PlayerStats[]) => {
-    const song = roundStore.settings()?.songs[0];
-    if (!song) return;
-
-    roundStore.setResults((prev) => [...prev, { scores, stats, song }]);
-    roundStore.setSettings((prev) => (prev ? { ...prev, songs: prev.songs.slice(0, 1) } : prev));
-
     navigate({ to: "/game/score" });
   };
 
@@ -205,7 +194,6 @@ export function useRoundActions() {
   return {
     startRound,
     endRound,
-    endMedley,
     returnRound,
     failRound,
     abortRound,

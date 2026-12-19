@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import IconCrown from "~icons/ph/crown-fill";
 import IconSparkle from "~icons/ph/sparkle-fill";
 
@@ -23,6 +23,7 @@ interface ScoreLaneProps {
   size: LaneSize;
   /** Position in the list, for the staggered entrance. */
   index: number;
+  slot: number;
   tierRevealed: boolean;
   statsRevealed: boolean;
   newRecord: boolean;
@@ -54,11 +55,13 @@ const SPARKLES = [
 export default function ScoreLane(props: ScoreLaneProps) {
   const animate = () => !props.instant && effectsEnabled();
   const color = (shade: 400 | 700) => getColorVar(props.result.micColor, shade);
-  const fill = () => (props.maxScore > 0 ? (props.shownScore / props.maxScore) * 100 : 0);
+  const shown = createMemo(() => props.shownScore);
+  const fill = createMemo(() => (props.maxScore > 0 ? Math.max(0.03, shown() / props.maxScore) : 0.03));
+  const [trackWidth, setTrackWidth] = createSignal(0);
 
   const scoreText = () => (
     <span class={`inline-block leading-none text-display tabular-nums ${SCORE_TEXT[props.size]}`}>
-      {formatNumber(Math.floor(props.shownScore))}
+      {formatNumber(Math.floor(shown()))}
     </span>
   );
 
@@ -102,7 +105,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
   };
   // The crown and the new-record chip arrive later and can push the name's end to the right.
   createEffect(
-    () => [props.tierRevealed, props.winner, props.newRecord] as const,
+    () => [props.tierRevealed, props.winner, props.newRecord, trackWidth()] as const,
     ([tierRevealed]) => {
       if (!tierRevealed) return;
       const frame = requestAnimationFrame(placeRank);
@@ -110,7 +113,10 @@ export default function ScoreLane(props: ScoreLaneProps) {
     },
   );
   onSettled(() => {
-    const observer = new ResizeObserver(() => props.tierRevealed && placeRank());
+    // The name line spans the same width as the track. Only measure on resize, not on every tick.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setTrackWidth(entry.contentRect.width);
+    });
     if (nameLine) observer.observe(nameLine);
     return () => observer.disconnect();
   });
@@ -122,13 +128,13 @@ export default function ScoreLane(props: ScoreLaneProps) {
         class={cn("flex min-w-0 flex-col", {
           "gap-2": props.size !== "sm",
           "gap-1": props.size === "sm",
-          "animate-lane-in": animate(),
         })}
-        style={{ "animation-delay": `${props.index * 90}ms` }}
       >
         <div ref={nameLine} class={`relative flex min-w-0 shrink-0 items-center gap-3 ${NAME_LINE[props.size]}`}>
-          <Avatar user={props.result.player} class={AVATAR[props.size]} />
-          <span class="max-w-[14cqw] truncate font-bold">{props.result.player.username}</span>
+          <div class="singer flex min-w-0 items-center gap-3" style={{ "--singer": `singer-${props.slot}` }}>
+            <Avatar user={props.result.player} class={AVATAR[props.size]} />
+            <span class="max-w-[14cqw] truncate font-bold">{props.result.player.username}</span>
+          </div>
           <Show when={props.winner}>
             <IconCrown class={cn("shrink-0 text-yellow-300", { "animate-pop-in": animate() })} />
           </Show>
@@ -152,7 +158,10 @@ export default function ScoreLane(props: ScoreLaneProps) {
           </Show>
         </div>
 
-        <div class="relative" style={{ height: BAR_HEIGHT[props.size] }}>
+        <div
+          class={cn("relative", { "animate-lane-in": animate() })}
+          style={{ height: BAR_HEIGHT[props.size], "animation-delay": `${props.index * 60}ms` }}
+        >
           {/* Winner spotlight: a soft warm light behind the lane, strongest around the sticker and
               large enough to fade out long before its box ends. */}
           <div
@@ -160,7 +169,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
               "pointer-events-none absolute top-1/2 -z-10 h-[24cqw] w-[36cqw] -translate-1/2 bg-[radial-gradient(closest-side,rgb(253_224_71/0.26),rgb(253_224_71/0.08)_55%,transparent)] transition-opacity duration-700",
               { "opacity-0": !props.winner },
             )}
-            style={{ left: `calc(${Math.max(fill(), 3)}% + 3cqw)` }}
+            style={{ left: props.winner ? `calc(${fill() * 100}% + 3cqw)` : undefined }}
           />
 
           {/* Track and fill */}
@@ -174,7 +183,7 @@ export default function ScoreLane(props: ScoreLaneProps) {
             <div
               class="relative h-full overflow-hidden rounded-[0.8cqw]"
               style={{
-                transform: `translateX(${Math.max(fill(), 3) - 100}%)`,
+                transform: `translateX(${fill() * 100 - 100}%)`,
                 background: `linear-gradient(90deg, ${color(700)}, ${color(400)})`,
               }}
             >
@@ -189,16 +198,13 @@ export default function ScoreLane(props: ScoreLaneProps) {
             <div class="absolute inset-y-0 right-[5%] w-[0.25cqw] bg-yellow-300/70" />
           </div>
 
-          {/* Number and sticker ride on top. The number's box is as wide as the fill but never
-              narrower than the number, so it starts at the left and only moves once the fill
-              can carry it; the sticker always follows whichever ends further right. */}
-          <div class="absolute inset-0 flex items-center">
-            <div
-              class="flex h-full shrink-0 items-center justify-end px-4"
-              style={{ width: `${Math.max(fill(), 3)}%`, "min-width": "max-content" }}
-            >
-              {scoreText()}
-            </div>
+          {/* Ride the same edge with a transform instead of resizing a flex box every frame.
+              The number stays at the start until the fill is wide enough to carry it. */}
+          <div
+            class="absolute inset-y-0 left-0 flex w-max items-center"
+            style={{ transform: `translateX(max(0px, ${trackWidth() * fill()}px - 100%))` }}
+          >
+            <div class="flex h-full items-center px-4">{scoreText()}</div>
             <Show when={props.tierRevealed}>
               <div class="relative h-full w-0">
                 <div

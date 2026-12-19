@@ -23,6 +23,7 @@ import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/pho
 import { popup } from "~/lib/popup";
 import { lobbyQueryOptions } from "~/lib/queries";
 import { singerId } from "~/lib/queue/lineup";
+import { coverTransition } from "~/lib/round-transition";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
 import type { GuestUser, User } from "~/lib/types";
@@ -254,15 +255,11 @@ export default function PlayerSelectionScreen() {
       header={<TitleBar title={t("select.title")} onBack={onBack} />}
       footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
       background={
-        <Show when={!isMedley() && songs()[0]} fallback={<div />}>
-          {(song) => (
+        <Show when={!isMedley() && libraryStore.coverUrl(songs()[0])}>
+          {(cover) => (
             <div class="h-full w-full bg-black">
               {/* Blurred once as an image, not re-blurred every frame by a backdrop filter on top. */}
-              <img
-                class="h-full w-full scale-110 object-cover opacity-50 blur-2xl"
-                src={libraryStore.coverUrl(song()) ?? undefined}
-                alt={song().title}
-              />
+              <img class="h-full w-full scale-110 object-cover opacity-50 blur-2xl" src={cover()} alt="" />
             </div>
           )}
         </Show>
@@ -391,29 +388,36 @@ interface SongHeroProps {
 }
 
 function SongHero(props: SongHeroProps) {
+  const covers = createMemo(() => props.covers.filter(Boolean).slice(0, 3).toReversed());
   return (
     <div class="flex max-w-280 items-center justify-center gap-10 px-12">
-      <div
-        class="relative h-[17cqh] shrink-0"
-        style={{ width: `calc(17cqh + ${Math.min(props.covers.length - 1, 2) * 3}cqh)` }}
-      >
-        <For each={props.covers.slice(0, 3).toReversed()}>
-          {(cover, index) => (
-            <img
-              class="absolute top-0 aspect-square h-full rounded-[1.4cqw] object-cover"
-              style={{
-                left: `${(Math.min(props.covers.length, 3) - 1 - index()) * 3}cqh`,
-                transform: `rotate(${-4 + index() * 4}deg)`,
-              }}
-              src={cover}
-              alt=""
-            />
-          )}
-        </For>
-      </div>
-      <div class="flex min-w-0 flex-col gap-3">
+      <Show when={covers().length > 0}>
+        <div class="relative h-[17cqh] shrink-0" style={{ width: `calc(17cqh + ${(covers().length - 1) * 3}cqh)` }}>
+          <For each={covers()}>
+            {(cover, index) => (
+              <img
+                class="song-art absolute top-0 aspect-square h-full rounded-[1.4cqw] object-cover"
+                style={{
+                  "--art": props.covers.length === 1 ? coverTransition(cover) : "none",
+                  left: `${(covers().length - 1 - index()) * 3}cqh`,
+                  transform: covers().length > 1 ? `rotate(${-4 + index() * 4}deg)` : undefined,
+                }}
+                src={cover}
+                alt=""
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+      <div class={cn("flex min-w-0 flex-col gap-3", { "items-center text-center": !covers().length })}>
         <span class="text-xl font-bold text-white/80">{props.subtitle}</span>
-        <span class="line-clamp-2 pb-[0.1em] text-5xl leading-tight font-black tracking-tight">{props.title}</span>
+        <span
+          class={cn("line-clamp-2 pb-[0.1em] text-5xl leading-tight font-black tracking-tight", {
+            "song-heading": props.covers.length === 1,
+          })}
+        >
+          {props.title}
+        </span>
         {props.children}
       </div>
     </div>

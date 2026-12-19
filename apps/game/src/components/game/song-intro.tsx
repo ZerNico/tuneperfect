@@ -1,79 +1,69 @@
-import SlamText from "~/components/fx/slam-text";
+import { Show } from "solid-js";
+
 import TagChip from "~/components/fx/tag-chip";
 import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
+import { coverTransition } from "~/lib/round-transition";
 import { isLocalSong, type Song } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
 import { libraryStore } from "~/stores/library";
 
-// The card leaves with a diagonal wipe to the right.
-const CLIP_VISIBLE = "polygon(-20% 0, 120% 0, 120% 100%, 0% 100%)";
-const CLIP_HIDDEN = "polygon(100% 0, 120% 0, 120% 100%, 120% 100%)";
-
-/** Long titles step down a size, so most stay on one line and the rest wrap into two even ones. */
-const titleSize = (title: string) => (title.length <= 22 ? "text-8xl" : "text-7xl");
-
 interface SongIntroProps {
   song: Song;
   started: boolean;
-  /** The mode gradient (e.g. "gradient-sing"), as on the rest of the mode's screens. */
   gradient: string;
-  /** Palette name for the darker accent (chip segment), e.g. "teal". */
   accentColor: string;
 }
 
-/**
- * Title card shown while the song loads; wipes away once singing starts.
- * Entrances are delayed until the route's diagonal wipe has revealed the card.
- */
+/** The setup screen's cover and title move here together. Fade this layer off the already
+ * playing video, rather than holding playback for a second transition. */
 export default function SongIntro(props: SongIntroProps) {
-  const coverUrl = () => {
-    const song = props.song;
-    return libraryStore.coverUrl(song) ?? (isLocalSong(song) ? song.backgroundUrl : undefined) ?? undefined;
-  };
-
+  const coverUrl = () => libraryStore.coverUrl(props.song) ?? undefined;
+  const art = () => coverUrl() || (isLocalSong(props.song) && props.song.backgroundUrl);
   return (
     <div
-      class={cn("absolute inset-0 z-2 overflow-hidden bg-black", {
-        "pointer-events-none": props.started,
-        "transition-[clip-path] duration-700 ease-in": effectsEnabled(),
-        "transition-opacity duration-1000": !effectsEnabled(),
-        "opacity-0": props.started && !effectsEnabled(),
+      class={cn("absolute inset-0 z-2 flex items-center justify-center overflow-hidden bg-black", {
+        "transition-[opacity,visibility] duration-400 ease-out": effectsEnabled(),
+        "pointer-events-none invisible opacity-0": props.started,
       })}
-      style={{
-        "clip-path": effectsEnabled() ? (props.started ? CLIP_HIDDEN : CLIP_VISIBLE) : undefined,
-      }}
     >
-      <img
-        class="absolute inset-0 block h-full w-full scale-110 transform object-cover opacity-60 blur-xl"
-        src={coverUrl()}
-        alt=""
-      />
-      <div
-        class="absolute inset-0 bg-halftone opacity-20"
-        style={{ "--fx-color": "white", "mask-image": "linear-gradient(to top, black, transparent 50%)" }}
-      />
-      {/* The chip sits above the title on the band, like always. The band keeps its height for a one-line title and
-          grows when a long one wraps. The title's bottom padding keeps its descenders inside the line clamp. */}
-      <div class="relative flex h-full w-full items-center">
-        <div class="relative flex min-h-[14cqw] w-full flex-col items-center justify-center gap-[1.2cqw] px-[4cqw] py-[2cqw]">
-          <div
-            class={`absolute inset-0 origin-left animate-band-in bg-linear-to-r [animation-delay:400ms] ${props.gradient}`}
-          />
-          <SlamText trigger={props.song.hash} class="relative text-2xl [animation-delay:500ms]">
-            <TagChip
-              label={t("game.nowSinging")}
-              accent={<span class="block max-w-120 truncate">{props.song.artist}</span>}
-              accentColor={getColorVar(props.accentColor, 700)}
+      <div class={cn("absolute inset-0 bg-linear-to-br opacity-25", props.gradient)} />
+      <Show when={art()}>
+        {(url) => (
+          <img class="absolute inset-0 size-full scale-110 object-cover opacity-45 blur-2xl" src={url()} alt="" />
+        )}
+      </Show>
+      <div class="relative flex max-w-[88cqw] items-center gap-[3cqw]">
+        <Show when={coverUrl()}>
+          {(cover) => (
+            <img
+              class="song-art size-[19cqw] shrink-0 rounded-[1.4cqw] object-cover"
+              style={{ "--art": coverTransition(cover()) }}
+              src={cover()}
+              alt=""
             />
-          </SlamText>
-          <SlamText
-            trigger={props.song.hash}
-            class={`relative line-clamp-2 max-w-320 pb-[0.08em] text-center leading-[1.1] text-display text-balance text-white [animation-delay:650ms] ${titleSize(props.song.title)}`}
+          )}
+        </Show>
+        <div
+          class={cn("flex min-w-0 flex-col items-start gap-[1cqw]", {
+            "items-center text-center": !coverUrl(),
+          })}
+        >
+          <TagChip
+            class="text-xl"
+            label={t("game.nowSinging")}
+            accent={<span class="block max-w-[42cqw] truncate">{props.song.artist}</span>}
+            accentColor={getColorVar(props.accentColor, 700)}
+          />
+          <span
+            class={cn("song-heading line-clamp-2 pb-[0.1em] leading-[1.1] font-black tracking-tight text-balance", {
+              "text-8xl": props.song.title.length <= 22,
+              "text-7xl": props.song.title.length > 22,
+            })}
           >
             {props.song.title}
-          </SlamText>
+          </span>
         </div>
       </div>
     </div>

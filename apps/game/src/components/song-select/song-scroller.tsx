@@ -23,6 +23,7 @@ const ITEM_WIDTH = 0.12;
 const MAX_SCALE = 1.3;
 
 export interface ScrollerItemState {
+  centred: boolean;
   scale: number;
   /** 0 at rest, 1 when centred. */
   emphasis: number;
@@ -462,6 +463,7 @@ export function SongScroller<T>(props: SongScrollerProps<T>) {
           const position = createMemo(() => visible().position);
           const t = () => itemTransforms().get(position()) ?? { x: 0, scale: 1, offset: 0 };
           const state = () => ({
+            centred: position() === currentPosition(),
             scale: t().scale,
             emphasis: (t().scale - 1) / (MAX_SCALE - 1),
             offset: t().offset,

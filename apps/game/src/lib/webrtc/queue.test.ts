@@ -106,7 +106,7 @@ it("a phone-picked queue plays one full song per results screen and rechecks off
     expect(roundStore.settings()?.queueItemId === queueStore.state().current?.id).toBe(true);
     expect(roundStore.settings()?.songs).toMatchObject([{ mode: "single", length: "full", players: [{ voice: 1 }] }]);
     expect(roundStore.settings()?.returnTo).toEqual(origin);
-    round.endRound([], []);
+    round.endRound({ scores: [], stats: [] });
     flush();
     expect(navigate).toHaveBeenLastCalledWith({ to: "/game/score" });
     expect(roundStore.results()).toHaveLength(1);
@@ -125,7 +125,7 @@ it("a phone-picked queue plays one full song per results screen and rechecks off
     expect(queueStore.count()).toBe(1);
     // The TV's own pick is remembered and prefills the next song's selection.
     expect(queueStore.lineupFor(queueStore.next()!).players.map(({ player }) => player.id)).toEqual(["guest"]);
-    round.endRound([], []);
+    round.endRound({ scores: [], stats: [] });
     flush();
     connected = false;
     await queue.next();
@@ -174,12 +174,12 @@ it("shares a queued medley as one round, with one lineup and no paths or individ
       ["medley", "short", 1],
     ]);
     expect(queueStore.count()).toBe(1);
-    round.endRound([], []);
+    round.endRound({ scores: [], stats: [] });
     flush();
     expect(navigate).toHaveBeenLastCalledWith({ to: "/game/next" });
     roundStore.setSettings((prev) => prev && { ...prev, songs: prev.songs.slice(1) });
     flush();
-    round.endRound([], []);
+    round.endRound({ scores: [], stats: [] });
     flush();
     expect(navigate).toHaveBeenLastCalledWith({ to: "/game/score" });
     expect(roundStore.settings()?.queueItemId === queueStore.state().current?.id).toBe(true);

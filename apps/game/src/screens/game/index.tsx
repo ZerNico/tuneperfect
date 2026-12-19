@@ -122,7 +122,7 @@ export default function GameScreen() {
   });
 
   onSettled(() => {
-    // Long enough for the intro card to play out after the route wipe.
+    // Keep the title readable during loading without delaying short rounds.
     const startTimeout = roundSong()?.length === "full" ? 3000 : 1600;
     const timer = setTimeout(() => setReady(true), startTimeout);
     const deadline = setTimeout(() => setWaitExpired(true), startTimeout + 5000);
@@ -145,32 +145,14 @@ export default function GameScreen() {
     // The last notes are scored once the mics' delay has passed: `finish` resolves with the final
     // result (or nothing once the screen was left).
     void finish().then((final) => {
-      if (final) endOnce(() => roundActions.endRound(final.scores, final.stats));
+      if (final) endOnce(() => roundActions.endRound(final));
     });
   };
 
   // From the pause menu: the round ends after the menu's own handling of the press.
-  const handleNext = () => {
-    queueMicrotask(() =>
-      endOnce(() => {
-        const current = result();
-        roundActions.endRound(current.scores, current.stats);
-      }),
-    );
-  };
-
-  const handleExit = () => {
-    queueMicrotask(() =>
-      endOnce(() => {
-        const current = result();
-        if (roundSong()?.mode === "medley") {
-          roundActions.endMedley(current.scores, current.stats);
-        } else {
-          roundActions.endRound(current.scores, current.stats);
-        }
-      }),
-    );
-  };
+  const handleNext = () => queueMicrotask(() => endOnce(() => roundActions.endRound(result())));
+  const handleExit = () =>
+    queueMicrotask(() => endOnce(() => roundActions.endRound(result(), roundSong()?.mode === "medley")));
 
   const gradient = () => {
     if (isPartyRound()) {
@@ -259,6 +241,9 @@ export default function GameScreen() {
                     />
                   </Show>
                 </div>
+
+                {/* Shade the names and scores over bright footage without dimming the middle of the stage. */}
+                <div class="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,black_0%,transparent_22%,transparent_74%,black_100%)] opacity-55" />
 
                 <div class="relative z-1 flex h-full grow flex-col">
                   <Lyrics

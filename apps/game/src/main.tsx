@@ -5,6 +5,7 @@ import { createRouter, RouterProvider } from "@tanstack/solid-router";
 import { RouteError } from "./components/route-error";
 import { native } from "./lib/native/client";
 import { initPostHog } from "./lib/posthog";
+import { roundTransition } from "./lib/round-transition";
 import { forwardConsole } from "./lib/utils/console";
 import { routeTree } from "./routeTree.gen";
 
@@ -24,8 +25,6 @@ window.addEventListener("unhandledrejection", (event) => {
 
 const posthogToken = import.meta.env.VITE_POSTHOG_TOKEN;
 if (posthogToken) void initPostHog(posthogToken);
-
-const WIPE_ROUTES = new Set(["/game", "/game/", "/game/score"]);
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,8 +48,7 @@ const router = createRouter({
   defaultPreload: false,
   defaultPreloadStaleTime: 0,
   defaultViewTransition: {
-    // Big moments (starting a song, its results) wipe in; everything else fades.
-    types: ({ toLocation }) => (WIPE_ROUTES.has(toLocation.pathname) ? ["wipe"] : ["fade"]),
+    types: ({ fromLocation, toLocation }) => roundTransition(fromLocation?.pathname, toLocation.pathname),
   },
 });
 

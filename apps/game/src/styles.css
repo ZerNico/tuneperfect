@@ -42,7 +42,6 @@
   --animate-glow-in: lyricFade 0.25s ease-out both;
   --animate-value-from-right: valueFromRight 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-value-from-left: valueFromLeft 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-band-in: bandIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
   --animate-flash: flash 0.6s ease-out both;
   --animate-title-in: titleIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-title-out: titleOut 0.1s ease-in forwards;
@@ -155,15 +154,6 @@
     to {
       opacity: 1;
       translate: 0 0;
-    }
-  }
-
-  @keyframes bandIn {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
     }
   }
 
@@ -850,24 +840,34 @@ body {
   pointer-events: auto;
 }
 
-/* Entering a song or its results: the new screen wipes in diagonally over the old one. */
-@keyframes wipe-in {
-  from {
-    clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%);
-  }
-  to {
-    clip-path: polygon(0 0, 120% 0, 100% 100%, -20% 100%);
+/* Name shared elements only for the relevant navigation. No extra stacking contexts while
+   playing, and a quick menu change never picks up a cover or player left on another screen. */
+html:active-view-transition-type(artwork) .song-art {
+  view-transition-name: var(--art);
+}
+
+html:active-view-transition-type(intro) .song-heading {
+  view-transition-name: song-heading;
+}
+
+html:active-view-transition-type(results) .singer {
+  view-transition-name: var(--singer);
+}
+
+html:active-view-transition-type(artwork),
+html:active-view-transition-type(results) {
+  &::view-transition-group(*) {
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.22, 0.75, 0.24, 1);
   }
 }
 
-html:active-view-transition-type(wipe) {
-  &::view-transition-old(root) {
-    animation: none;
-    z-index: 0;
-  }
+/* The names and avatars travel separately, so only the outgoing stage falls out of focus. */
+html:active-view-transition-type(results)::view-transition-old(root) {
+  animation: stage-out 420ms ease-out both;
+}
 
-  &::view-transition-new(root) {
-    animation: wipe-in 0.55s cubic-bezier(0.7, 0, 0.3, 1) both;
-    z-index: 1;
-  }
+@keyframes stage-out {
+  from { opacity: 1; filter: none; }
+  to { opacity: 0; filter: brightness(0.5) blur(8px); }
 }

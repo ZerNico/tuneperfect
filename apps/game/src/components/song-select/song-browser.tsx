@@ -643,6 +643,7 @@ export function SongBrowser(props: SongBrowserProps) {
                     coverUrl={libraryStore.coverUrl(versionOf(item))}
                     title={item.title}
                     emphasis={itemState().emphasis}
+                    selected={itemState().centred}
                     lazy={!!versionOf(item).online}
                     online={!!versionOf(item).online}
                     favorite={collectionsStore.favorite(versionOf(item).ref)}

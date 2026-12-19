@@ -19,6 +19,7 @@ import {
   tracksHighscore as countsForHighscores,
 } from "./round-totals";
 import { createResultSaver } from "./save-results";
+import { scoreRace } from "./score-race";
 
 export type { PlayerResult } from "./round-totals";
 
@@ -113,6 +114,14 @@ export function useRoundResults() {
 
   return {
     players,
+    singleSong: () =>
+      results().length === 1 && results()[0]?.song.mode === "single" ? results()[0]!.song.song : undefined,
+    race: createMemo(() =>
+      scoreRace(
+        results(),
+        players().map((player) => player.total),
+      ),
+    ),
     maxScore,
     topScore,
     tracksHighscore,

@@ -172,16 +172,22 @@ export function createGame(options: Accessor<CreateGameOptions>) {
   };
 
   /** This round's scores and stats so far, as plain copies (for the round history). */
-  const result = (): RoundResult => session?.result() ?? { scores: [], stats: [] };
+  const withHistory = (value: RoundResult) => ({
+    ...value,
+    history: players.map((_, index) => session?.player(index)?.scoreHistory() ?? []),
+  });
+  const result = () => withHistory(session?.result() ?? { scores: [], stats: [] });
 
   /**
    * Ends the round once the song is over: resolves with the final result once the mics' delay
    * tail is scored, or `undefined` if the screen was left in the meantime.
    */
-  const finish = (): Promise<RoundResult | undefined> => {
+  const finish = async () => {
+    if (!session) return result();
     // Where the media ended: the heard clock (behind it by the output latency) still has to get there.
     const endTime = options().songPlayerRef?.getCurrentTime();
-    return session?.finish({ endMs: endTime === undefined ? undefined : endTime * 1000 }) ?? Promise.resolve(result());
+    const final = await session.finish({ endMs: endTime === undefined ? undefined : endTime * 1000 });
+    return final && withHistory(final);
   };
 
   const pause = () => {
