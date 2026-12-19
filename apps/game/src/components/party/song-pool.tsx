@@ -82,6 +82,7 @@ export function usePartySource(initial?: SongPool, cells?: () => number) {
       if (status === "loading") return t("library.loading");
       if (status === "offline") return t("library.offline");
       if (status === "signed-out" || status === "disabled") return t("library.signedOut");
+      if (status === "error") return t("playlists.connectionError");
     }
     if (!total()) return emptyMessage(shown());
     return t("songPool.candidates", { local: formatNumber(local.length), online: formatNumber(online.length) });

@@ -178,7 +178,7 @@ export default function PlaylistsScreen() {
               : { intent: "info", message: t("playlists.allQueued") },
         );
     }
-    if (action === "browse") {
+    if (action === "browse" && now) {
       collectionsStore.setPool(playlistSource(playlist.id) as SongPool);
       void navigate({ to: "/sing" });
     }
