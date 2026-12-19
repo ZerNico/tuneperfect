@@ -56,6 +56,8 @@ export default function Button(props: ButtonProps) {
       selected={props.selected}
       pressed={pressed() && props.selected}
       gradient={props.gradient}
+      // Small buttons sit in rows next to each other: no ▶ marker overlapping the neighbour.
+      size={props.size}
       disabled={props.loading}
       onClick={() => props.onClick?.()}
       onMouseEnter={() => props.onMouseEnter?.()}

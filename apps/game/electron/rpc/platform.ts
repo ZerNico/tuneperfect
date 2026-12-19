@@ -4,6 +4,7 @@ import path from "node:path";
 import { app, dialog } from "electron";
 
 import type { UpdateInstallEvent } from "../../src/lib/native/contract";
+import { sanitizeFileName } from "../../src/lib/playlists/formats";
 import type { SongFolders } from "../song-folders";
 import type { JsonStores } from "../store";
 import { checkForUpdate, installUpdate } from "../updater";
@@ -24,8 +25,20 @@ const IMAGE_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
+const PLAYLIST_FILTERS = {
+  save: [
+    { name: "UltraStar Deluxe playlist", extensions: ["upl"] },
+    { name: "M3U8 playlist", extensions: ["m3u8"] },
+  ],
+  open: [{ name: "Playlists", extensions: ["upl", "m3u", "m3u8"] }],
+};
+/** Playlists are a few kilobytes. Anything this big isn't one. */
+const PLAYLIST_MAX_BYTES = 10 * 1024 * 1024;
+
 /** App and OS services: stores, dialogs, the window, updates, the YouTube embed host. */
 export function platformProcedures({ stores, songPaths, songFolders, youtubePlayerUrl, log }: PlatformDependencies) {
+  // The one path the renderer may write to: what the user just picked in the save dialog.
+  let savePath: string | undefined;
   return {
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
@@ -54,6 +67,37 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
         const type = file && IMAGE_TYPES[path.extname(file).toLowerCase()];
         if (!file || !type) return null;
         return `data:${type};base64,${(await fsp.readFile(file)).toString("base64")}`;
+      }),
+      savePlaylist: os.dialog.savePlaylist.handler(async ({ input, context }) => {
+        savePath = undefined;
+        const options: Electron.SaveDialogOptions = {
+          defaultPath: path.join(app.getPath("documents"), `${sanitizeFileName(input.name)}.upl`),
+          filters: PLAYLIST_FILTERS.save,
+          properties: ["showOverwriteConfirmation", "createDirectory"],
+        };
+        const result = context.window
+          ? await dialog.showSaveDialog(context.window, options)
+          : await dialog.showSaveDialog(options);
+        savePath = result.canceled ? undefined : result.filePath || undefined;
+        return savePath ?? null;
+      }),
+      writeSaved: os.dialog.writeSaved.handler(async ({ input }) => {
+        if (!savePath || input.path !== savePath)
+          throw new Error("Only the file picked in the save dialog can be written");
+        savePath = undefined;
+        await fsp.writeFile(input.path, input.contents, "utf8");
+      }),
+      openPlaylist: os.dialog.openPlaylist.handler(async ({ context }) => {
+        const options: Electron.OpenDialogOptions = { properties: ["openFile"], filters: PLAYLIST_FILTERS.open };
+        const result = context.window
+          ? await dialog.showOpenDialog(context.window, options)
+          : await dialog.showOpenDialog(options);
+        const file = result.canceled ? undefined : result.filePaths[0];
+        if (!file) return null;
+        const stat = await fsp.stat(file);
+        // A pipe or device would never finish reading.
+        if (!stat.isFile() || stat.size > PLAYLIST_MAX_BYTES) throw new Error("Not a readable playlist file");
+        return { path: file, data: (await fsp.readFile(file)).toString("base64") };
       }),
     },
     window: {

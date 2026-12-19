@@ -22,18 +22,27 @@ import IconSkipForward from "~icons/ph/skip-forward-bold";
 import IconSliders from "~icons/ph/sliders-horizontal-bold";
 import IconX from "~icons/ph/x-bold";
 
+import SectionHeading from "~/components/ui/section-heading";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
 
 type Icon = Component<{ class?: string }>;
 
+interface Extra {
+  action: NavAction;
+  icon: Icon;
+  label: () => string;
+  group?: "medley";
+}
+
 /** The game's other buttons, in the order they're offered, with the game's icons. Ones this app doesn't know are left out. */
-const EXTRAS: { action: NavAction; icon: Icon; label: () => string; group?: "medley" }[] = [
+const EXTRAS: Extra[] = [
   { action: "search", icon: IconMagnifyingGlass, label: () => t("remote.pad.search") },
   { action: "filter", icon: IconSliders, label: () => t("remote.pad.filter") },
   { action: "menu", icon: IconList, label: () => t("remote.pad.menu") },
-  { action: "random", icon: IconDice, label: () => t("remote.pad.random") },
+  // Named in full: next to "Random medley", a bare "Random" doesn't say it picks a song.
+  { action: "random", icon: IconDice, label: () => t("remote.pad.randomSong") },
   { action: "sort-left", icon: IconCaretLeftFill, label: () => t("remote.pad.sort") },
   { action: "sort-right", icon: IconCaretRightFill, label: () => t("remote.pad.sort") },
   { action: "filter-left", icon: IconCaretLeftFill, label: () => t("remote.pad.searchIn") },
@@ -42,7 +51,7 @@ const EXTRAS: { action: NavAction; icon: Icon; label: () => string; group?: "med
   { action: "remove-from-medley", icon: IconX, label: () => t("remote.pad.removeFromMedley"), group: "medley" },
   { action: "medley-up", icon: IconCaretUpFill, label: () => t("remote.pad.medleyUp"), group: "medley" },
   { action: "medley-down", icon: IconCaretDownFill, label: () => t("remote.pad.medleyDown"), group: "medley" },
-  { action: "start-random-medley", icon: IconShuffle, label: () => t("remote.pad.randomMedley"), group: "medley" },
+  { action: "start-random-medley", icon: IconShuffle, label: () => t("remote.pad.randomMedley") },
   { action: "zoom-out", icon: IconMinus, label: () => t("remote.pad.zoomOut") },
   { action: "zoom-in", icon: IconPlus, label: () => t("remote.pad.zoomIn") },
   { action: "joker-1", icon: IconDice, label: () => t("remote.pad.joker", { number: 1 }) },
@@ -52,6 +61,11 @@ const EXTRAS: { action: NavAction; icon: Icon; label: () => string; group?: "med
   { action: "clear", icon: IconArrowFatLeft, label: () => t("remote.pad.clear") },
 ];
 
+const BACK: Extra = { action: "back", icon: IconArrowLeft, label: () => t("remote.pad.back") };
+
+/** Sit in one row under the pad, next to Back, where the thumb finds them without looking. */
+const ROW_ACTIONS: ReadonlySet<NavAction> = new Set(["back", "menu", "random", "start-random-medley"]);
+
 /**
  * The game's own buttons, for players with full control: the ones the game's current screen
  * offers. A button stays in place while the game is on that screen, disabled while it does
@@ -60,7 +74,7 @@ const EXTRAS: { action: NavAction; icon: Icon; label: () => string; group?: "med
 export default function NavPad(props: {
   /** Actions offered elsewhere on the page (e.g. the song strip). */
   hidden?: ReadonlySet<NavAction>;
-  /** Shown right after Back (e.g. the song strip): below what stays in place, above what changes. */
+  /** Shown right after the row with Back (e.g. the song strip): below what stays in place, above what changes. */
   afterBack?: JSX.Element;
 }) {
   const remote = useRemote();
@@ -118,30 +132,37 @@ export default function NavPad(props: {
   };
 
   const hasPad = () => (["up", "down", "left", "right", "confirm"] as const).some(shows);
-  const extras = () => EXTRAS.filter((extra) => shows(extra.action));
+  const extras = () => EXTRAS.filter((extra) => shows(extra.action) && !ROW_ACTIONS.has(extra.action));
+  const row = (): Extra[] => [
+    ...(shows("back") ? [BACK] : []),
+    ...EXTRAS.filter((extra) => shows(extra.action) && ROW_ACTIONS.has(extra.action)),
+  ];
 
-  const extraButton = (extra: (typeof EXTRAS)[number], classes = "") => (
+  /** Four don't fit side by side with their labels: then the icon goes above the label. */
+  const stacked = () => row().length >= 4;
+
+  const extraButton = (extra: Extra, classes?: () => string) => (
     <button
       type="button"
       class={cn(
-        "flex h-12 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100",
-        classes,
+        "flex h-12 min-w-0 cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/8 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/12 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100",
+        classes?.(),
       )}
       disabled={!has(extra.action)}
       {...hold(extra.action)}
     >
       <extra.icon class="shrink-0" />
-      <span class="truncate">{extra.label()}</span>
+      <span class="line-clamp-2 text-center leading-tight">{extra.label()}</span>
     </button>
   );
 
   return (
     <Show
-      when={hasPad() || shows("back") || extras().length > 0}
+      when={hasPad() || row().length > 0 || extras().length > 0}
       fallback={<p class="text-center text-white/50">{t("remote.pad.nothing")}</p>}
     >
       {/* Held buttons: a finger sliding off one must not start dragging a surrounding sheet closed. */}
-      <div class="flex flex-col items-center gap-5" data-base-ui-swipe-ignore>
+      <div class="flex flex-col items-center gap-2" data-base-ui-swipe-ignore>
         <Show when={hasPad()}>
           {/* Missing directions keep their place, so the pad doesn't jump around between screens. */}
           <div class="grid grid-cols-3 gap-2">
@@ -170,31 +191,36 @@ export default function NavPad(props: {
           </div>
         </Show>
 
-        <Show when={shows("back")}>
-          <button
-            type="button"
-            class="flex h-12 w-full cursor-pointer touch-none items-center justify-center gap-1.5 rounded-[12px] bg-white/10 px-3 text-[15px] font-bold transition-[scale,background-color,opacity] select-none [-webkit-touch-callout:none] hover:bg-white/15 active:scale-[0.97] disabled:cursor-default disabled:opacity-35 disabled:active:scale-100"
-            disabled={!has("back")}
-            {...hold("back")}
-          >
-            <IconArrowLeft />
-            {t("remote.pad.back")}
-          </button>
+        {/* Equal widths, so each stays where it was on the screens that offer it. */}
+        <Show when={row().length > 0}>
+          <div class="flex w-full gap-2">
+            <For each={row()}>
+              {(extra) =>
+                extraButton(extra, () =>
+                  cn(
+                    "flex-1 basis-0 px-1.5 [&>svg]:text-lg",
+                    // Two-word labels ("Random medley") may take a second line under the icon.
+                    stacked() ? "h-auto min-h-14 flex-col gap-1 py-2 text-xs" : "h-11 text-sm",
+                  ),
+                )
+              }
+            </For>
+          </div>
         </Show>
         {/* Hidden while empty, so screens without extras don't get a gap. */}
         <div class="w-full empty:hidden">{props.afterBack}</div>
-        <div class="grid w-full grid-cols-2 gap-2">
+        <div class="grid w-full grid-cols-2 gap-2 empty:hidden">
           <For each={extras().filter((extra) => !extra.group)}>{(extra) => extraButton(extra)}</For>
         </div>
 
         {/* Under their own heading, so the buttons only need a short label. */}
         <Show when={extras().some((extra) => extra.group === "medley")}>
-          <section class="flex w-full flex-col gap-2">
-            <h3 class="text-xs font-bold tracking-[0.12em] text-white/50 uppercase">{t("remote.pad.medley")}</h3>
+          <section class="mt-3 flex w-full flex-col gap-2">
+            <SectionHeading level={3}>{t("remote.pad.medley")}</SectionHeading>
             <div class="grid grid-cols-2 gap-2">
               {/* An odd last one fills its row. */}
               <For each={extras().filter((extra) => extra.group === "medley")}>
-                {(extra) => extraButton(extra, "last:odd:col-span-2")}
+                {(extra) => extraButton(extra, () => "last:odd:col-span-2")}
               </For>
             </div>
           </section>

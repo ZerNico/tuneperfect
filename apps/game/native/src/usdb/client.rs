@@ -11,6 +11,8 @@ use crate::usdb::parser;
 
 const BASE_URL: &str = "https://usdb.animux.de";
 const SONGS_PER_PAGE: u32 = 100;
+// Amortize round trips on a cold sync without making concurrent requests to USDB.
+const FULL_PAGE_SIZE: u32 = 500;
 const MAX_SONG_ID: u32 = 100_000;
 /// Progress-bar estimate; the real total is unknown until pagination finishes.
 const ESTIMATED_CATALOG_SIZE: u32 = 27_000;
@@ -122,6 +124,7 @@ impl UsdbClient {
         let response = request
             .send()
             .await
+            .and_then(reqwest::Response::error_for_status)
             .map_err(|e| AppError::UsdbError(format!("{} failed: {}", what, e)))?;
         response
             .text()
@@ -176,7 +179,7 @@ impl UsdbClient {
         Ok(())
     }
 
-    /// Paginates through all USDB songs (100 per page, ordered by ID).
+    /// Paginates through the full catalog in ascending ID order.
     pub async fn fetch_all_songs(
         &self,
         on_progress: &UsdbProgressSink,
@@ -184,10 +187,12 @@ impl UsdbClient {
         self.ensure_logged_in()?;
 
         let url = format!("{}/index.php?link=list", BASE_URL);
-        let mut all_songs = Vec::new();
+        let mut all_songs: Vec<UsdbSearchEntry> =
+            Vec::with_capacity(ESTIMATED_CATALOG_SIZE as usize);
+        let mut page = Some((0, FULL_PAGE_SIZE));
 
-        for start in (0..MAX_SONG_ID).step_by(SONGS_PER_PAGE as usize) {
-            let limit_str = SONGS_PER_PAGE.to_string();
+        while let Some((start, limit)) = page {
+            let limit_str = limit.to_string();
             let start_str = start.to_string();
 
             let params = [
@@ -207,25 +212,23 @@ impl UsdbClient {
             self.check_page_error(&body)?;
 
             let batch = parser::parse_song_list(&body);
-            let batch_len = batch.len();
+            let batch_len = batch.len() as u32;
+            page = next_catalog_page(start, limit, batch_len)?;
+            if page.is_some_and(|(offset, _)| offset == start) {
+                continue; // Retry the same offset with the standard limit.
+            }
+            if let (Some(last), Some(first)) = (all_songs.last(), batch.first()) {
+                if first.song_id <= last.song_id {
+                    return Err(AppError::UsdbError("USDB repeated a catalog page".into()));
+                }
+            }
             all_songs.extend(batch);
-
-            log::info!(
-                "Fetched USDB catalog page: offset={}, got={}, total={}",
-                start,
-                batch_len,
-                all_songs.len()
-            );
 
             let fetched = all_songs.len() as u32;
             on_progress(UsdbSyncProgressEvent {
                 fetched,
                 total: ESTIMATED_CATALOG_SIZE.max(fetched),
             });
-
-            if batch_len < SONGS_PER_PAGE as usize {
-                break;
-            }
         }
 
         Ok(all_songs)
@@ -453,6 +456,57 @@ impl UsdbClient {
             return Err(AppError::UsdbError("Song not found".to_string()));
         }
         Ok(())
+    }
+}
+
+/// A short first page is not evidence that the whole catalog fits on it. If USDB
+/// clamps the requested size, use the actual row count as both offset and limit.
+fn next_catalog_page(start: u32, limit: u32, rows: u32) -> Result<Option<(u32, u32)>, AppError> {
+    if start == 0 && rows < SONGS_PER_PAGE && limit == FULL_PAGE_SIZE {
+        return Ok(Some((0, SONGS_PER_PAGE)));
+    }
+    // Fail closed rather than cache a tiny default page or request thousands of pages.
+    if (start == 0 && rows < SONGS_PER_PAGE) || rows > limit || start + rows > MAX_SONG_ID {
+        return Err(AppError::UsdbError(
+            "Unexpected USDB catalog page size".into(),
+        ));
+    }
+    Ok((start == 0 || rows == limit).then_some((start + rows, rows)))
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn full_sync_follows_actual_offsets_with_and_without_a_server_cap() {
+        for (cap, expected_requests) in [(500, 55), (100, 271), (250, 109)] {
+            let mut page = Some((0, FULL_PAGE_SIZE));
+            let mut fetched = 0;
+            let mut requests = 0;
+            while let Some((start, limit)) = page {
+                assert_eq!(start, fetched);
+                let rows = limit.min(cap).min(27_000 - start);
+                page = next_catalog_page(start, limit, rows).unwrap();
+                fetched += rows;
+                requests += 1;
+            }
+            assert_eq!(fetched, 27_000);
+            assert_eq!(requests, expected_requests);
+        }
+    }
+
+    #[test]
+    fn unsupported_limit_falls_back_once_and_never_accepts_an_empty_catalog() {
+        for rows in [0, 10, 50] {
+            assert_eq!(
+                next_catalog_page(0, FULL_PAGE_SIZE, rows).unwrap(),
+                Some((0, 100))
+            );
+        }
+        assert!(next_catalog_page(0, 100, 0).is_err());
+        assert_eq!(next_catalog_page(500, FULL_PAGE_SIZE, 37).unwrap(), None);
+        assert!(next_catalog_page(MAX_SONG_ID, 100, 1).is_err());
     }
 }
 

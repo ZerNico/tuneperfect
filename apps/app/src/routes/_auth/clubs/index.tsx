@@ -14,7 +14,10 @@ import QueryBoundary from "~/components/query-boundary";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
+import EmptyState from "~/components/ui/empty-state";
+import IconButton from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
+import SectionHeading from "~/components/ui/section-heading";
 import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
@@ -104,14 +107,9 @@ function ClubsIndexComponent() {
         action={
           // The empty state has its own button; one "create" on screen at a time.
           <Show when={hasClubs()}>
-            <button
-              type="button"
-              aria-label={t("clubs.create")}
-              class="gradient-accent flex size-11 cursor-pointer items-center justify-center rounded-[12px] text-xl transition-transform active:scale-95"
-              onClick={() => setCreateClubDialog(true)}
-            >
+            <IconButton intent="gradient" label={t("clubs.create")} onClick={() => setCreateClubDialog(true)}>
               <IconPlus />
-            </button>
+            </IconButton>
           </Show>
         }
       />
@@ -119,10 +117,8 @@ function ClubsIndexComponent() {
       {/* Invites are an extra: nothing while they load, and the clubs below don't wait for them. */}
       <QueryBoundary fallback={null} error={t("clubs.invitesLoadFailed")}>
         <Show when={invites().length > 0}>
-          <section class="mb-8 flex flex-col gap-2">
-            <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">
-              {t("clubs.invites")} · {invites().length}
-            </h2>
+          <section class="mb-6 flex flex-col gap-2">
+            <SectionHeading count={invites().length}>{t("clubs.invites")}</SectionHeading>
             <For each={invites()} keyed={(invite) => invite.clubId}>
               {(invite) => (
                 <div class="flex flex-col gap-3 rounded-[14px] bg-white/7 p-3">
@@ -156,22 +152,23 @@ function ClubsIndexComponent() {
         <Show
           when={clubsQuery.data.length > 0}
           fallback={
-            <div class="flex flex-col items-center gap-3 py-12 text-center">
-              <span class="gradient-accent flex size-16 items-center justify-center rounded-[18px] text-3xl">
-                <IconUsersThree />
-              </span>
-              <h2 class="mt-2 text-xl font-bold">{t("clubs.noClubs")}</h2>
-              <p class="max-w-xs text-white/60">{t("clubs.noClubsDescription")}</p>
-              <Button intent="gradient" class="mt-3" onClick={() => setCreateClubDialog(true)}>
-                <IconPlus />
-                {t("clubs.create")}
-              </Button>
-            </div>
+            <EmptyState
+              icon={<IconUsersThree />}
+              accent
+              title={t("clubs.noClubs")}
+              description={t("clubs.noClubsDescription")}
+              action={
+                <Button intent="gradient" onClick={() => setCreateClubDialog(true)}>
+                  <IconPlus />
+                  {t("clubs.create")}
+                </Button>
+              }
+            />
           }
         >
           <section class="flex flex-col gap-2">
             <Show when={invitesCount() > 0}>
-              <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">{t("clubs.yourClubs")}</h2>
+              <SectionHeading>{t("clubs.yourClubs")}</SectionHeading>
             </Show>
             <For each={clubsQuery.data}>
               {(club) => (

@@ -9,7 +9,6 @@ import { applyFolderChanges, uniqueSongs, unpackGroups } from "~/lib/ultrastar/l
 import { createRescanScheduler } from "~/lib/ultrastar/rescan-scheduler";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
-import { medleyStore } from "./medley";
 import { settings, updateSettings } from "./settings";
 
 const collator = new Intl.Collator();
@@ -138,7 +137,6 @@ function createSongsStore() {
         library.set(root, songs);
         touched = true;
       }
-      medleyStore.replace(changes.replaced);
     }
     // Written once: the latest rescan says which folders are missing.
     if (missing) setMissingRoots(missing);
@@ -215,6 +213,11 @@ function createSongsStore() {
 
   return {
     paths,
+    // CLI song folders are scanned but aren't saved in Settings.
+    hasSongFolders: () => {
+      version();
+      return wantedRoots.size > 0 || paths().length > 0;
+    },
     localSongs,
     addSongPath,
     removeSongPath,

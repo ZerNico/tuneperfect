@@ -4,6 +4,8 @@ import { createSignal, getOwner, onCleanup, runWithOwner } from "solid-js";
 interface PopupConfig {
   render: (resolve: (value: unknown) => void) => JSX.Element;
   modal?: boolean;
+  /** Glass panels supply their own contrast. Full-screen pickers need the stronger backdrop. */
+  backdrop?: "fullscreen" | "panel";
 }
 
 export interface PopupState {
@@ -26,7 +28,7 @@ function show<T>(config: PopupConfig): Promise<T | null> {
     const id = crypto.randomUUID();
     const state: PopupState = {
       id,
-      config: { modal: true, ...config },
+      config: { modal: true, backdrop: "fullscreen", ...config },
       resolve: (value) => {
         if (!open.delete(state)) return;
         setStack((current) => current.filter((popup) => popup !== state));

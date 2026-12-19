@@ -36,7 +36,7 @@ export default function Header() {
         }}
       />
       <header class="fixed top-0 right-0 left-0 z-10" style={{ "margin-right": "var(--scrollbar-width, 0px)" }}>
-        <div class="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 px-4">
+        <div class="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 px-6">
           <div>
             <span class="text-xl font-black tracking-tight">{t("header.appName")}</span>
           </div>

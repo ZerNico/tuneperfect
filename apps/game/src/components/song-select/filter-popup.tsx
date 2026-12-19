@@ -1,29 +1,38 @@
 import { createMemo, For, Show } from "solid-js";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
+import IconList from "~icons/ph/list-bullets-bold";
 import IconTrash from "~icons/ph/trash-bold";
+import IconF6 from "~icons/sing/f6-key";
+import IconF7 from "~icons/sing/f7-key";
 
 import { createClickOutside } from "~/hooks/click-outside";
 import { createListNavigation } from "~/hooks/list-navigation";
-import type { NavigationActions } from "~/hooks/navigation";
-import { DEFAULT_FILTERS, type SongFilters, type SongLike, type SongTypeFilter } from "~/hooks/use-song-filter";
+import { keyMode, type NavigationActions } from "~/hooks/navigation";
+import { DEFAULT_FILTERS, type SongFilters, type SongLike, type SortOption } from "~/hooks/use-song-filter";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
+import { filterFields, filterValue, filterValueLabel as valueLabel, withFilterValue } from "~/lib/library/song-filter";
 import { playSound } from "~/lib/sound";
-import { formatDecade, getFacets, typeLabel } from "~/lib/utils/song-facets";
 
 import Plate from "../ui/plate";
+import { SongShortcut } from "./song-shortcut";
 
 interface FilterPopupProps {
   songs: SongLike[];
   filters: SongFilters;
   onChange: (filters: SongFilters) => void;
   onClose: () => void;
-  /** Whether to show the solo/duet type filter. Defaults to true (local library). */
-  showTypeFilter?: boolean;
+  onLibrary: () => void;
+  /** The current song source. ←/→ steps through them, A shows the whole list. */
+  library: { label: string; onStep: (direction: -1 | 1) => void };
+  onQueue: () => void;
+  sort: SortOption;
+  onSort: (direction: -1 | 1) => void;
 }
 
-type RowKind = "type" | "decade" | "genre" | "language" | "edition" | "clear";
+type FilterId = keyof SongFilters;
+type RowKind = "library" | "sort" | FilterId | "clear";
 
 interface RowDescriptor {
   kind: RowKind;
@@ -39,8 +48,6 @@ interface RowDescriptor {
   onConfirm?: () => void;
 }
 
-const TYPE_OPTIONS: SongTypeFilter[] = ["all", "solo", "duet"];
-
 const cycle = <T,>(values: ReadonlyArray<T | null>, current: T | null, direction: "left" | "right"): T | null => {
   if (values.length === 0) return null;
   const index = values.findIndex((v) => v === current);
@@ -53,87 +60,42 @@ const cycle = <T,>(values: ReadonlyArray<T | null>, current: T | null, direction
 export function FilterPopup(props: FilterPopupProps) {
   let popupRef!: HTMLDivElement;
 
-  const facets = createMemo(() => getFacets(props.songs));
+  const fields = createMemo(() => filterFields(props.songs));
 
-  const update = (patch: Partial<SongFilters>) => {
-    props.onChange({ ...props.filters, ...patch });
-  };
-
-  const cycleType = (direction: "left" | "right") => {
-    const next = cycle<SongTypeFilter>(TYPE_OPTIONS, props.filters.type, direction) ?? "all";
-    update({ type: next });
-  };
-
-  const cycleDecade = (direction: "left" | "right") => {
-    const options: (number | null)[] = [null, ...facets().decades];
-    update({ decade: cycle(options, props.filters.decade, direction) });
-  };
-
-  const cycleStringFacet = (key: "genre" | "language" | "edition", direction: "left" | "right") => {
-    const list = key === "genre" ? facets().genres : key === "language" ? facets().languages : facets().editions;
-    const options: (string | null)[] = [null, ...list];
-    update({ [key]: cycle(options, props.filters[key], direction) } as Partial<SongFilters>);
-  };
-
-  const facetLabel = (value: string | null): string => value ?? t("sing.filter.any");
-  const decadeLabel = (value: number | null): string => (value === null ? t("sing.filter.any") : formatDecade(value));
-
+  const anyActive = () => rows().some((row) => row.active);
   const rows = createMemo<RowDescriptor[]>(() => {
-    const f = props.filters;
-    const list: RowDescriptor[] = [];
+    const list: RowDescriptor[] = [
+      {
+        kind: "library",
+        label: t("library.title"),
+        valueLabel: props.library.label,
+        onLeft: () => props.library.onStep(-1),
+        onRight: () => props.library.onStep(1),
+        onConfirm: props.onLibrary,
+      },
+      {
+        kind: "sort",
+        label: t("sing.filter.sortBy"),
+        valueLabel: t(`sing.sort.${props.sort}`),
+        onLeft: () => props.onSort(-1),
+        onRight: () => props.onSort(1),
+      },
+    ];
 
-    if (props.showTypeFilter !== false) {
+    for (const field of fields()) {
+      const value = filterValue(props.filters, field.id);
+      const step = (direction: "left" | "right") => () => {
+        const values = [null, ...field.options.map((option) => option.value)];
+        const next = cycle(values, filterValue(props.filters, field.id), direction);
+        props.onChange(withFilterValue(props.filters, field.id, next));
+      };
       list.push({
-        kind: "type",
-        label: t("sing.filter.type"),
-        valueLabel: typeLabel(f.type),
-        active: f.type !== "all",
-        onLeft: () => cycleType("left"),
-        onRight: () => cycleType("right"),
-      });
-    }
-
-    if (facets().decades.length > 0) {
-      list.push({
-        kind: "decade",
-        label: t("sing.filter.decade"),
-        valueLabel: decadeLabel(f.decade),
-        active: f.decade !== null,
-        onLeft: () => cycleDecade("left"),
-        onRight: () => cycleDecade("right"),
-      });
-    }
-
-    if (facets().genres.length > 0) {
-      list.push({
-        kind: "genre",
-        label: t("sing.filter.genre"),
-        valueLabel: facetLabel(f.genre),
-        active: f.genre !== null,
-        onLeft: () => cycleStringFacet("genre", "left"),
-        onRight: () => cycleStringFacet("genre", "right"),
-      });
-    }
-
-    if (facets().languages.length > 0) {
-      list.push({
-        kind: "language",
-        label: t("sing.filter.language"),
-        valueLabel: facetLabel(f.language),
-        active: f.language !== null,
-        onLeft: () => cycleStringFacet("language", "left"),
-        onRight: () => cycleStringFacet("language", "right"),
-      });
-    }
-
-    if (facets().editions.length > 0) {
-      list.push({
-        kind: "edition",
-        label: t("sing.filter.edition"),
-        valueLabel: facetLabel(f.edition),
-        active: f.edition !== null,
-        onLeft: () => cycleStringFacet("edition", "left"),
-        onRight: () => cycleStringFacet("edition", "right"),
+        kind: field.id,
+        label: field.label,
+        valueLabel: value === null ? t("sing.filter.any") : valueLabel(field.id, value),
+        active: value !== null,
+        onLeft: step("left"),
+        onRight: step("right"),
       });
     }
 
@@ -168,15 +130,20 @@ export function FilterPopup(props: FilterPopupProps) {
         playSound("select");
       };
       const confirm =
-        row?.kind === "clear"
+        row?.kind === "clear" || row?.kind === "library"
           ? () => {
               row.onConfirm?.();
               playSound("confirm");
             }
           : right && step(right);
       return {
-        back: () => props.onClose(),
-        filter: () => props.onClose(),
+        back: props.onClose,
+        library: props.onLibrary,
+        "open-queue": props.onQueue,
+        "sort-left": step(() => props.onSort(-1)),
+        "sort-right": step(() => props.onSort(1)),
+        filter: props.onClose,
+        "song-filter": props.onClose,
         left: left ? step(left) : null,
         right: right ? step(right) : null,
         confirm: confirm || null,
@@ -185,9 +152,9 @@ export function FilterPopup(props: FilterPopupProps) {
   });
 
   return (
-    <div class="absolute top-full left-0 z-20 mt-2" ref={popupRef}>
+    <div class="absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2" ref={popupRef}>
       {/* Slides in once opened; closing removes it at once (it's unmounted with its navigation). */}
-      <div class="w-96 rounded-2xl glass p-3 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
+      <div class="w-[31cqw] rounded-2xl glass p-3 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
         <div class="flex flex-col gap-1">
           {/* Keyed by kind: a changed value updates its row instead of rebuilding it. */}
           <For each={rows()} keyed={(row) => row.kind}>
@@ -203,33 +170,51 @@ export function FilterPopup(props: FilterPopupProps) {
                       class="mt-2 w-full"
                       gradient="gradient-sing"
                       selected={selected()}
-                      contentClass="flex items-center justify-center gap-2 font-bold"
+                      contentClass={cn("flex items-center justify-center gap-2 font-bold", {
+                        "text-white/50": !anyActive() && !selected(),
+                      })}
                       onClick={() => {
                         list.set(index());
                         row().onConfirm?.();
                         playSound("confirm");
                       }}
-                      onMouseEnter={() => list.set(index())}
+                      onHoverMove={() => list.set(index())}
                     >
                       <IconTrash />
                       <span>{row().label}</span>
                     </Plate>
                   }
                 >
+                  <Show when={row().kind === "type"}>
+                    <span class="mt-2 border-t border-white/10 px-3 pt-3 pb-1 text-sm font-bold text-white/60">
+                      {t("sing.filter.filters")}
+                    </span>
+                  </Show>
                   <div
-                    class={cn("flex items-center gap-3 rounded-lg px-3 py-1.5 transition-colors", {
-                      "bg-white/12": selected(),
+                    class={cn("flex items-center gap-3 rounded-lg px-3 py-1.5 transition-colors ring-inset", {
+                      "bg-white/20 ring-2 ring-white/70": selected(),
                     })}
-                    onMouseEnter={() => list.set(index())}
+                    onPointerMove={(event) => {
+                      if ((event.movementX || event.movementY) && !selected()) list.set(index());
+                    }}
                   >
                     <span
-                      class={cn("min-w-0 flex-1 truncate text-sm font-bold", {
+                      class={cn("min-w-0 flex-1 truncate text-base font-bold", {
                         "text-white": row().active || selected(),
                         "text-white/70": !row().active && !selected(),
                       })}
                     >
                       {row().label}
                     </span>
+                    <Show when={row().kind === "library" && keyMode() === "keyboard"}>
+                      <SongShortcut action="library" />
+                    </Show>
+                    <Show when={row().kind === "sort" && selected() && keyMode() === "keyboard"}>
+                      <span class="flex shrink-0 gap-1 text-sm text-white/75">
+                        <IconF6 />
+                        <IconF7 />
+                      </span>
+                    </Show>
                     <div class="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
@@ -242,15 +227,29 @@ export function FilterPopup(props: FilterPopupProps) {
                       >
                         <IconTriangleLeft class="text-xs" />
                       </button>
-                      <span
-                        class={cn("w-40 truncate rounded-md px-3 py-0.5 text-center text-sm", {
-                          "gradient-sing bg-linear-to-r font-bold text-white": !!row().active,
-                          "bg-white/10 text-white/70": !row().active,
-                        })}
+                      {/* The value is the big click target: it cycles, or opens the list for Library. */}
+                      <button
+                        type="button"
+                        class={cn(
+                          "flex w-44 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-0.5 text-base",
+                          row().active ? "bg-green-400/25 font-bold text-green-100" : "bg-white/10 text-white/80",
+                          "hover:bg-white/20",
+                        )}
                         title={row().valueLabel}
+                        onClick={() => {
+                          list.set(index());
+                          if (row().kind === "library") row().onConfirm?.();
+                          else {
+                            row().onRight?.();
+                            playSound("select");
+                          }
+                        }}
                       >
-                        {row().valueLabel}
-                      </span>
+                        <span class="min-w-0 truncate">{row().valueLabel}</span>
+                        <Show when={row().kind === "library"}>
+                          <IconList class="shrink-0 text-sm opacity-70" />
+                        </Show>
+                      </button>
                       <button
                         type="button"
                         class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 transition-transform hover:opacity-75 active:scale-95"
@@ -268,6 +267,9 @@ export function FilterPopup(props: FilterPopupProps) {
               );
             }}
           </For>
+          <Show when={props.filters.type !== "all" && props.songs.some((song) => song.voiceCount == null)}>
+            <span class="mt-1 px-2 text-sm text-white/70">{t("library.unknownType")}</span>
+          </Show>
         </div>
       </div>
     </div>

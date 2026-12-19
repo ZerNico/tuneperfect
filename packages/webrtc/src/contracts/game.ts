@@ -2,8 +2,13 @@ import type { ContractRouterClient, InferContractRouterOutputs } from "@orpc/con
 import { oc } from "@orpc/contract";
 import * as v from "valibot";
 
+import { libraryContract } from "./library";
 import { micContract } from "./mic";
+import { queueContract } from "./queue";
 import { remoteContract } from "./remote";
+
+export * from "./library";
+export * from "./queue";
 
 export * from "./mic";
 export * from "./remote";
@@ -53,6 +58,10 @@ export const gameContract = {
   remote: remoteContract,
   /** Only games listing `PHONE_MIC_FEATURE` in `ping` answer these. */
   mic: micContract,
+  /** Only games listing `QUEUE_FEATURE` in `ping` answer these. */
+  queue: queueContract,
+  /** Only games listing `LIBRARY_FEATURE` in `ping` answer these. */
+  library: libraryContract,
 };
 
 export type GameContract = typeof gameContract;

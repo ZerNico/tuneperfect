@@ -17,6 +17,8 @@ type HintType = "navigate" | "confirm" | "back";
 
 interface KeyHintsProps {
   hints: HintType[];
+  confirmLabel?: string;
+  backLabel?: string;
 }
 
 export default function KeyHints(props: KeyHintsProps) {
@@ -44,9 +46,14 @@ export default function KeyHints(props: KeyHintsProps) {
     }
   };
 
+  const label = (hint: HintType) => {
+    if (hint === "confirm" && props.confirmLabel) return props.confirmLabel;
+    if (hint === "back" && props.backLabel) return props.backLabel;
+    return t(`common.keyHints.${hint}`);
+  };
   return (
     <div class="flex items-center gap-8 text-base">
-      <For each={props.hints}>{(hint) => <KeyHint label={t(`common.keyHints.${hint}`)} icon={getIcon(hint)} />}</For>
+      <For each={props.hints}>{(hint) => <KeyHint label={label(hint)} icon={getIcon(hint)} />}</For>
     </div>
   );
 }

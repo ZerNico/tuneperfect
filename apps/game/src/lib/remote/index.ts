@@ -8,9 +8,10 @@ import {
 } from "@tuneperfect/webrtc/contracts/game";
 import { createEffect, createRoot, createSignal, onSettled, runWithOwner, untrack } from "solid-js";
 
-import { activeActions, cancelRemote, pressRemote, topLayer } from "~/hooks/navigation";
+import { type Action, activeActions, cancelRemote, pressRemote, releaseRemote, topLayer } from "~/hooks/navigation";
 import { watchState } from "~/lib/utils/watch-state";
-import { lobbyStore } from "~/stores/lobby";
+
+import { canControl } from "./access";
 
 /**
  * Phones controlling the game (see `remoteContract` in `@tuneperfect/webrtc`).
@@ -36,9 +37,15 @@ export interface RemoteExtras {
     secret?: boolean;
     set: (value: string) => void;
   } | null;
-  /** The song select's sort and filters. */
+  /** The song select's sort, filters and actions on the selected song. */
   songs?: () =>
-    | (Omit<NonNullable<Extras["songs"]>, "surface"> & {
+    | (Omit<NonNullable<Extras["songs"]>, "surface" | "favorite" | "queued"> & {
+        songActions?: {
+          favorite: boolean;
+          toggleFavorite: () => void;
+          queued: boolean;
+          addToQueue: () => void;
+        };
         setSort: (sort: string) => ActResult;
         setScope?: (scope: string) => ActResult;
         setFilter: (filter: string, value: string | null) => ActResult;
@@ -101,9 +108,17 @@ const extraOf = <K extends "text" | "songs">(kind: K) => {
   return null;
 };
 
+/** Sort and filters work through popups, but never act on the song behind a popup or dialog. */
+const songExtras = () => {
+  const songs = extraOf("songs");
+  if (!songs) return null;
+  const actions = topLayer() === 0 && songs.value.song ? songs.value.songActions : undefined;
+  return { ...songs, actions };
+};
+
 const currentExtras = (): Extras => {
   const text = extraOf("text");
-  const songs = extraOf("songs");
+  const songs = songExtras();
   return {
     text: text
       ? {
@@ -124,6 +139,8 @@ const currentExtras = (): Extras => {
           scopes: songs.value.scopes,
           filters: songs.value.filters,
           song: songs.value.song,
+          favorite: songs.actions?.favorite,
+          queued: songs.actions?.queued,
         }
       : undefined,
   };
@@ -137,20 +154,34 @@ const actExtra = (action: ExtraAction): ActResult => {
     set(maxLength === undefined ? action.value : action.value.slice(0, maxLength));
     return OK;
   }
-  const songs = extraOf("songs");
+  const songs = songExtras();
   if (songs?.id !== action.surface) return STALE;
+  if ("hash" in action) {
+    const { actions } = songs;
+    if (!actions || songs.value.song?.hash !== action.hash) return STALE;
+    if (action.type === "songs.queue") actions.addToQueue();
+    else {
+      // Desired state: already as asked (another phone or the TV got there first) is done, not toggled back.
+      if (actions.favorite !== action.favorite) actions.toggleFavorite();
+    }
+    return OK;
+  }
   if (action.type === "songs.sort") return songs.value.setSort(action.sort);
   if (action.type === "songs.scope") return songs.value.setScope?.(action.scope) ?? UNAVAILABLE;
   return songs.value.setFilter(action.filter, action.value);
 };
 
-const hasFullControl = (userId: string) => lobbyStore.remoteControlIds().includes(userId);
+type NavAction = (typeof NAV_ACTIONS)[number];
+
+/** Undefined when the screen doesn't offer `action`, which includes the contract's old medley actions. */
+const offered = (action: NavAction) => activeActions().get(action as Action);
+const enabled = (action: NavAction): action is Extract<NavAction, Action> => !!offered(action);
 
 /** What a phone with full control can press on this screen: what it offers, minus game-only keys (fullscreen). */
 const remoteActions = () =>
   NAV_ACTIONS.flatMap((action) => {
-    const enabled = activeActions().get(action);
-    return enabled === undefined ? [] : [{ action, enabled }];
+    const state = offered(action);
+    return state === undefined ? [] : [{ action, enabled: state }];
   });
 
 /** Where the screen path comes from: registered by the root screen (written while it goes away, hence ownedWrite). */
@@ -168,7 +199,7 @@ export function useRemoteScreen(path: () => string) {
 /** What `userId`'s phone shows; reactive. */
 function stateFor(userId: string): RemoteState {
   const current = activeSurface()?.panel(userId) ?? null;
-  const full = hasFullControl(userId);
+  const full = canControl(userId);
   return {
     control: full ? "full" : "none",
     actions: full ? remoteActions() : [],
@@ -184,17 +215,17 @@ export function dispatchRemote(userId: string, action: RemoteAction): ActResult 
   if (action.type === "nav") {
     // A release always goes through, so nothing stays held. It only ends this user's own presses.
     if (action.state === "up") {
-      pressRemote(userId, action.action, "up");
+      releaseRemote(userId, action.action);
       return OK;
     }
-    if (!hasFullControl(userId)) return NOT_ALLOWED;
+    if (!canControl(userId)) return NOT_ALLOWED;
     // The screen changed since the phone got its buttons.
-    if (!activeActions().get(action.action)) return STALE;
+    if (!enabled(action.action)) return STALE;
     pressRemote(userId, action.action, action.state ?? "tap");
     return OK;
   }
   if ("surface" in action) {
-    if (!hasFullControl(userId)) return NOT_ALLOWED;
+    if (!canControl(userId)) return NOT_ALLOWED;
     return untrack(() => actExtra(action));
   }
   return activeSurface()?.act?.(userId, action) ?? UNAVAILABLE;
@@ -209,7 +240,7 @@ export async function* watchRemote(userId: string, signal?: AbortSignal): AsyncG
   const disposeControl = runWithOwner(null, () =>
     createRoot((dispose) => {
       createEffect(
-        () => hasFullControl(userId),
+        () => canControl(userId),
         (full) => {
           if (!full) cancelRemote(userId);
         },

@@ -7,6 +7,7 @@ import { t } from "~/lib/i18n";
 import { coverTransition } from "~/lib/round-transition";
 import { isLocalSong, type Song } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
+import { libraryStore } from "~/stores/library";
 
 interface SongIntroProps {
   song: Song;
@@ -18,7 +19,8 @@ interface SongIntroProps {
 /** The setup screen's cover and title move here together. Fade this layer off the already
  * playing video, rather than holding playback for a second transition. */
 export default function SongIntro(props: SongIntroProps) {
-  const art = () => props.song.coverUrl || (isLocalSong(props.song) && props.song.backgroundUrl);
+  const coverUrl = () => libraryStore.coverUrl(props.song) ?? undefined;
+  const art = () => coverUrl() || (isLocalSong(props.song) && props.song.backgroundUrl);
   return (
     <div
       class={cn("absolute inset-0 z-2 flex items-center justify-center overflow-hidden bg-black", {
@@ -33,7 +35,7 @@ export default function SongIntro(props: SongIntroProps) {
         )}
       </Show>
       <div class="relative flex max-w-[88cqw] items-center gap-[3cqw]">
-        <Show when={props.song.coverUrl}>
+        <Show when={coverUrl()}>
           {(cover) => (
             <img
               class="song-art size-[19cqw] shrink-0 rounded-[1.4cqw] object-cover"
@@ -45,7 +47,7 @@ export default function SongIntro(props: SongIntroProps) {
         </Show>
         <div
           class={cn("flex min-w-0 flex-col items-start gap-[1cqw]", {
-            "items-center text-center": !props.song.coverUrl,
+            "items-center text-center": !coverUrl(),
           })}
         >
           <TagChip

@@ -1,4 +1,6 @@
 import { createEffect, createSignal, Show, untrack } from "solid-js";
+import IconCloud from "~icons/ph/cloud-fill";
+import IconHeart from "~icons/ph/heart-fill";
 import IconMusic from "~icons/ph/music-notes-fill";
 
 import { cn } from "~/lib/cn";
@@ -9,8 +11,13 @@ interface CoverProps {
   title: string;
   /** Delay loading the image briefly, so fast scrolling doesn't fetch every cover (remote catalogues). */
   lazy?: boolean;
+  online?: boolean;
+  favorite?: boolean;
   selected?: boolean;
 }
+
+/** Covers shown before. Switching libraries rebuilds every card, and those must not wait and flash again. */
+const shown = new Set<string>();
 
 // Move the entire selected sleeve, not just the image: the black backing and selection
 // outline must leave the browser snapshot too, in both directions.
@@ -21,9 +28,12 @@ function Cover(props: CoverProps) {
   const returning = untrack(
     () => props.lazy && props.selected && document.documentElement.matches(":active-view-transition-type(artwork)"),
   );
-  const [ready, setReady] = createSignal(() => !props.lazy || returning);
+  // Lazy covers wait a moment before loading, the timer restarting if the card stays mounted for another song.
+  const [ready, setReady] = createSignal(
+    () => !props.lazy || returning || (!!props.coverUrl && shown.has(props.coverUrl)),
+  );
   createEffect(
-    () => props.lazy,
+    () => props.lazy && !(props.coverUrl && shown.has(props.coverUrl)),
     (lazy) => {
       if (!lazy) return;
       const timer = setTimeout(() => setReady(true), 150);
@@ -47,9 +57,27 @@ function Cover(props: CoverProps) {
           alt={props.title}
           draggable={false}
           decoding="async"
+          onLoad={() => shown.add(url())}
         />
       )}
     </Show>
+  );
+}
+
+function Marks(props: Pick<CoverProps, "favorite" | "online">) {
+  return (
+    <div class="pointer-events-none absolute inset-x-[.46cqw] top-[.46cqw] flex justify-between text-[1.14cqw]">
+      <Show when={props.online}>
+        <span class="rounded-[.42cqw] bg-black/65 p-[.31cqw]">
+          <IconCloud />
+        </span>
+      </Show>
+      <Show when={props.favorite}>
+        <span class="ml-auto rounded-[.42cqw] bg-red-500 p-[.31cqw] text-white">
+          <IconHeart />
+        </span>
+      </Show>
+    </div>
   );
 }
 
@@ -82,6 +110,7 @@ export function SongCard(props: SongCardProps) {
           <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
           <div class="absolute inset-0 bg-black" style={{ opacity: 0.4 * (1 - emphasis()) }} />
         </div>
+        <Marks favorite={props.favorite} online={props.online} />
         {/* The centred cover gets a white outline, fading in as it arrives; no glow around images. */}
         <div
           class="pointer-events-none absolute inset-0 rounded-[1cqw] outline-[0.18cqw] outline-white outline-solid"
@@ -110,6 +139,7 @@ export function SongGridCard(props: SongGridCardProps) {
       )}
     >
       <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
+      <Marks favorite={props.favorite} online={props.online} />
     </div>
   );
 }

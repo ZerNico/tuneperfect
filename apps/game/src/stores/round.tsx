@@ -1,9 +1,11 @@
 import { type LinkProps, useNavigate } from "@tanstack/solid-router";
 import { createSignal } from "solid-js";
 
+import { defaultVoice } from "~/lib/game/duet";
+import type { PlaylistOrigin } from "~/lib/queue/session";
 import type { User } from "~/lib/types";
 import { getMedleySong } from "~/lib/ultrastar/medley";
-import { type Song, isLocalSong } from "~/lib/ultrastar/song";
+import { type Song, isLocalSong, voiceCount } from "~/lib/ultrastar/song";
 import { withVoices } from "~/lib/ultrastar/song-voices";
 
 import type { Microphone } from "./settings";
@@ -31,6 +33,18 @@ export interface QueuedSong {
   players: PlayerSelection[];
   mode: RoundMode;
   length: RoundLength;
+}
+
+export function medleyRound(songs: Song[], players: PlayerSelection[], length: RoundLength): QueuedSong[] {
+  return songs.map((song) => ({
+    song,
+    players: players.map((player, index) => ({
+      ...player,
+      voice: defaultVoice(index, players.length, voiceCount(song)),
+    })),
+    mode: "medley",
+    length,
+  }));
 }
 
 export interface Score {
@@ -72,13 +86,23 @@ export interface RoundSongResult {
 
 export interface RoundSettings {
   songs: QueuedSong[];
+  /** Only a single full round explicitly started from the session may advance it. */
+  queueItemId?: string;
   /** The screen the round goes back to when it ends: the one that started it. */
-  returnTo?: LinkProps["to"];
+  returnTo?: LinkProps["to"] | PlaylistOrigin;
 }
 
 function createRoundStore() {
   const [settings, setSettings] = createSignal<RoundSettings>();
   const [results, setResults] = createSignal<RoundSongResult[]>([]);
+  // The result screen may remount. A given round still gets saved only once.
+  const saved = new WeakSet<RoundSongResult[]>();
+  function claimResults() {
+    const current = results();
+    if (!current.length || saved.has(current)) return false;
+    saved.add(current);
+    return true;
+  }
 
   const reset = () => {
     setSettings(undefined);
@@ -90,24 +114,34 @@ function createRoundStore() {
     results,
     setSettings,
     setResults,
+    claimResults,
     reset,
   };
 }
 
-export const roundStore = createRoundStore();
+// In development the lazy score route can import a newer Vite revision than the
+// game that just finished. Keep the same in-memory signals across those revisions.
+export const roundStore: ReturnType<typeof createRoundStore> = import.meta.hot
+  ? (import.meta.hot.data.roundStore ??= createRoundStore())
+  : createRoundStore();
 
 /** Where the current round goes back to when it ends. */
-export function roundReturnTo(): LinkProps["to"] {
-  return roundStore.settings()?.returnTo ?? "/sing";
+function roundOrigin() {
+  const origin = roundStore.settings()?.returnTo;
+  return typeof origin === "object" ? origin : { to: origin ?? "/sing" };
 }
 
 /** A party mode's round (versus, tic-tac-toe): styled like the party screens. */
 export function isPartyRound(): boolean {
-  return roundReturnTo()?.startsWith("/party") ?? false;
+  return roundOrigin().to?.startsWith("/party") ?? false;
 }
 
 export function useRoundActions() {
   const navigate = useNavigate();
+
+  const returnRound = () => {
+    void navigate(roundOrigin());
+  };
 
   const startRound = (settings: RoundSettings) => {
     const songs = settings.songs.map((queued) => {
@@ -130,9 +164,7 @@ export function useRoundActions() {
 
   /** Leaves a round that never got going (e.g. the microphones didn't start) without a result, so
    * party modes don't count it as an unplayable song. */
-  const abortRound = () => {
-    navigate({ to: roundReturnTo() });
-  };
+  const abortRound = returnRound;
 
   const endRound = (result: Omit<RoundSongResult, "song">, endMedley = false) => {
     const song = roundStore.settings()?.songs[0];
@@ -148,10 +180,6 @@ export function useRoundActions() {
     navigate({ to: "/game/score" });
   };
 
-  const returnRound = () => {
-    navigate({ to: roundReturnTo() });
-  };
-
   // The current song could not be played (e.g. unsupported media). Record an empty-score
   // result so party modes can detect the failure (and e.g. swap the song) instead of
   // navigating back with a stale or missing result, then return to the party screen.
@@ -160,7 +188,7 @@ export function useRoundActions() {
     if (song) {
       roundStore.setResults((prev) => [...prev, { scores: [], stats: [], song }]);
     }
-    navigate({ to: roundReturnTo() });
+    returnRound();
   };
 
   return {

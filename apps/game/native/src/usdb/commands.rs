@@ -51,6 +51,10 @@ pub async fn usdb_fetch_catalog(
     last_mtime: i32,
     last_song_ids: Vec<u32>,
 ) -> Result<Vec<UsdbSearchEntry>, AppError> {
+    // A settings change can retire the renderer's in-flight promise before the native
+    // fetch ends. Never run two pagination loops against USDB, even across sessions.
+    static CATALOG_SYNC: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _sync = CATALOG_SYNC.lock().await;
     // Clone + drop lock so other commands aren't blocked during the long fetch
     let client = {
         let usdb = state().usdb_client.lock().await;

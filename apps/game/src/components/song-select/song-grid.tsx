@@ -1,16 +1,18 @@
-import { throttle } from "@solid-primitives/scheduled";
 import type { JSX } from "@solidjs/web";
-import { type Accessor, createEffect, createMemo, createSignal, For, onSettled, untrack } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, For, onCleanup, onSettled, untrack } from "solid-js";
 
 import { useNavigation } from "~/hooks/navigation";
 import { type ClassValue, cn } from "~/lib/cn";
 import { createElementVirtualizer } from "~/lib/virtual";
+
+import { pageIndex } from "./selection";
 
 const COLUMNS = 5;
 const GAP = 12;
 const PADDING = 16;
 const VERTICAL_PADDING = 20;
 const SCROLL_PADDING = 20;
+const HOVER_DELAY_MS = 140;
 
 interface SongGridProps<T> {
   /** Already filtered and sorted. */
@@ -101,6 +103,8 @@ export function SongGrid<T>(props: SongGridProps<T>) {
   };
 
   const navigate = (direction: "up" | "down" | "left" | "right") => {
+    // Keys win over a hover that hasn't settled yet.
+    cancelHover();
     const count = props.items.length;
     if (count === 0) return;
 
@@ -124,24 +128,71 @@ export function SongGrid<T>(props: SongGridProps<T>) {
     if (next !== current) select(next, "smooth");
   };
 
-  // oxlint-disable-next-line solid/reactivity
-  const throttledNavigate = throttle((direction: "left" | "right" | "up" | "down") => navigate(direction), 100);
-
+  // Rate-limit real repeats only. A trailing timer could move the selection after
+  // the stick is released or after another navigation layer has taken over.
+  let lastRepeat = 0;
   const arrow = (direction: "left" | "right" | "up" | "down") => ({
     down: () => navigate(direction),
-    repeat: () => throttledNavigate(direction),
+    repeat: () => {
+      const now = performance.now();
+      if (now - lastRepeat < 100) return;
+      lastRepeat = now;
+      navigate(direction);
+    },
   });
 
+  const page = (direction: -1 | 1) => {
+    const height = rowHeight();
+    if (!height) return;
+    const rows = Math.max(1, Math.floor((containerRef.clientHeight - 2 * SCROLL_PADDING) / height));
+    const index = pageIndex(props.selectedIndex, props.items.length, rows * COLUMNS, direction);
+    if (index >= 0 && index !== props.selectedIndex) select(index, "instant");
+  };
+
   useNavigation({
-    actions: { left: arrow("left"), right: arrow("right"), up: arrow("up"), down: arrow("down") },
+    actions: {
+      left: arrow("left"),
+      right: arrow("right"),
+      up: arrow("up"),
+      down: arrow("down"),
+      "page-up": () => page(-1),
+      "page-down": () => page(1),
+    },
   });
 
   // Real pointer movement only: smooth scrolling moves cards under a resting pointer,
   // which must not steal the keyboard's selection (browsers fake hover events for that).
-  const handlePointerMove = (event: PointerEvent, index: number) => {
-    if ((event.movementX !== 0 || event.movementY !== 0) && index !== props.selectedIndex) select(index, "none");
+  // The pointer has to rest on a card briefly. Crossing covers on the way to the bottom bar
+  // must not change which song its buttons act on.
+  let hover: { index: number; timer: ReturnType<typeof setTimeout> } | undefined;
+  const cancelHover = () => {
+    if (hover) clearTimeout(hover.timer);
+    hover = undefined;
   };
-  const handleClick = (song: T) => props.onConfirm?.(song);
+  onCleanup(cancelHover);
+  const handlePointerMove = (event: PointerEvent, index: number) => {
+    if (event.movementX === 0 && event.movementY === 0) return;
+    if (index === props.selectedIndex) return cancelHover();
+    if (hover?.index === index) return;
+    cancelHover();
+    const song = props.items[index];
+    hover = {
+      index,
+      timer: setTimeout(() => {
+        hover = undefined;
+        // The results may have changed meanwhile: the song the pointer rested on, wherever it is now.
+        const now = props.items.indexOf(song!);
+        if (now >= 0) select(now, "none");
+      }, HOVER_DELAY_MS),
+    };
+  };
+  const handleClick = (song: T, index: number) => {
+    // Scrolling can put a different card under a stationary pointer. An explicit
+    // click selects that card even when no pointermove preceded it.
+    cancelHover();
+    if (index !== props.selectedIndex) select(index, "none");
+    props.onConfirm?.(song);
+  };
 
   return (
     <div ref={containerRef} class={cn("styled-scrollbars overflow-y-auto", props.class)}>
@@ -167,8 +218,9 @@ export function SongGrid<T>(props: SongGridProps<T>) {
                     return (
                       <div
                         onPointerMove={(event) => handlePointerMove(event, itemIndex())}
-                        onClick={() => handleClick(song)}
-                        onKeyDown={(e) => e.key === "Enter" && handleClick(song)}
+                        onPointerLeave={cancelHover}
+                        onClick={() => handleClick(song, itemIndex())}
+                        onKeyDown={(e) => e.key === "Enter" && handleClick(song, itemIndex())}
                       >
                         {/* Created once per card; the selection accessor is read reactively inside it. */}
                         {untrack(() => props.renderCard(song, selected))}

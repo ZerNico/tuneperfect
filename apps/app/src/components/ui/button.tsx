@@ -27,7 +27,7 @@ interface BaseProps extends VariantProps<typeof buttonVariants> {
 }
 
 export const buttonVariants = cva({
-  base: "inline-grid h-12 cursor-pointer items-center rounded-[12px] px-6 font-bold transition-[scale,background-color,opacity] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",
+  base: "inline-grid cursor-pointer items-center rounded-[12px] font-bold transition-[scale,background-color,color,opacity] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",
   variants: {
     intent: {
       /** Quiet secondary action on the dark background. */
@@ -36,15 +36,24 @@ export const buttonVariants = cva({
       gradient: "gradient-accent text-white hover:opacity-90",
       danger: "bg-red-500 text-white hover:bg-red-600",
       white: "bg-white text-slate-900 hover:bg-slate-100",
+      /** No fill until hovered, e.g. a way elsewhere under a sheet's content. */
+      ghost: "text-white/70 hover:bg-white/8 hover:text-white",
+    },
+    size: {
+      /** 48px: forms, dialogs, a screen's actions. */
+      default: "h-12 px-6",
+      /** 40px: several side by side, or inside a row or card (queue approvals, playlist controls). */
+      compact: "h-10 px-4 text-sm",
     },
   },
   defaultVariants: {
     intent: "primary",
+    size: "default",
   },
 });
 
 export default function Button(props: ButtonProps | LinkProps) {
-  const classes = () => cn(buttonVariants({ intent: props.intent }), props.class);
+  const classes = () => cn(buttonVariants({ intent: props.intent, size: props.size }), props.class);
 
   // oxlint-disable-next-line solid/components-return-once
   return "to" in props ? (

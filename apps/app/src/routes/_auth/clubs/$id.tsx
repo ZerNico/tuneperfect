@@ -21,7 +21,9 @@ import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
 import Dialog from "~/components/ui/dialog";
 import DropdownMenu from "~/components/ui/dropdown-menu";
+import { iconButtonVariants } from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
+import SectionHeading from "~/components/ui/section-heading";
 import Tag from "~/components/ui/tag";
 import { sessionQueryOptions } from "~/lib/auth";
 import { confirm } from "~/lib/dialog";
@@ -112,7 +114,7 @@ function MemberActions(props: {
         trigger={
           <DropdownMenu.Trigger
             aria-label={t("clubs.detail.memberOptions")}
-            class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+            class={iconButtonVariants({ intent: "ghost" })}
           >
             <IconDotsThree />
           </DropdownMenu.Trigger>
@@ -349,10 +351,7 @@ function ClubDetail(props: { clubId: string }) {
         action={
           <DropdownMenu
             trigger={
-              <DropdownMenu.Trigger
-                aria-label={t("clubs.detail.settings")}
-                class="flex size-11 cursor-pointer items-center justify-center rounded-[12px] bg-white/8 text-xl transition-colors hover:bg-white/12"
-              >
+              <DropdownMenu.Trigger aria-label={t("clubs.detail.settings")} class={iconButtonVariants()}>
                 <IconGear />
               </DropdownMenu.Trigger>
             }
@@ -381,11 +380,11 @@ function ClubDetail(props: { clubId: string }) {
       </Show>
 
       <section class="flex flex-col gap-2">
-        <h2 class="text-xs font-black tracking-[0.2em] text-white/50 uppercase">
+        <SectionHeading>
           {clubQuery.data.members.length === 1
             ? t("clubs.membersOne", { count: clubQuery.data.members.length })
             : t("clubs.membersOther", { count: clubQuery.data.members.length })}
-        </h2>
+        </SectionHeading>
         <For each={clubQuery.data.members}>
           {(member) => {
             const isYou = () => member.user?.id === session.data?.id;

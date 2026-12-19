@@ -2,9 +2,10 @@ import { debounce } from "@solid-primitives/scheduled";
 import MiniSearch from "minisearch";
 import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 
-import { facetKeys, normalizeText } from "~/lib/utils/song-facets";
+import { filterPredicates, matchAll, sortSongs } from "~/lib/library/song-filter";
+import { normalizeText } from "~/lib/utils/song-facets";
 
-export type SortOption = "artist" | "title" | "year" | "date" | "views";
+export type SortOption = "artist" | "title" | "year" | "date" | "views" | "order";
 export type SearchFieldScope = "all" | "artist" | "title" | "year" | "genre" | "language" | "edition" | "creator";
 
 export type SongTypeFilter = "all" | "solo" | "duet";
@@ -47,11 +48,9 @@ export interface SongLike {
   language?: string | string[] | null;
   edition?: string | string[] | null;
   creator?: string | string[] | null;
-  /** Number of sung parts; more than one is a duet. Present on LocalSong; absent on online entries (never duets here). */
+  /** Number of sung parts; more than one is a duet. Online rows have no count until their chart loads. */
   voiceCount?: number | null;
 }
-
-export const isDuet = (song: SongLike) => (song.voiceCount ?? 0) > 1;
 
 const SEARCH_FIELDS = ["title", "artist", "genre", "language", "edition", "creator"] as const;
 
@@ -107,84 +106,14 @@ export function searchSongIds<T>(index: MiniSearch<T>, query: string, scope: Exc
   return new Set(results.map((result) => String(result.id)));
 }
 
-const collator = new Intl.Collator(undefined, { sensitivity: "base" });
-
-/** Collation rank of each item's key (equal keys share a rank), so sorting compares integers. */
-function collationRanks<T>(items: T[], key: (item: T) => string): Int32Array {
-  const keys = items.map(key);
-  const order = keys.map((_, index) => index).toSorted((a, b) => collator.compare(keys[a]!, keys[b]!));
-  const ranks = new Int32Array(items.length);
-  let rank = 0;
-  for (let i = 0; i < order.length; i++) {
-    if (i > 0 && collator.compare(keys[order[i - 1]!]!, keys[order[i]!]!) !== 0) rank++;
-    ranks[order[i]!] = rank;
-  }
-  return ranks;
-}
-
-/** Everything the sort options compare, computed once per library. */
-interface SortKeys {
-  artist: Int32Array;
-  title: Int32Array;
-  year: Float64Array;
-  createdAt: Float64Array;
-  views: Float64Array;
-}
-
-function computeSortKeys(items: SongLike[]): SortKeys {
-  return {
-    artist: collationRanks(items, (item) => item.artist),
-    title: collationRanks(items, (item) => item.title),
-    year: Float64Array.from(items, (item) => item.year ?? 0),
-    createdAt: Float64Array.from(items, (item) => item.createdAt ?? 0),
-    views: Float64Array.from(items, (item) => item.views ?? 0),
-  };
-}
-
-/** Item indices in the order of `sortOption`; name ties fall back to artist, then title. */
-// The library array only changes when songs are (re)loaded, but the browser is rebuilt on every
-// visit: keep its sort keys and sorted orders per array, so entering the song select doesn't
-// re-collate tens of thousands of titles each time.
-const sortCache = new WeakMap<readonly SongLike[], { keys: SortKeys; sorted: Map<SortOption, readonly SongLike[]> }>();
-
-function cachedSort<T extends SongLike>(items: T[], sortOption: SortOption): T[] {
-  let entry = sortCache.get(items);
-  if (!entry) {
-    entry = { keys: computeSortKeys(items), sorted: new Map() };
-    sortCache.set(items, entry);
-  }
-  let sorted = entry.sorted.get(sortOption);
-  if (!sorted) {
-    sorted = sortedIndices(entry.keys, sortOption).map((index) => items[index]!);
-    entry.sorted.set(sortOption, sorted);
-  }
-  return sorted as T[];
-}
-
-function sortedIndices(keys: SortKeys, sortOption: SortOption): number[] {
-  const { artist, title, year, createdAt, views } = keys;
-  const byName = (a: number, b: number) => artist[a]! - artist[b]! || title[a]! - title[b]!;
-  const compare: (a: number, b: number) => number =
-    sortOption === "title"
-      ? (a, b) => title[a]! - title[b]! || artist[a]! - artist[b]!
-      : sortOption === "year"
-        ? (a, b) => year[a]! - year[b]! || byName(a, b)
-        : sortOption === "date"
-          ? (a, b) => createdAt[b]! - createdAt[a]! || byName(a, b)
-          : sortOption === "views"
-            ? (a, b) => views[b]! - views[a]! || byName(a, b)
-            : byName;
-  return Array.from(artist, (_, index) => index).toSorted(compare);
-}
-
 /** Search queries are only debounced for libraries this large. */
 const DEBOUNCE_THRESHOLD = 1000;
 
 interface UseSongFilterOptions<T extends SongLike> {
   items: Accessor<T[]>;
   getId: (item: T) => string;
-  /** Prebuilt index over `items` (see `createSongSearchIndex`). */
-  searchIndex: Accessor<MiniSearch<T>>;
+  voiceCount?: (item: T) => number | undefined;
+  searchKeys: (query: string, scope: Exclude<SearchFieldScope, "year">) => Set<string>;
   sortOption: Accessor<SortOption>;
   searchQuery: Accessor<string>;
   searchFieldScope: Accessor<SearchFieldScope>;
@@ -194,13 +123,17 @@ interface UseSongFilterOptions<T extends SongLike> {
 /**
  * Sorts the library once per sort option, then filters the sorted list, so
  * typing and changing filters never re-sort. Results keep the sort order.
+ * `flush` applies a query still waiting for the debounce, e.g. when the search closes.
  */
-export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<T>): Accessor<T[]> {
-  // Starts from the current query: a browser that keeps its search must not flash unfiltered.
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = createSignal(untrack(options.searchQuery));
+export function useSongFilter<T extends SongLike>(
+  options: UseSongFilterOptions<T>,
+): Accessor<T[]> & { flush: () => void } {
+  // The query typing into a large library settled on. Starts from the current query: a browser that keeps its search
+  // must not flash unfiltered.
+  const [settledQuery, setSettledQuery] = createSignal(untrack(options.searchQuery));
 
   // oxlint-disable-next-line solid/reactivity
-  const debouncedSetQuery = debounce(setDebouncedSearchQuery, 500);
+  const debouncedSetQuery = debounce(setSettledQuery, 500);
 
   // Only a change across the threshold re-runs the effect below (re-applying the same query), not every rescan.
   const large = createMemo(() => options.items().length > DEBOUNCE_THRESHOLD);
@@ -208,44 +141,32 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
   createEffect(
     () => ({ query: options.searchQuery(), large: large() }),
     ({ query, large }) => {
-      // Clearing applies at once; only typing into large libraries waits.
       if (query.trim() && large) {
         debouncedSetQuery(query);
       } else {
         debouncedSetQuery.clear();
-        setDebouncedSearchQuery(query);
+        setSettledQuery(query);
       }
     },
     { defer: true },
   );
+  // Clearing applies at once, and so does everything in a small library (in the same update as the query, not a
+  // copy one flush behind). Only typing into a large library waits.
+  const searchQuery = createMemo(() => {
+    const query = options.searchQuery();
+    return query.trim() && large() ? settledQuery() : query;
+  });
 
-  const sortedItems = createMemo(() => cachedSort(options.items(), options.sortOption()));
+  const sortedItems = createMemo(() => sortSongs(options.items(), options.sortOption()));
 
-  return createMemo(() => {
+  const results = createMemo(() => {
     const songs = sortedItems();
     const filters = options.filters();
-    const query = debouncedSearchQuery().trim();
+    const query = searchQuery().trim();
     const scope = options.searchFieldScope();
 
     // Library filters apply independently of the text search.
-    const predicates: ((song: T) => boolean)[] = [];
-
-    if (filters.type !== "all") {
-      const duet = filters.type === "duet";
-      predicates.push((song) => isDuet(song) === duet);
-    }
-
-    if (filters.decade !== null) {
-      const decade = filters.decade;
-      predicates.push((song) => song.year != null && Math.floor(song.year / 10) * 10 === decade);
-    }
-
-    for (const facet of ["genre", "language", "edition"] as const) {
-      const value = filters[facet];
-      if (value === null) continue;
-      const needle = normalizeText(value);
-      predicates.push((song) => facetKeys(song)[facet].includes(needle));
-    }
+    const predicates = filterPredicates<T>(filters, options.voiceCount);
 
     if (query) {
       if (scope === "year") {
@@ -253,12 +174,16 @@ export function useSongFilter<T extends SongLike>(options: UseSongFilterOptions<
         if (Number.isNaN(year)) return [];
         predicates.push((song) => song.year === year);
       } else {
-        const ids = searchSongIds(options.searchIndex(), query, scope);
+        const ids = options.searchKeys(query, scope);
         predicates.push((song) => ids.has(options.getId(song)));
       }
     }
 
-    if (predicates.length === 0) return songs;
-    return songs.filter((song) => predicates.every((predicate) => predicate(song)));
+    return matchAll(songs, predicates);
   });
+  const flush = () => {
+    debouncedSetQuery.clear();
+    setSettledQuery(untrack(options.searchQuery));
+  };
+  return Object.assign(results, { flush });
 }

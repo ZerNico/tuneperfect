@@ -18,7 +18,7 @@ export default function PhoneTimingSheet(props: {
     "flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-white/10 text-xl transition-colors active:bg-white/20 disabled:opacity-30";
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange} title={t("mic.settings")}>
-      <div class="flex flex-col gap-5 pt-1 [@media(max-height:500px)]:gap-2">
+      <div class="flex flex-col gap-4 pt-1 [@media(max-height:500px)]:gap-2">
         <div class="flex items-center justify-between gap-4">
           <button
             type="button"

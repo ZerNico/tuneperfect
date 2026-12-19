@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import IconPhone from "~icons/ph/device-mobile-fill";
 import IconPlus from "~icons/ph/plus-bold";
 import IconOffline from "~icons/ph/wifi-slash-bold";
@@ -15,25 +15,27 @@ import TitleBar from "~/components/title-bar";
 import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
 import { useNavigation } from "~/hooks/navigation";
+import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
-import { defaultVoice } from "~/lib/game/duet";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
 import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
 import { popup } from "~/lib/popup";
 import { lobbyQueryOptions } from "~/lib/queries";
+import { singerId } from "~/lib/queue/lineup";
 import { coverTransition } from "~/lib/round-transition";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
 import type { GuestUser, User } from "~/lib/types";
-import { isUsdbSong, type Song, voiceCount } from "~/lib/ultrastar/song";
+import { type Song, voiceCount } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
 import { getVoiceName, isDuet } from "~/lib/utils/song";
 import { isGuestUser, isLocalUser } from "~/lib/utils/user";
+import { libraryStore } from "~/stores/library";
 import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
-import { medleyStore } from "~/stores/medley";
-import { type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
+import { queueStore } from "~/stores/queue-state";
+import { medleyRound, type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
 import { selectionStore } from "~/stores/selection";
 
 const LENGTH_OPTIONS: RoundLength[] = ["full", "medium", "short"];
@@ -63,7 +65,32 @@ export default function PlayerSelectionScreen() {
 
   const navigate = useNavigate();
 
-  const songs = createMemo(() => selectionStore.songs());
+  const songs = selectionStore.songs;
+  const queue = useQueueActions();
+  const queueId = selectionStore.queueItemId;
+  const songList = selectionStore.returnTo;
+  const returnToList = (replace = false) => {
+    const target = songList();
+    if (typeof target === "object") void navigate({ ...target, replace });
+    else void navigate({ to: target, replace });
+  };
+  const queued = createMemo(() => {
+    const item = queueId() && queueStore.next();
+    return item && item.id === queueId() ? item : undefined;
+  });
+  const lineup = createMemo(() => {
+    const item = queued();
+    return item && queueStore.lineupFor(item, songs()[0]);
+  });
+  // Another controller may change the head while the TV is picking singers.
+  createEffect(
+    () => !!queueId() && !queued() && queueStore.state().current?.id !== queueId(),
+    (stale) => {
+      if (!stale) return;
+      notify({ message: t("queue.changed"), intent: "info" });
+      returnToList(true);
+    },
+  );
 
   // No staged songs (e.g. refresh/deep-link): go back.
   createEffect(
@@ -74,6 +101,11 @@ export default function PlayerSelectionScreen() {
   );
 
   const isMedley = createMemo(() => selectionStore.mode() === "medley");
+  onSettled(() => {
+    const id = queueId();
+    // Back restores the list. A started medley has already left the upcoming queue.
+    if (id && isMedley()) return () => queueMicrotask(() => queueStore.cancelMedley(id));
+  });
 
   const selectedLength = () => (isMedley() ? medleyLength() : singleLength());
   const setSelectedLength = (length: RoundLength) => {
@@ -115,11 +147,23 @@ export default function PlayerSelectionScreen() {
     },
   );
 
-  const getSlotSelection = (index: number) => slotSelections()[index] ?? null;
+  // A queue has its own live draft shared with phones. An unrelated song retains the TV's remembered picks.
+  // Starting moves the song out of the queue: keep showing its singers during the transition.
+  const queueSelections = createMemo<(Selection | undefined)[]>((previous) =>
+    queued() ? (lineup()?.singers ?? []) : (previous ?? []),
+  );
+  const selections = () => (queueId() ? queueSelections() : slotSelections());
+  const getSlotSelection = (index: number) => selections()[index] ?? null;
 
   const playerSlotLoop = createLoop(() => spots().length);
 
   const setSlotSelection = (index: number, selection: Selection | null) => {
+    if (queueId()) {
+      const item = queued();
+      if (!item || !queueStore.assign(item, index, selection))
+        notify({ message: t("queue.changed"), intent: "warning" });
+      return;
+    }
     setSlotSelections((prev) => {
       const next = [...prev];
 
@@ -141,15 +185,14 @@ export default function PlayerSelectionScreen() {
     });
   };
 
-  // USDB songs were picked in the online browser, so the round and the back button go there.
-  const songList = () => (songs().some(isUsdbSong) ? "/sing/online" : "/sing");
-
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: songList() });
+    returnToList();
   };
 
-  const hasAnyPlayer = createMemo(() => slotSelections().some((selection) => selection !== undefined));
+  const hasAnyPlayer = createMemo(() => selections().some((selection) => selection !== undefined));
+  // Singers already filled in (the song's own or the last round's): start on Start, one press away.
+  const startsReady = untrack(hasAnyPlayer);
 
   const startGame = async () => {
     if (!hasAnyPlayer()) {
@@ -160,8 +203,9 @@ export default function PlayerSelectionScreen() {
       return;
     }
 
+    const item = queued();
     const players: PlayerSelection[] = [];
-    for (const [index, selection] of slotSelections().entries()) {
+    for (const [index, selection] of selections().entries()) {
       const spot = spots()[index];
       const player = selection && spot && spotSelection(spot, selection.player, selection.voice);
       if (player) players.push(player);
@@ -175,18 +219,28 @@ export default function PlayerSelectionScreen() {
       if (!confirmed) return;
     }
 
+    // The singers stay picked for the next song, whether it comes from the queue or the song list.
+    // Only singers picked from phones for one queued song, and left as they were, aren't kept.
+    const chosen = selections();
+    if (queueId()) {
+      if (!item || item !== queued() || !queue.play(item, songs())) {
+        notify({ message: t("queue.changed"), intent: "warning" });
+        return;
+      }
+      if (!item.phoneLineup) setSlotSelections([...chosen]);
+      return;
+    }
+    queueStore.remember(
+      chosen.map((selection, i) => {
+        const spot = spots()[i];
+        return selection && spot ? { id: singerId(selection.player), kind: spot.kind } : undefined;
+      }),
+    );
+
     const length = selectedLength();
 
     if (isMedley()) {
-      const queuedSongs = songs().map((song) => {
-        const medleyPlayers = players.map((p, i) => ({
-          ...p,
-          voice: defaultVoice(i, players.length, voiceCount(song)),
-        }));
-        return { song, players: medleyPlayers, mode: "medley" as const, length };
-      });
-      roundActions.startRound({ songs: queuedSongs, returnTo: songList() });
-      medleyStore.clear();
+      roundActions.startRound({ songs: medleyRound(songs(), players, length), returnTo: songList() });
     } else {
       const song = songs()[0];
       if (!song) return;
@@ -201,7 +255,7 @@ export default function PlayerSelectionScreen() {
       header={<TitleBar title={t("select.title")} onBack={onBack} />}
       footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
       background={
-        <Show when={!isMedley() && songs()[0]?.coverUrl}>
+        <Show when={!isMedley() && libraryStore.coverUrl(songs()[0])}>
           {(cover) => (
             <div class="h-full w-full bg-black">
               {/* Blurred once as an image, not re-blurred every frame by a backdrop filter on top. */}
@@ -229,7 +283,7 @@ export default function PlayerSelectionScreen() {
           }
         >
           {(song) => (
-            <SongHero title={song().title} subtitle={song().artist} covers={[song().coverUrl ?? ""]}>
+            <SongHero title={song().title} subtitle={song().artist} covers={[libraryStore.coverUrl(song()) ?? ""]}>
               <Show when={isDuet(song())}>
                 <div class="flex items-center gap-2 text-sm">
                   <TagChip label={getVoiceName(song(), 0)} />
@@ -246,6 +300,7 @@ export default function PlayerSelectionScreen() {
           gradient="gradient-sing"
           layer={0}
           onBack={onBack}
+          initialIndex={startsReady ? (queueId() ? 1 : 2) : undefined}
           items={[
             {
               type: "custom",
@@ -261,13 +316,17 @@ export default function PlayerSelectionScreen() {
                 />
               ),
             },
-            select({
-              label: t("sing.length.label"),
-              value: () => selectedLength(),
-              options: LENGTH_OPTIONS,
-              onChange: (value) => setSelectedLength(value as RoundLength),
-              renderValue: (value) => <span>{value !== null ? getLengthLabel(value as RoundLength) : ""}</span>,
-            }),
+            ...(queueId()
+              ? []
+              : [
+                  select({
+                    label: t("sing.length.label"),
+                    value: () => selectedLength(),
+                    options: LENGTH_OPTIONS,
+                    onChange: (value) => setSelectedLength(value as RoundLength),
+                    renderValue: (value) => <span>{value !== null ? getLengthLabel(value as RoundLength) : ""}</span>,
+                  }),
+                ]),
             {
               type: "button",
               label: t("select.start"),

@@ -17,7 +17,7 @@ interface PauseMenuProps {
 export default function PauseMenu(props: PauseMenuProps) {
   useNavigation({
     layer: 1,
-    actions: { back: () => props.onClose?.() },
+    actions: { back: () => props.onClose?.(), menu: () => props.onClose?.() },
   });
 
   const menuItems = (): MenuItem[] => [

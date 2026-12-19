@@ -13,6 +13,7 @@ const SETTLE_MS = 1000;
 
 interface DebouncedHighscoreListProps {
   songHash: string;
+  stacked: boolean;
 }
 
 /**
@@ -31,7 +32,7 @@ export function DebouncedHighscoreList(props: DebouncedHighscoreListProps) {
       return () => clearTimeout(timer);
     },
   );
-  const settled = () => settledHash() === props.songHash;
+  const settled = createMemo(() => settledHash() === props.songHash);
 
   const online = useQuery(() => ({
     ...highscoreQueryOptions(settledHash() ?? "", difficulty()),
@@ -51,8 +52,15 @@ export function DebouncedHighscoreList(props: DebouncedHighscoreListProps) {
   ]);
 
   return (
-    <div class={cn("h-full transition-opacity duration-250", { "opacity-0": highscores().length === 0 })}>
-      <HighscoreList scores={highscores()} class="w-[21cqw]" />
+    <div
+      class={cn(
+        "min-h-0 min-w-0 transition-opacity duration-250",
+        // Use the space alongside the center toolbar, above the unselected covers.
+        props.stacked ? "-mb-12 w-full flex-1" : "h-full w-[21cqw]",
+        { "opacity-0": highscores().length === 0 },
+      )}
+    >
+      <HighscoreList scores={highscores()} class="w-full" />
     </div>
   );
 }

@@ -2,8 +2,11 @@ import { implement } from "@orpc/server";
 import {
   CONTROL_CHANNEL_FEATURE,
   gameContract,
+  LIBRARY_FEATURE,
   PHONE_MIC_FEATURE,
   PHONE_TIMING_FEATURE,
+  QUEUE_FEATURE,
+  QUEUE_SINGERS_FEATURE,
   REMOTE_FEATURE,
   type SongSummary,
 } from "@tuneperfect/webrtc/contracts/game";
@@ -14,6 +17,8 @@ import type { LocalSong } from "~/lib/ultrastar/song";
 
 import { songsStore } from "../../stores/songs";
 import { coverThumbnail } from "./cover-thumbnail";
+import { dispatchLibrary, pageLibrary, watchLibrary } from "./library";
+import { dispatchQueue, searchQueue, watchQueue } from "./queue";
 
 export interface GameRouterContext {
   userId: string;
@@ -49,7 +54,15 @@ export const gameRouter = os.router({
   ping: os.ping.handler(async () => ({
     timestamp: Date.now(),
     libraryVersion: currentLibrary().version,
-    features: [REMOTE_FEATURE, CONTROL_CHANNEL_FEATURE, PHONE_MIC_FEATURE, PHONE_TIMING_FEATURE],
+    features: [
+      REMOTE_FEATURE,
+      CONTROL_CHANNEL_FEATURE,
+      PHONE_MIC_FEATURE,
+      PHONE_TIMING_FEATURE,
+      QUEUE_FEATURE,
+      QUEUE_SINGERS_FEATURE,
+      LIBRARY_FEATURE,
+    ],
   })),
 
   songs: {
@@ -58,6 +71,18 @@ export const gameRouter = os.router({
       const coverUrl = songsStore.songsByHash().get(input.hash)?.coverUrl;
       return { dataUrl: coverUrl ? await coverThumbnail(coverUrl) : null };
     }),
+  },
+
+  queue: {
+    watch: os.queue.watch.handler(({ context, signal }) => watchQueue(context.userId, signal)),
+    act: os.queue.act.handler(({ context, input }) => dispatchQueue(context.userId, input)),
+    search: os.queue.search.handler(({ context, input }) => searchQueue(context.userId, input.query)),
+  },
+
+  library: {
+    watch: os.library.watch.handler(({ context, signal }) => watchLibrary(context.userId, signal)),
+    act: os.library.act.handler(({ context, input }) => dispatchLibrary(context.userId, input)),
+    page: os.library.page.handler(({ context, input }) => pageLibrary(context.userId, input)),
   },
 
   remote: {

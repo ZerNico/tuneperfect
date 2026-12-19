@@ -1,14 +1,13 @@
 import { Show } from "solid-js";
 import IconSearch from "~icons/ph/magnifying-glass-bold";
-import IconF3Key from "~icons/sing/f3-key";
-import IconGamepadX from "~icons/sing/gamepad-x";
 
 import type { SearchFieldScope } from "~/hooks/use-song-filter";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
 import ChipButton from "../ui/chip-button";
-import KeyGlyph from "../ui/key-glyph";
+import { SCOPE_OPTIONS } from "./search-popup";
+import { SongShortcut } from "./song-shortcut";
 
 interface SearchButtonProps {
   searchQuery: string;
@@ -16,26 +15,15 @@ interface SearchButtonProps {
   onClick: () => void;
 }
 
-const SCOPE_LABELS: Record<SearchFieldScope, () => string> = {
-  all: () => t("sing.filter.all"),
-  artist: () => t("sing.sort.artist"),
-  title: () => t("sing.sort.title"),
-  year: () => t("sing.sort.year"),
-  genre: () => t("sing.filter.genre"),
-  language: () => t("sing.filter.language"),
-  edition: () => t("sing.filter.edition"),
-  creator: () => t("sing.filter.creator"),
-};
-
 export function SearchButton(props: SearchButtonProps) {
-  const scopeLabel = () => SCOPE_LABELS[props.searchFieldScope]();
+  const scopeLabel = () => SCOPE_OPTIONS.find((option) => option.value === props.searchFieldScope)?.label();
 
   return (
     <ChipButton
-      class="w-[16cqw]"
+      class="w-[16cqw] min-w-[6cqw] shrink"
       icon={IconSearch}
       label={t("sing.search")}
-      hint={<KeyGlyph keyboard={IconF3Key} gamepad={IconGamepadX} />}
+      hint={<SongShortcut action="search" />}
       onClick={() => props.onClick()}
     >
       <span class={cn("grow truncate text-start", { "font-semibold text-white/60": !props.searchQuery })}>

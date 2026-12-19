@@ -4,13 +4,17 @@ import Confetti from "~/components/fx/confetti";
 import HighscoreList from "~/components/highscore-list";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
+import UpNext from "~/components/queue/up-next";
 import ScoreLane, { type LaneSize } from "~/components/score/score-lane";
 import TitleBar from "~/components/title-bar";
 import Button from "~/components/ui/button";
+import { useNavigation } from "~/hooks/navigation";
+import { useQueueActions } from "~/hooks/queue-actions";
 import { cn } from "~/lib/cn";
 import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { useRoundResults } from "~/lib/game/round-results";
 import { t } from "~/lib/i18n";
+import { useRemoteQueueStart } from "~/lib/queue/remote-start";
 import { coverTransition } from "~/lib/round-transition";
 import { playSound, type SoundName } from "~/lib/sound";
 import type { TierId } from "~/lib/utils/score";
@@ -44,6 +48,7 @@ const CONFETTI_COLORS = [
 export default function ScoreScreen() {
   const round = useRoundResults();
   const roundActions = useRoundActions();
+  const queue = useQueueActions();
 
   const laneSize = (): LaneSize => {
     const count = round.players().length;
@@ -130,6 +135,10 @@ export default function ScoreScreen() {
   };
 
   onSettled(() => {
+    if (!round.players().length) {
+      finish();
+      return;
+    }
     // Local scores are saved right away; the online upload runs on its own and is never waited for.
     round.commit();
     start();
@@ -147,6 +156,18 @@ export default function ScoreScreen() {
     roundActions.returnRound();
   };
 
+  // Every sung round ends the same way, whether it came from the queue or straight from the song
+  // list: Back returns to the songs, and the footer offers the next queued song if there is one.
+  const sung = () => !isPartyRound();
+  useNavigation(() => ({ actions: { back: sung() && !done() ? queue.finish : null } }));
+  // Like the footer's Next song: once the scores are in, after a sung round.
+  useRemoteQueueStart({
+    enabled: () => sung() && done(),
+    loading: queue.loading,
+    next: queue.next,
+    medley: queue.playMedley,
+  });
+
   const isWinner = (total: number) => round.players().length > 1 && total === round.topScore();
 
   return (
@@ -154,7 +175,7 @@ export default function ScoreScreen() {
       intent="secondary"
       header={
         <div class="flex items-center justify-between gap-8">
-          <TitleBar title={t("score.title")} />
+          <TitleBar title={t("score.title")} onBack={sung() ? queue.finish : undefined} />
           <Show when={round.singleSong()}>
             {(song) => (
               <div class="flex min-w-0 items-center gap-3">
@@ -178,20 +199,27 @@ export default function ScoreScreen() {
         </div>
       }
       footer={
-        <div class="flex items-center justify-between gap-8">
-          <div class="flex items-center gap-4">
-            <KeyHints hints={["confirm"]} />
-          </div>
-          <Button
-            selected
-            size="sm"
-            gradient={isPartyRound() ? "gradient-party" : "gradient-sing"}
-            class="w-[16cqw]"
-            onClick={handleContinue}
-          >
-            {done() ? t("score.continue") : t("score.skip")}
-          </Button>
-        </div>
+        <Show
+          when={sung() && done()}
+          fallback={
+            <div class="flex h-12 items-center justify-between gap-8">
+              <div class="flex items-center gap-4">
+                <KeyHints hints={sung() ? ["back", "confirm"] : ["confirm"]} />
+              </div>
+              <Button
+                selected
+                size="sm"
+                gradient={isPartyRound() ? "gradient-party" : "gradient-sing"}
+                class="w-[16cqw]"
+                onClick={handleContinue}
+              >
+                {done() ? t("score.continue") : t("score.skip")}
+              </Button>
+            </div>
+          }
+        >
+          <UpNext actions={queue} />
+        </Show>
       }
     >
       <Show when={effectsEnabled() && flash()} keyed>
@@ -206,7 +234,10 @@ export default function ScoreScreen() {
             "gap-2.5": laneSize() === "sm",
           })}
         >
-          <For each={round.players()}>
+          <For
+            each={round.players()}
+            fallback={<p class="text-center text-2xl font-bold text-white/75">{t("score.unavailable")}</p>}
+          >
             {(result, index) => (
               <ScoreLane
                 result={result}

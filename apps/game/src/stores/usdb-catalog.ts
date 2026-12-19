@@ -18,6 +18,8 @@ const entrySchema = v.custom<UsdbSearchEntry>(
   (entry) =>
     typeof entry === "object" &&
     entry !== null &&
+    typeof (entry as UsdbSearchEntry).title === "string" &&
+    typeof (entry as UsdbSearchEntry).artist === "string" &&
     typeof (entry as UsdbSearchEntry).songId === "number" &&
     typeof (entry as UsdbSearchEntry).usdbMtime === "number",
 );

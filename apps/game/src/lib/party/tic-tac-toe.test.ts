@@ -4,7 +4,16 @@ import type { User } from "~/lib/types";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
 import type { DuelResult } from "./common";
-import { claimCell, contestCell, newGame, nextTurn, resolveDuel, type State, type Team } from "./tic-tac-toe";
+import {
+  claimCell,
+  contestCell,
+  newGame,
+  nextTurn,
+  refillBoard,
+  resolveDuel,
+  type State,
+  type Team,
+} from "./tic-tac-toe";
 
 const song = (hash: string) => ({ hash }) as LocalSong;
 const songs = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map(song);
@@ -17,7 +26,11 @@ const team = (mark: "x" | "o", ...ids: string[]): Team => ({
 });
 
 const game = (): State => ({
-  ...newGame([team("x", "a", "b"), team("o", "c", "d")], songs, { gridSize: 3, winLength: 3, singerMode: "random" }),
+  ...newGame(
+    [team("x", "a", "b"), team("o", "c", "d")],
+    { source: "local", songs },
+    { gridSize: 3, winLength: 3, singerMode: "random" },
+  ),
   currentTurn: "x",
 });
 
@@ -41,7 +54,7 @@ describe("tic tac toe rules", () => {
   });
 
   it("claims the contested cell for the higher score and passes the turn", () => {
-    const state = resolveDuel(contestCell(game(), 4), scored(500, 300), songs);
+    const state = resolveDuel(contestCell(game(), 4), scored(500, 300));
     expect(state.board[4]?.owner).toBe("x");
     expect(state.contestedCell).toBeNull();
     expect(state.lastClaimed).toBe(4);
@@ -51,7 +64,7 @@ describe("tic tac toe rules", () => {
 
   it("keeps the turn and the rotation when the claim wins the game", () => {
     const before = contestCell(withOwners(game(), [0, 1], "x"), 2);
-    const state = resolveDuel(before, scored(500, 300), songs);
+    const state = resolveDuel(before, scored(500, 300));
     expect(state.winner).toBe("x");
     expect(state.winningCells).toEqual([0, 1, 2]);
     expect(state.currentTurn).toBe(before.currentTurn);
@@ -61,7 +74,7 @@ describe("tic tac toe rules", () => {
   it("re-rolls the cell on a tie or a failed round", () => {
     const before = contestCell(game(), 4);
     for (const result of [scored(300, 300), { kind: "failed", song: null } as const]) {
-      const state = resolveDuel(before, result, songs);
+      const state = resolveDuel(before, result);
       expect(state.board[4]?.owner).toBeNull();
       expect(state.board[4]?.song?.hash).not.toBe(before.board[4]?.song?.hash);
       expect(state.lastRerolled).toBe(4);
@@ -69,9 +82,42 @@ describe("tic tac toe rules", () => {
     }
   });
 
+  it("removes every failed repeat, preserving the source, marks and turn through exhaustion and a refill", () => {
+    const only = song("broken");
+    const options = { gridSize: 3, winLength: 3, singerMode: "random", source: "playlist:test" } as const;
+    const before = contestCell(
+      claimCell(newGame(game().teams, { source: options.source, songs: [only] }, options), 0, "x"),
+      2,
+    );
+    const after = resolveDuel(before, { kind: "failed", song: only });
+    expect(after.board[0]).toBe(before.board[0]);
+    expect(after.board.slice(1).every((cell) => cell.song === null)).toBe(true);
+    expect(after.pool).toEqual({ source: options.source, songs: [] });
+    expect(after.failedSongs).toEqual(["broken"]);
+    const refilled = refillBoard(after, { source: after.pool.source, songs: [song("new")] });
+    expect(refilled.board.slice(1).every((cell) => cell.song?.hash === "new")).toBe(true);
+    expect(refilled.teams).toBe(before.teams);
+    expect(refilled.currentTurn).toBe(before.currentTurn);
+    expect(refilled.contestedCell).toBeNull();
+  });
+
+  it("keeps a tie reroll's reason through a refill", () => {
+    const exhausted = game();
+    exhausted.board = exhausted.board.map((cell, i) => (i === 8 ? { ...cell, song: null } : cell));
+    const tied = resolveDuel(contestCell(exhausted, 4), scored(300, 300));
+    expect(tied.replacedUnavailable).toBe(false);
+    const refilled = refillBoard(tied, { source: "local", songs: [song("new")] });
+    expect(refilled.board[8]?.song?.hash).toBe("new");
+    expect(refilled.lastRerolled).toBe(4);
+    expect(refilled.replacedUnavailable).toBe(false);
+
+    const failed = resolveDuel(contestCell(exhausted, 4), { kind: "failed", song: null });
+    expect(refillBoard(failed, { source: "local", songs: [song("new")] }).replacedUnavailable).toBe(true);
+  });
+
   it("ignores a result without a contested cell", () => {
     const state = game();
-    expect(resolveDuel(state, scored(1, 0), songs)).toBe(state);
+    expect(resolveDuel(state, scored(1, 0))).toBe(state);
   });
 
   it("declares a draw on a full board without a line", () => {

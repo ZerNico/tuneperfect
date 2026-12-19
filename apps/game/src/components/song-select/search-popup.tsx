@@ -58,7 +58,13 @@ export function SearchPopup(props: SearchPopupProps) {
     layer: 1,
     actions: {
       back: () => props.onClose(),
-      search: () => props.onClose(),
+      // X is the on-screen keyboard's Delete. View (random) closes Search on gamepad, like it opened it.
+      search: (event) => {
+        if (event.origin !== "gamepad") props.onClose();
+      },
+      random: (event) => {
+        if (event.origin === "gamepad") props.onClose();
+      },
       "filter-left": () => moveScope("left"),
       "filter-right": () => moveScope("right"),
       confirm: {
@@ -81,7 +87,7 @@ export function SearchPopup(props: SearchPopupProps) {
   return (
     <div class="absolute top-full left-0 z-20 mt-2" ref={popupRef}>
       {/* Slides in once opened; closing removes it at once (it's unmounted with its navigation). */}
-      <div class="w-96 rounded-2xl glass p-4 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
+      <div class="w-max min-w-96 rounded-2xl glass p-4 text-white transition-[opacity,translate] duration-200 ease-out starting:-translate-y-2.5 starting:opacity-0">
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -89,6 +95,8 @@ export function SearchPopup(props: SearchPopupProps) {
               <button
                 type="button"
                 class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 transition-transform hover:opacity-75 active:scale-95"
+                // Keep typing in the field after changing the scope by mouse.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => moveScope("left")}
               >
                 <IconTriangleLeft class="text-xs" />
@@ -105,6 +113,8 @@ export function SearchPopup(props: SearchPopupProps) {
               <button
                 type="button"
                 class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md bg-white/10 transition-transform hover:opacity-75 active:scale-95"
+                // Keep typing in the field after changing the scope by mouse.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => moveScope("right")}
               >
                 <IconTriangleRight class="text-xs" />
@@ -126,7 +136,7 @@ export function SearchPopup(props: SearchPopupProps) {
 
         <Show when={keyMode() === "gamepad"}>
           <div class="mt-4 flex justify-center">
-            <VirtualKeyboard inputRef={searchRef} layer={1} onClose={props.onClose} />
+            <VirtualKeyboard embedded inputRef={searchRef} layer={1} onClose={props.onClose} />
           </div>
         </Show>
       </div>
