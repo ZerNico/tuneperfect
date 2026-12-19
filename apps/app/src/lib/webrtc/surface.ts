@@ -41,15 +41,18 @@ export function createGameSurface<State, Action, Result extends { ok: boolean }>
 
   async function act(action: Action): Promise<Result | undefined> {
     const game = connection.client();
-    if (!game || !supported() || !state()) return;
-    try {
-      const result = await options.act(game, action);
-      if (result.ok) {
-        navigator.vibrate?.(10);
-        return result;
+    if (!game || !supported()) return;
+    // While the stream reconnects the game's state is missing: say the action failed instead of doing nothing.
+    if (state()) {
+      try {
+        const result = await options.act(game, action);
+        if (result.ok) {
+          navigator.vibrate?.(10);
+          return result;
+        }
+      } catch (error) {
+        console.warn(`[${options.label}] Action failed:`, error);
       }
-    } catch (error) {
-      console.warn(`[${options.label}] Action failed:`, error);
     }
     notify({ message: options.failedMessage(), intent: "error" });
   }

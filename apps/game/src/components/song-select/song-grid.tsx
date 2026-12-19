@@ -142,6 +142,7 @@ export function SongGrid<T>(props: SongGridProps<T>) {
   });
 
   const page = (direction: -1 | 1) => {
+    cancelHover();
     const height = rowHeight();
     if (!height) return;
     const rows = Math.max(1, Math.floor((containerRef.clientHeight - 2 * SCROLL_PADDING) / height));

@@ -116,7 +116,7 @@ export function useQueueActions() {
       return;
     }
     if (queueStore.count() && !(await confirmNewSession())) return;
-    if (disposed) return;
+    if (disposed || busy || !checkSpots()) return;
     const item = queueStore.begin(name, refs, returnTo);
     if (!item) return;
     // Back during the first song's load (or leaving the screen) puts the queue back as it was.
