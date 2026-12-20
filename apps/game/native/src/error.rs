@@ -3,6 +3,10 @@ use thiserror::Error;
 
 #[derive(Error, Debug, Serialize, specta::Type)]
 #[serde(tag = "type", content = "data")]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "variant names are serialized error tags"
+)]
 pub enum AppError {
     #[error("io error: {0}")]
     IoError(String),

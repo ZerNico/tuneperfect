@@ -156,11 +156,9 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
     // the game only knows absolute beats, so they're added up here (per voice).
     let mut line_offset: i32 = 0;
 
-    let lines: Vec<&str> = content.lines().collect();
-
     // First pass: find version to determine parsing behavior
     let mut file_version: Option<String> = None;
-    for line in lines.iter() {
+    for line in content.lines() {
         let line = line.trim_start();
         if line.starts_with('#') {
             let line = line.trim();
@@ -182,7 +180,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
     let supports_multi_value = version >= Version::parse("1.1.0").unwrap();
     let uses_milliseconds = version >= Version::parse("2.0.0").unwrap();
 
-    for (_index, line) in lines.iter().enumerate() {
+    for line in content.lines() {
         let line = line.trim_start();
         if line.is_empty() {
             continue;
@@ -296,9 +294,8 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                 notes.push(note);
                 md5_context.consume(format!("{} {} {} {}", tag, parts[1], parts[2], parts[3]));
             }
-        } else if line.starts_with('-') {
-            // Line break
-            let mut values = line[1..].split_whitespace();
+        } else if let Some(line_break) = line.strip_prefix('-') {
+            let mut values = line_break.split_whitespace();
             if let Some(disappear_beat_str) = values.next() {
                 let mut disappear_beat = parse_us_int(disappear_beat_str, "disappear_beat")?;
                 if song.relative == Some(true) {
@@ -402,7 +399,7 @@ fn read_txt(txt: &str) -> Result<String, AppError> {
 pub fn parse_local_txt_file(
     txt: &str,
     song_dir: &str,
-    files: &Vec<FileEntry>,
+    files: &[FileEntry],
     media_base_url: &str,
 ) -> Result<LocalSong, AppError> {
     let song = parse_ultrastar_txt(&read_txt(txt)?)?;
@@ -438,36 +435,21 @@ pub fn parse_local_txt_file(
     let cover_file = find_file(&song.cover);
     let background_file = find_file(&song.background);
 
-    if song.audio.is_some() && audio_file.is_none() {
+    if let (Some(name), None) = (&song.audio, audio_file) {
         return Err(AppError::UltrastarError(format!(
-            "Audio file '{}' was specified but not found",
-            song.audio.as_ref().unwrap()
+            "Audio file '{name}' was specified but not found"
         )));
     }
 
-    if song.instrumental.is_some() && instrumental_file.is_none() {
-        log::warn!(
-            "Instrumental file '{}' was specified but not found",
-            song.instrumental.as_ref().unwrap()
-        );
-    }
-    if song.video.is_some() && video_file.is_none() {
-        log::warn!(
-            "Video file '{}' was specified but not found",
-            song.video.as_ref().unwrap()
-        );
-    }
-    if song.cover.is_some() && cover_file.is_none() {
-        log::warn!(
-            "Cover file '{}' was specified but not found",
-            song.cover.as_ref().unwrap()
-        );
-    }
-    if song.background.is_some() && background_file.is_none() {
-        log::warn!(
-            "Background file '{}' was specified but not found",
-            song.background.as_ref().unwrap()
-        );
+    for (kind, name, file) in [
+        ("Instrumental", &song.instrumental, instrumental_file),
+        ("Video", &song.video, video_file),
+        ("Cover", &song.cover, cover_file),
+        ("Background", &song.background, background_file),
+    ] {
+        if let (Some(name), None) = (name, file) {
+            log::warn!("{kind} file '{name}' was specified but not found");
+        }
     }
 
     let audio_url = create_url_from_file(audio_file)?;
