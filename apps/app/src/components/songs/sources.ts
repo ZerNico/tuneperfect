@@ -109,7 +109,10 @@ export function createSongSources(options: {
       update(id, (state) => ({ ...state, filters: withFilter(state.filters ?? NO_FILTERS, filter, value) }));
       window.scrollTo(0, 0);
     },
-    /** A saved list's size from the TV, so the loaded rows reload in place when a song is added or removed elsewhere. */
-    savedCount: (id: string) => library.state()?.sources.find((item) => item.id === id)?.count,
+    /** Older games only send counts. Keep those too: recently played can shrink when a drive disappears. */
+    savedRevision: (id: string) => {
+      const list = library.state()?.sources.find((item) => item.id === id);
+      return list && `${list.count}:${list.revision ?? 0}`;
+    },
   };
 }

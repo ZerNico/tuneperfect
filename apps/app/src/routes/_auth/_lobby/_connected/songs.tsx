@@ -184,7 +184,7 @@ function SongsComponent() {
                 sort={sources.sortOf(id)}
                 filters={sources.filters()}
                 revision={String(revision())}
-                changes={String(sources.savedCount(id) ?? "")}
+                changes={sources.savedRevision(id)}
                 onInfo={sources.onInfo(id)}
               />
             )}
