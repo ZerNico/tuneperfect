@@ -49,6 +49,7 @@ specta-typescript = { version = "0.0.12", optional = true }
 typegen = ["dep:specta-serde", "dep:specta-typescript"]
 
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 specta-serde = "0.0.12"
 specta-typescript = "0.0.12"
 
