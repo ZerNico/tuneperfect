@@ -11,8 +11,9 @@ bun run --cwd packages/oracles test
 # Extended campaign
 ORACLE_SEED=1776 ORACLE_RUNS_MULTIPLIER=10 bun run --cwd packages/oracles test
 
-# Optional mutation audit
+# Optional mutation audit, all targets or one group: library, queue, game, party, connection
 bun run --cwd packages/oracles gaps --seed 142 --ordinary --no-store
+bun run --cwd packages/oracles gaps party --seed 142 --ordinary --no-store
 ```
 
 Replay a generated failure by setting the printed `ORACLE_SEED`, `ORACLE_PATH`, `ORACLE_PROPERTY` and `ORACLE_UNIT` values on `bun run --cwd packages/oracles test`. No special Vitest mode is needed.
@@ -64,9 +65,18 @@ A scan covers requests issued by its start. The next request must get a follow-u
 
 The clock law tests 0, 2 and 7 pending results, reaching the 60 s retry cap. It checks focus at 9,999 and 10,000 ms, a fresh 2 s retry after settling and cancellation on stop. Both laws control the scan promises. The Rust test `a_missing_drive_breaks_the_streak_of_matching_scans` separately moves a real temporary directory away and back to verify that an interrupted copy needs two matching scans after remount.
 
+## Party modes
+
+- **Tic-Tac-Toe:** Generate up to 30 duels on 3×3 through 5×5 boards with winning lengths from three to the grid size. Each pick indexes the remaining free cells. The model groups marks into strings by row, column and diagonal, independent of production's winning windows. Compare every board, the highlighted line, turn and singer rotation. Constructed histories require a draw, a short diagonal on a larger board and a cancellation, tie and failed song before a claim. A microphone abort must release the contested cell without changing its song. A real playback failure retires the song instead. Random starting side is controlled, and shuffled orders and songs are checked by their properties, not exact identities.
+- **Versus:** Compare tournament schedules for 2–10 players with all unordered pairs, including byes. A separate three-player scorecard ranks each player by counting opponents strictly ahead. Check form, wins, scores, ranks, remaining pairs, song history and joker balances after every attempt. A positive draw credits both players but shows a draw in their form. A 0–0 round, cancellation or failed song keeps the pair and spent jokers. Constructed histories require a retry chain and shared first place. Song choices cover every played subset and current song for one to three available songs. An exhausted pool must avoid an immediate repeat when another song exists.
+
+Calibrations simulate a stuck cell, a missing matchup, a joker refund and a repeated song. The tests exercise the game rules, not the random distribution, manual singer picker, keyboard shortcuts, phone input or reel animation. The game tests separately check the round-store handoff for aborted versus failed starts.
+
 ## Mutation evidence (ORC-012)
 
 Read the baseline and the findings in the report printed by `gaps`, not just its exit code. `--ordinary` runs the corresponding ordinary tests against survivors only.
+
+Party audit (seed 142, run `f74ee77ef993`): 190 of 385 mutations detected, 85 survived, 23 were unreached and 87 crashed outside the comparison. The laws reject retaining a cancelled contest, redrawing the last song when alternatives exist and labeling a positive draw as a win. The last fault survived until the scorecard checked form as well as rank. Gaps include exhausted-board refills and random reshuffling.
 
 Singer audit (seed 142, run `043931b1c9ba`): the lineup and phone dispatcher laws caught 77 of 179 owned mutations. Another 72 were unreached, 9 survived and 21 crashed outside the comparison. The other 161 changes were in unrelated phone state, search and rendering helpers outside the dispatcher. This audit does not mutate the TV hook or queue store.
 

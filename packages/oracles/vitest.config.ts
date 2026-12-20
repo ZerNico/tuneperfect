@@ -14,6 +14,7 @@ export default defineConfig({
       "apps/game/src/lib/queue/session{,.property}.test.ts",
       "apps/game/src/lib/webrtc/queue.test.ts",
       "apps/game/src/lib/ultrastar/rescan-scheduler.test.ts",
+      "apps/game/src/lib/party/{tic-tac-toe,versus/rounds}.test.ts",
       "apps/game/src/lib/game/scoring{,.property}.test.ts",
       "apps/game/src/lib/game/{round-session,round-replay,player-session,live-pitch,scrolling/song-clock}.test.ts",
       "apps/app/src/lib/webrtc/connection-controller.test.ts",

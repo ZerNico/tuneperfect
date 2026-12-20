@@ -26,6 +26,7 @@ import { effectsEnabled, effectsEnabledNow } from "~/lib/fx";
 import { formatNumber, t } from "~/lib/i18n";
 import { buildDuelPlayers, slotColor } from "~/lib/party/common";
 import { versusDrawSize, type PartyPool } from "~/lib/party/song-pool";
+import { calculateStandings, songChoices, type Standing } from "~/lib/party/versus/rounds";
 import { duelSpots, singerSpots } from "~/lib/phone-mic/spots";
 import { NOT_ALLOWED, STALE, UNAVAILABLE, useRemoteSurface } from "~/lib/remote";
 import { playSound } from "~/lib/sound";
@@ -60,39 +61,6 @@ const PIP_COLORS: Record<Round["result"], string> = { win: "bg-green-500", draw:
 /** Latest rounds shown as W/L pips per player; older ones collapse into "+N". */
 const FORM_ROUNDS = 3;
 
-interface Standing {
-  user: User;
-  wins: number;
-  played: number;
-  totalScore: number;
-  form: Round["result"][];
-  rank: number;
-}
-
-/** Players ranked by wins (a draw counts as a win), then total score; equal players share a rank. */
-function calculateStandings(players: User[], rounds: Record<string, Round[]>): Standing[] {
-  const sorted = players
-    .map((user) => {
-      const played = rounds[user.id] ?? [];
-      return {
-        user,
-        wins: played.filter((round) => round.result !== "lose").length,
-        played: played.length,
-        totalScore: played.reduce((sum, round) => sum + round.score, 0),
-        form: played.map((round) => round.result),
-      };
-    })
-    .toSorted((a, b) => b.wins - a.wins || b.totalScore - a.totalScore);
-
-  let rank = 0;
-  return sorted.map((standing, index) => {
-    const previous = sorted[index - 1];
-    const tied = previous?.wins === standing.wins && previous.totalScore === standing.totalScore;
-    if (!tied) rank = index + 1;
-    return { ...standing, rank };
-  });
-}
-
 export default function VersusScreen() {
   // Starting another draw rebuilds the strip, but spending a joker or updating standings never does.
   return (
@@ -115,10 +83,7 @@ function VersusDraw(props: { pool: PartyPool }) {
   });
 
   const randomUnplayedSong = (exclude?: Song | null) => {
-    const played = new Set(state().playedSongs.map((song) => song.hash));
-    const others = availableSongs().filter((song) => song.hash !== exclude?.hash);
-    const unplayed = others.filter((song) => !played.has(song.hash));
-    const from = unplayed.length > 0 ? unplayed : others.length > 0 ? others : availableSongs();
+    const from = songChoices(availableSongs(), state().playedSongs, exclude);
     return from[Math.floor(Math.random() * from.length)] ?? null;
   };
 

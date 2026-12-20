@@ -267,6 +267,7 @@ export function nextTurn(state: State): State {
 export function resolveDuel(state: State, result: DuelResult): State {
   const cell = state.contestedCell;
   if (cell === null) return state;
+  if (result.kind === "aborted") return { ...state, contestedCell: null };
 
   if (result.kind === "failed") {
     return replaceUnavailable(state, cell);

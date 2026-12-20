@@ -1,7 +1,9 @@
+import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import type { User } from "~/lib/types";
 import type { UsdbSong } from "~/lib/ultrastar/song";
+import { type QueuedSong, roundStore } from "~/stores/round";
 import type { Microphone } from "~/stores/settings";
 import { practiceSong } from "~/test/songs";
 
@@ -9,11 +11,10 @@ const microphones: Microphone[] = [];
 vi.mock("~/stores/settings", () => ({ settingsStore: { microphones: () => microphones } }));
 vi.mock("~/stores/lobby", () => ({ lobbyStore: { lobby: () => ({}) } }));
 vi.mock("~/stores/songs", () => ({ songsStore: { songs: () => [] } }));
-vi.mock("~/stores/round", () => ({ roundStore: {} }));
 vi.mock("~/lib/i18n", () => ({ t: (key: string) => key }));
 vi.mock("~/lib/toast", () => ({ notify: vi.fn() }));
 
-const { buildDuelPlayers, readDuelResult, validatePartyStart } = await import("./common");
+const { buildDuelPlayers, readDuelResult, takeDuelResult, validatePartyStart } = await import("./common");
 const local: User = { type: "local", id: "a", username: "A" };
 const other: User = { type: "local", id: "b", username: "B" };
 const online: User = { id: "c", image: null, username: "C" };
@@ -41,6 +42,31 @@ describe("duel microphones", () => {
     expect(players?.map((p) => p.phone?.userId)).toEqual([undefined, "c"]);
     expect(players?.[0]?.microphone).toMatchObject({ kind: "wired", delay: 100 });
     expect(players?.[1]?.microphone).toEqual({ kind: "phone", color: "red" });
+  });
+});
+
+describe("returning to a party game", () => {
+  it("delivers an aborted start once without treating it as a broken song", () => {
+    roundStore.setSettings({
+      songs: [{ song: practiceSong, players: [], mode: "single", length: "full" }],
+      returnTo: "/party/tic-tac-toe",
+    });
+    roundStore.setResults([]);
+    flush();
+    expect(takeDuelResult("/party/versus")).toBeNull();
+    expect(takeDuelResult("/party/tic-tac-toe")).toEqual({ kind: "aborted" });
+    expect(takeDuelResult("/party/tic-tac-toe")).toBeNull();
+    flush();
+    expect(roundStore.settings()).toBeUndefined();
+  });
+
+  it("still delivers a playback failure when a round recorded empty scores", () => {
+    const song: QueuedSong = { song: practiceSong, players: [], mode: "single", length: "full" };
+    roundStore.setSettings({ songs: [song], returnTo: "/party/versus" });
+    roundStore.setResults([{ song, scores: [], stats: [] }]);
+    flush();
+    expect(takeDuelResult("/party/versus")).toEqual({ kind: "failed", song: practiceSong });
+    flush();
   });
 });
 

@@ -1,6 +1,8 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+import { targets } from "./packages/oracles/gaps.ts";
+
 // Take Cloudflare's native correctness, TypeScript and promise rules, not React's model of JSX
 // or the preset's JS style plugins. Keep our own Unicorn defaults and Solid 2 checks.
 const rules = Object.fromEntries(
@@ -95,13 +97,7 @@ export default defineConfig({
       },
     },
     {
-      files: [
-        "apps/game/src/lib/queue/{session,lineup}.ts",
-        "apps/game/src/lib/webrtc/queue.ts",
-        "apps/game/src/lib/ultrastar/rescan-scheduler.ts",
-        "apps/game/src/lib/game/{scoring,round-session,player-session,live-pitch,scrolling/song-clock}.ts",
-        "apps/app/src/lib/webrtc/connection-controller.ts",
-      ],
+      files: Object.values(targets).flat(),
       rules: { "oracle/probe-form": "error" },
     },
     {
