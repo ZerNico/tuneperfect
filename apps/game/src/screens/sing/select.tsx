@@ -1,38 +1,27 @@
-import type { JSX } from "@solidjs/web";
-import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
-import IconPhone from "~icons/ph/device-mobile-fill";
-import IconPlus from "~icons/ph/plus-bold";
-import IconOffline from "~icons/ph/wifi-slash-bold";
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import TagChip from "~/components/fx/tag-chip";
-import JoinPanel from "~/components/join-panel";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
-import Menu, { select, type MenuItem } from "~/components/menu";
+import Menu, { select } from "~/components/menu";
+import { OfflinePhones } from "~/components/singer-selection/offline-phones";
+import { PlayerSlotsRow } from "~/components/singer-selection/slots";
+import { SongHero } from "~/components/singer-selection/song-hero";
 import TitleBar from "~/components/title-bar";
-import Avatar from "~/components/ui/avatar";
 import { createLoop } from "~/hooks/loop";
-import { useNavigation } from "~/hooks/navigation";
 import { useQueueActions } from "~/hooks/queue-actions";
-import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
-import { canSingOnPhone, singerSpots, type Spot, spotSelection } from "~/lib/phone-mic/spots";
+import { canSingOnPhone, singerSpots, spotSelection } from "~/lib/phone-mic/spots";
 import { popup } from "~/lib/popup";
-import { lobbyQueryOptions } from "~/lib/queries";
-import { singerId } from "~/lib/queue/lineup";
-import { coverTransition } from "~/lib/round-transition";
+import { type Singer, singerId } from "~/lib/queue/lineup";
 import { playSound } from "~/lib/sound";
 import { notify } from "~/lib/toast";
-import type { GuestUser, User } from "~/lib/types";
-import { type Song, voiceCount } from "~/lib/ultrastar/song";
-import { getColorVar } from "~/lib/utils/color";
+import { voiceCount } from "~/lib/ultrastar/song";
 import { getVoiceName, isDuet } from "~/lib/utils/song";
 import { isGuestUser, isLocalUser } from "~/lib/utils/user";
 import { libraryStore } from "~/stores/library";
-import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
 import { queueStore } from "~/stores/queue-state";
 import { medleyRound, type PlayerSelection, type RoundLength, useRoundActions } from "~/stores/round";
@@ -51,12 +40,7 @@ const getLengthLabel = (length: RoundLength) => {
   }
 };
 
-interface Selection {
-  player: User;
-  voice: number;
-}
-
-const [slotSelections, setSlotSelections] = createSignal<(Selection | undefined)[]>([]);
+const [slotSelections, setSlotSelections] = createSignal<(Singer | undefined)[]>([]);
 const [singleLength, setSingleLength] = createSignal<RoundLength>("full");
 const [medleyLength, setMedleyLength] = createSignal<RoundLength>("short");
 
@@ -149,7 +133,7 @@ export default function PlayerSelectionScreen() {
 
   // A queue has its own live draft shared with phones. An unrelated song retains the TV's remembered picks.
   // Starting moves the song out of the queue: keep showing its singers during the transition.
-  const queueSelections = createMemo<(Selection | undefined)[]>((previous) =>
+  const queueSelections = createMemo<(Singer | undefined)[]>((previous) =>
     queued() ? (lineup()?.singers ?? []) : (previous ?? []),
   );
   const selections = () => (queueId() ? queueSelections() : slotSelections());
@@ -157,7 +141,7 @@ export default function PlayerSelectionScreen() {
 
   const playerSlotLoop = createLoop(() => spots().length);
 
-  const setSlotSelection = (index: number, selection: Selection | null) => {
+  const setSlotSelection = (index: number, selection: Singer | null) => {
     if (queueId()) {
       const item = queued();
       if (!item || !queueStore.assign(item, index, selection))
@@ -335,411 +319,6 @@ export default function PlayerSelectionScreen() {
           ]}
         />
       </div>
-    </Layout>
-  );
-}
-
-function OfflinePhones(props: { offline: PlayerSelection[]; onClose: (start: boolean) => void }) {
-  const back = () => props.onClose(false);
-  return (
-    <Layout
-      intent="popup"
-      header={<TitleBar title={t("select.title")} onBack={back} />}
-      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
-    >
-      <Menu
-        layer={1}
-        onBack={back}
-        gradient="gradient-sing"
-        items={[
-          {
-            type: "custom",
-            interactive: false,
-            render: () => (
-              <Show when={props.offline.length}>
-                <div class="flex flex-col items-center gap-3 pb-6 text-center">
-                  <IconOffline class="text-4xl text-yellow-300" />
-                  <span class="max-w-full truncate text-3xl font-black">
-                    {t("select.phoneOffline")}: {props.offline.map((p) => p.player.username).join(", ")}
-                  </span>
-                  <p class="text-xl text-white/80">{t("select.phonesOffline")}</p>
-                </div>
-              </Show>
-            ),
-          },
-          { type: "button", label: t("select.choosePlayers"), action: back },
-          {
-            type: "button",
-            label: props.offline.length ? t("select.startAnyway") : t("select.start"),
-            action: () => props.onClose(true),
-          },
-        ]}
-      />
-    </Layout>
-  );
-}
-
-interface SongHeroProps {
-  title: string;
-  subtitle: string;
-  /** One cover, or several fanned out for a medley. */
-  covers: string[];
-  children?: JSX.Element;
-}
-
-function SongHero(props: SongHeroProps) {
-  const covers = createMemo(() => props.covers.filter(Boolean).slice(0, 3).toReversed());
-  return (
-    <div class="flex max-w-280 items-center justify-center gap-10 px-12">
-      <Show when={covers().length > 0}>
-        <div class="relative h-[17cqh] shrink-0" style={{ width: `calc(17cqh + ${(covers().length - 1) * 3}cqh)` }}>
-          <For each={covers()}>
-            {(cover, index) => (
-              <img
-                class="song-art absolute top-0 aspect-square h-full rounded-[1.4cqw] object-cover"
-                style={{
-                  "--art": props.covers.length === 1 ? coverTransition(cover) : "none",
-                  left: `${(covers().length - 1 - index()) * 3}cqh`,
-                  transform: covers().length > 1 ? `rotate(${-4 + index() * 4}deg)` : undefined,
-                }}
-                src={cover}
-                alt=""
-              />
-            )}
-          </For>
-        </div>
-      </Show>
-      <div class={cn("flex min-w-0 flex-col gap-3", { "items-center text-center": !covers().length })}>
-        <span class="text-xl font-bold text-white/80">{props.subtitle}</span>
-        <span
-          class={cn("line-clamp-2 pb-[0.1em] text-5xl leading-tight font-black tracking-tight", {
-            "song-heading": props.covers.length === 1,
-          })}
-        >
-          {props.title}
-        </span>
-        {props.children}
-      </div>
-    </div>
-  );
-}
-
-interface PlayerSlotsRowProps {
-  selected: boolean;
-  song: Song | null | undefined;
-  playerSlotLoop: ReturnType<typeof createLoop>;
-  spots: Spot[];
-  getSlotSelection: (index: number) => Selection | null;
-  setSlotSelection: (index: number, selection: Selection | null) => void;
-}
-
-function PlayerSlotsRow(props: PlayerSlotsRowProps) {
-  useNavigation(() => ({
-    layer: 0,
-    enabled: props.selected,
-    actions: {
-      left: () => props.playerSlotLoop.decrement(),
-      right: () => props.playerSlotLoop.increment(),
-    },
-  }));
-
-  return (
-    <div class="flex items-center justify-center gap-6 py-4">
-      <For each={props.spots}>
-        {(spot, index) => (
-          <SpotCard
-            number={index() + 1}
-            spot={spot}
-            song={props.song}
-            selection={props.getSlotSelection(index())}
-            onSelect={(selection) => props.setSlotSelection(index(), selection)}
-            selected={props.selected && props.playerSlotLoop.position() === index()}
-            onMouseEnter={() => props.playerSlotLoop.set(index())}
-          />
-        )}
-      </For>
-    </div>
-  );
-}
-
-interface SlotCardProps {
-  label: string;
-  /** Before the label, e.g. a phone; a white dot by default. */
-  icon?: JSX.Element;
-  color: string;
-  player: User | null;
-  /** Sings this song: a filled card. Without, it's dashed (no player, or sitting out). */
-  filled: boolean;
-  offline?: boolean;
-  /** Under the name, e.g. the voice. */
-  details?: JSX.Element;
-  /** Shown instead of "Add Player" while there's no player. */
-  emptyLabel?: string;
-  selected?: boolean;
-  onActivate: () => void;
-  onMouseEnter?: () => void;
-}
-
-/** One card in the row of singers: a wired microphone or a phone. */
-function SlotCard(props: SlotCardProps) {
-  const [pressed, setPressed] = createSignal(false);
-
-  useNavigation(() => ({
-    enabled: props.selected,
-    actions: {
-      confirm: {
-        down: () => setPressed(true),
-        up: () => {
-          setPressed(false);
-          props.onActivate();
-        },
-        cancel: () => setPressed(false),
-      },
-    },
-  }));
-
-  const color = (shade: 300 | 400 | 500 | 700 | 800) => getColorVar(props.color, shade);
-
-  return (
-    <button
-      type="button"
-      onClick={() => props.onActivate()}
-      onMouseEnter={() => props.onMouseEnter?.()}
-      class={cn(
-        "relative flex h-[27cqh] w-48 cursor-pointer flex-col items-center overflow-hidden rounded-[1.4cqw] p-5 transition-[translate,scale,opacity,filter,outline-color] duration-200 ease-out",
-        {
-          "-translate-y-2 outline-[0.22cqw] outline-white": props.selected && !pressed(),
-          "scale-95 outline-[0.22cqw] outline-white": props.selected && pressed(),
-          "focus-glow": props.selected && props.filled,
-          "opacity-70 saturate-75": !props.selected && !props.offline,
-          "border-[0.2cqw] border-dashed": !props.filled,
-        },
-      )}
-      style={{
-        background: props.offline
-          ? `linear-gradient(180deg, color-mix(in oklch, ${color(700)} 45%, #131525), #171929)`
-          : props.filled
-            ? `linear-gradient(180deg, ${color(400)}, ${color(700)})`
-            : `linear-gradient(180deg, color-mix(in oklch, ${color(500)} 25%, transparent), color-mix(in oklch, ${color(800)} 35%, transparent))`,
-        "border-color": props.filled ? undefined : color(400),
-        "--mode-glow": color(500),
-      }}
-    >
-      <TagChip
-        class="relative self-start text-sm"
-        label={props.label}
-        accent={props.icon ?? <span class="block h-2 w-2 rounded-full bg-white" />}
-        accentColor={color(500)}
-      />
-      <div class="relative flex grow items-center justify-center">
-        <Show
-          when={props.player}
-          fallback={
-            <div
-              class="flex h-20 w-20 items-center justify-center rounded-full text-3xl"
-              style={{ "background-color": `color-mix(in oklch, ${color(400)} 30%, transparent)`, color: color(400) }}
-            >
-              <IconPlus />
-            </div>
-          }
-        >
-          {(player) => (
-            <Avatar
-              user={player()}
-              class={cn("h-20 w-20 text-3xl", { "opacity-40": props.offline })}
-              fallbackClass="bg-white/20"
-            />
-          )}
-        </Show>
-      </div>
-      <div class="relative flex w-full flex-col items-center gap-1">
-        <Show
-          when={props.player}
-          fallback={<span class="text-sm font-bold opacity-80">{props.emptyLabel ?? t("select.addPlayer")}</span>}
-        >
-          {(player) => (
-            <>
-              <span class="max-w-full truncate text-2xl font-bold">{player().username}</span>
-              {props.details}
-            </>
-          )}
-        </Show>
-      </div>
-    </button>
-  );
-}
-
-interface SpotCardProps {
-  number: number;
-  spot: Spot;
-  song: Song | null | undefined;
-  selection: Selection | null;
-  onSelect: (selection: Selection | null) => void;
-  selected?: boolean;
-  onMouseEnter?: () => void;
-}
-
-/** A player spot's card: confirming picks who sings in it, on the wired microphone or their phone. */
-function SpotCard(props: SpotCardProps) {
-  const phone = () => props.spot.kind === "phone";
-  const offline = () => phone() && !!props.selection && !phoneMics.isConnected(props.selection.player.id);
-
-  const openSelectPlayerPopup = async () => {
-    const result = await popup.show<Selection | null>({
-      render: (resolve) => (
-        <SelectPlayerPopup
-          selection={props.selection}
-          phone={phone()}
-          onClose={() => resolve(props.selection)}
-          onSelect={(selection) => resolve(selection)}
-          onRemove={() => resolve(null)}
-          song={props.song ?? null}
-        />
-      ),
-    });
-
-    props.onSelect(result);
-  };
-
-  return (
-    <SlotCard
-      label={
-        phone() ? t("select.phoneLabel", { number: props.number }) : t("select.micLabel", { number: props.number })
-      }
-      icon={phone() ? <IconPhone class="text-[1.2em]" /> : undefined}
-      offline={offline()}
-      color={props.spot.color}
-      player={props.selection?.player ?? null}
-      filled={!!props.selection}
-      details={
-        <div class="flex flex-wrap justify-center gap-1">
-          <Show when={isDuet(props.song) && props.selection}>
-            {(selection) => <TagChip class="text-xs" label={getVoiceName(props.song ?? null, selection().voice)} />}
-          </Show>
-          <Show when={offline()}>
-            <span class="flex w-full items-center justify-center gap-1 text-base font-black text-yellow-300">
-              <IconOffline class="shrink-0 text-lg" />
-              {t("select.phoneOffline")}
-            </span>
-          </Show>
-        </div>
-      }
-      selected={props.selected}
-      onActivate={() => void openSelectPlayerPopup()}
-      onMouseEnter={props.onMouseEnter}
-    />
-  );
-}
-
-interface SelectPlayerPopupProps {
-  selection: Selection | null;
-  /** A phone spot: only lobby members, who sing on their phone. */
-  phone: boolean;
-  onClose: () => void;
-  onSelect: (selection: Selection) => void;
-  onRemove: () => void;
-  song: Song | null;
-}
-
-function SelectPlayerPopup(props: SelectPlayerPopupProps) {
-  // Starts at the current selection's voice.
-  const [selectedVoice, setSelectedVoice] = createSignal(() => props.selection?.voice ?? 0);
-
-  const lobbyQuery = useQuery(() => lobbyQueryOptions());
-
-  const handlePlayerSelect = (player: User) => {
-    props.onSelect({ player, voice: selectedVoice() });
-  };
-
-  const handleBack = () => {
-    if (props.selection) {
-      props.onSelect({ ...props.selection, voice: selectedVoice() });
-    } else {
-      props.onClose();
-    }
-  };
-
-  const users = createMemo(() => {
-    const guestUser: GuestUser = {
-      id: "guest",
-      username: t("common.players.guest"),
-      type: "guest",
-    };
-    // Not waiting for the lobby: its players join the list once it's there (a pending read would suspend).
-    const lobbyUsers = lobbyQuery.isPending || lobbyQuery.isLoadingError ? [] : (lobbyQuery.data?.users ?? []);
-    if (props.phone) return lobbyUsers;
-    return [guestUser, ...lobbyStore.localPlayersInLobby(), ...lobbyUsers];
-  });
-
-  const playerMenuItems = createMemo((): MenuItem[] => {
-    const items: MenuItem[] = [];
-
-    if (isDuet(props.song)) {
-      items.push(
-        select({
-          label: t("sing.voice"),
-          value: () => selectedVoice(),
-          onChange: (voice: number) => setSelectedVoice(voice),
-          options: props.song ? Array.from({ length: voiceCount(props.song) }, (_, index) => index) : [],
-          renderValue: (voice: number | null) => <span>{voice !== null ? getVoiceName(props.song, voice) : "?"}</span>,
-        }),
-      );
-    }
-
-    for (const player of users()) {
-      items.push({
-        type: "button",
-        label: (
-          <div class="flex items-center gap-4">
-            <Avatar user={player} />
-            {player.username}
-            <Show when={props.phone && !phoneMics.isConnected(player.id)}>
-              <span class="text-sm font-normal opacity-60">{t("select.phoneOffline")}</span>
-            </Show>
-          </div>
-        ),
-        action: () => handlePlayerSelect(player),
-      });
-    }
-
-    if (props.phone && users().length === 0) {
-      items.push({
-        type: "custom",
-        interactive: false,
-        render: () => (
-          <div class="flex flex-col items-center gap-4 py-3">
-            <Show when={lobbyStore.lobby()} fallback={<p>{t("home.phonesNeedLobby")}</p>}>
-              {(lobby) => (
-                <>
-                  <JoinPanel code={lobby().lobby.id} vertical class="w-[14cqw]" />
-                  <p class="text-xl font-bold">{t("select.noPhonePlayers")}</p>
-                </>
-              )}
-            </Show>
-          </div>
-        ),
-      });
-    }
-
-    // Add remove button if there's a current selection
-    if (props.selection) {
-      items.push({
-        type: "button",
-        label: t("settings.remove"),
-        action: () => props.onRemove(),
-      });
-    }
-
-    return items;
-  });
-
-  return (
-    <Layout
-      intent="popup"
-      header={<TitleBar title={t("select.selectPlayer")} onBack={handleBack} />}
-      footer={<KeyHints hints={["back", "navigate", "confirm"]} />}
-    >
-      <Menu items={playerMenuItems()} onBack={handleBack} gradient="gradient-sing" layer={1} />
     </Layout>
   );
 }

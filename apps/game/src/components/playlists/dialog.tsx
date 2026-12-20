@@ -25,7 +25,7 @@ export function Dialog(props: { title: string; back: () => void; children: JSX.E
   );
 }
 
-interface Choice {
+export interface Choice {
   id: string;
   label: string;
   hint?: string;
