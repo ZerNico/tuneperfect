@@ -83,10 +83,10 @@ await waitForServer(DEV_SERVER_URL);
 let electron: ChildProcess | undefined;
 let restarting = false;
 let context: esbuild.BuildContext | undefined;
-let watcher: fs.FSWatcher | undefined;
+const watchers: fs.FSWatcher[] = [];
 
 function shutdown(code: number) {
-  watcher?.close();
+  for (const watcher of watchers) watcher.close();
   void context?.dispose();
   vite.kill();
   electron?.kill();
@@ -162,12 +162,15 @@ async function rebuildNative() {
   }
 }
 
-watcher = fs.watch(nativeDir, { recursive: true }, (_event, file) => {
-  const changed = file?.toString() ?? "";
-  if (!(changed.startsWith(`src${path.sep}`) || changed === "Cargo.toml" || changed === "build.rs")) return;
-  clearTimeout(debounce);
-  debounce = setTimeout(() => void rebuildNative(), 300);
-});
+// Cargo builds the shared pitch crate into the addon. Both crates share one debounce and rebuild queue.
+for (const dir of [nativeDir, path.resolve(root, "../../packages/pitch/rust")]) {
+  const watcher = fs.watch(dir, { recursive: true }, (_event, file) => {
+    if (!(file?.startsWith(`src${path.sep}`) || file === "Cargo.toml" || file === "build.rs")) return;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => void rebuildNative(), 300);
+  });
+  watchers.push(watcher);
+}
 
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
