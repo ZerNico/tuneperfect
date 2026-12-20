@@ -14,10 +14,8 @@ afterEach(() => {
 });
 
 function stubLobbyWith(user: ReturnType<typeof makeUser>) {
-  spyOn(lobbyService, "getLobbyById").mockResolvedValue({
-    id: LOBBY_ID,
-    users: [user],
-  } as unknown as Awaited<ReturnType<typeof lobbyService.getLobbyById>>);
+  spyOn(lobbyService, "getUserLobbyId").mockImplementation(async (id) => (id === user.id ? LOBBY_ID : null));
+  spyOn(lobbyService, "exists").mockResolvedValue(true);
 }
 
 describe("setHighscore", () => {
@@ -148,6 +146,19 @@ describe("setHighscore", () => {
         { context: await lobbyContext(LOBBY_ID) },
       ),
       "BAD_REQUEST",
+    );
+  });
+
+  it("distinguishes a deleted lobby from a player who left", async () => {
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(null);
+    spyOn(lobbyService, "exists").mockResolvedValue(false);
+    await expectORPCError(
+      call(
+        highscoreRouter.setHighscore,
+        { hash: "song", userId: makeUser().id, score: 100, difficulty: "easy" },
+        { context: await lobbyContext(LOBBY_ID) },
+      ),
+      "NOT_FOUND",
     );
   });
 

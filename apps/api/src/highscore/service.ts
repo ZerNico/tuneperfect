@@ -1,18 +1,19 @@
-import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
 
-import { db } from "../lib/db";
-import * as schema from "../lib/db/schema";
-import { highscores } from "../lib/db/schema";
+import { db as database, type DB } from "../lib/db";
+import { clubMembers, highscores, lobbies, users } from "../lib/db/schema";
 
 export class HighscoreService {
+  constructor(private readonly db: DB = database) {}
+
   async setHighscore(hash: string, userId: string, score: number, difficulty: "easy" | "medium" | "hard" = "easy") {
-    const [highscore] = await db
-      .insert(schema.highscores)
+    const [highscore] = await this.db
+      .insert(highscores)
       .values({ hash, userId, score, difficulty })
       .onConflictDoUpdate({
-        target: [schema.highscores.hash, schema.highscores.userId, schema.highscores.difficulty],
+        target: [highscores.hash, highscores.userId, highscores.difficulty],
         set: { score },
-        setWhere: sql`${score} > ${schema.highscores.score}`,
+        setWhere: sql`${score} > ${highscores.score}`,
       })
       .returning();
 
@@ -20,60 +21,32 @@ export class HighscoreService {
   }
 
   async getHighscoresForLobby(lobbyId: string, hash: string, difficulty?: "easy" | "medium" | "hard") {
-    const lobby = await db.query.lobbies.findFirst({
-      where: {
-        id: lobbyId,
-      },
-      with: {
-        users: true,
-        selectedClub: {
-          with: {
-            members: true,
-          },
-        },
-      },
-    });
+    // A user can be both present and in the selected club. A semi-join keeps each score once.
+    const clubUsers = this.db
+      .select({ id: clubMembers.userId })
+      .from(lobbies)
+      .innerJoin(clubMembers, eq(clubMembers.clubId, lobbies.clubId))
+      .where(eq(lobbies.id, lobbyId));
 
-    if (!lobby) {
-      return [];
-    }
-
-    // Collect all user IDs (lobby users + club members if a club is selected)
-    const userIds = new Set(lobby.users.map((user) => user.id));
-
-    if (lobby.selectedClub) {
-      for (const member of lobby.selectedClub.members) {
-        userIds.add(member.userId);
-      }
-    }
-
-    if (userIds.size === 0) {
-      return [];
-    }
-
-    const userIdArray = Array.from(userIds);
-
-    const whereConditions = [eq(highscores.hash, hash), inArray(highscores.userId, userIdArray)];
-
-    if (difficulty) {
-      whereConditions.push(eq(highscores.difficulty, difficulty));
-    }
-
-    const scores = await db
+    return this.db
       .select({
-        ...getTableColumns(schema.highscores),
+        ...getTableColumns(highscores),
         user: {
-          id: schema.users.id,
-          username: schema.users.username,
-          image: schema.users.image,
+          id: users.id,
+          username: users.username,
+          image: users.image,
         },
       })
       .from(highscores)
-      .innerJoin(schema.users, eq(highscores.userId, schema.users.id))
-      .where(and(...whereConditions))
+      .innerJoin(users, eq(highscores.userId, users.id))
+      .where(
+        and(
+          eq(highscores.hash, hash),
+          difficulty ? eq(highscores.difficulty, difficulty) : undefined,
+          or(eq(users.lobbyId, lobbyId), inArray(highscores.userId, clubUsers)),
+        ),
+      )
       .orderBy(desc(highscores.score));
-
-    return scores;
   }
 }
 
