@@ -4,6 +4,7 @@ import * as v from "valibot";
 import { requireUser } from "../auth/middleware";
 import { base } from "../base";
 import { UsernameSchema } from "../user/models";
+import { changeMembership } from "./membership";
 import { ClubMemberRoleSchema, ClubNameSchema } from "./models";
 import { clubService } from "./service";
 
@@ -107,21 +108,14 @@ export const clubRouter = os.prefix("/clubs").router({
         throw errors.FORBIDDEN({ message: "You don't have permission to invite users to this club" });
       }
 
-      try {
-        await clubService.inviteUserToClub(input.clubId, context.payload.sub, input.username);
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === "User not found") {
-            throw errors.USER_NOT_FOUND({ message: "User not found" });
-          }
-          if (error.message === "User is already a member of this club") {
-            throw errors.ALREADY_MEMBER({ message: "User is already a member of this club" });
-          }
-          if (error.message === "User has a pending invite for this club") {
-            throw errors.ALREADY_INVITED({ message: "User has a pending invite for this club" });
-          }
-        }
-        throw error;
+      const failure = await clubService.inviteUserToClub(input.clubId, context.payload.sub, input.username);
+      if (failure) {
+        const messages = {
+          USER_NOT_FOUND: "User not found",
+          ALREADY_MEMBER: "User is already a member of this club",
+          ALREADY_INVITED: "User has a pending invite for this club",
+        };
+        throw errors[failure]({ message: messages[failure] });
       }
     }),
 
@@ -138,13 +132,8 @@ export const clubRouter = os.prefix("/clubs").router({
       },
     })
     .handler(async ({ context, errors, input }) => {
-      try {
-        await clubService.acceptInvite(input.clubId, context.payload.sub);
-      } catch (error) {
-        if (error instanceof Error && error.message === "Invite not found") {
-          throw errors.NOT_FOUND({ message: "Invite not found" });
-        }
-        throw error;
+      if (!(await clubService.acceptInvite(input.clubId, context.payload.sub))) {
+        throw errors.NOT_FOUND({ message: "Invite not found" });
       }
     }),
 
@@ -158,123 +147,43 @@ export const clubRouter = os.prefix("/clubs").router({
   removeMember: base
     .use(requireUser)
     .input(v.object({ clubId: v.pipe(v.string(), v.uuid()), userId: v.pipe(v.string(), v.uuid()) }))
-    .errors({
-      NOT_FOUND: {
-        status: 404,
-      },
-      FORBIDDEN: {
-        status: 403,
-      },
-    })
+    .errors({ NOT_FOUND: { status: 404 }, FORBIDDEN: { status: 403 } })
     .handler(async ({ context, errors, input }) => {
-      const club = await clubService.getClub(input.clubId);
-      if (!club) {
-        throw errors.NOT_FOUND({ message: "Club not found" });
-      }
-
-      const member = club.members.find((m) => m.userId === context.payload.sub);
-      if (!clubService.isOwner(member)) {
-        throw errors.FORBIDDEN({ message: "Only the club owner can remove members" });
-      }
-
-      const memberToRemove = club.members.find((m) => m.userId === input.userId);
-      if (!memberToRemove) {
-        throw errors.NOT_FOUND({ message: "Member not found in this club" });
-      }
-
-      if (clubService.isOwner(memberToRemove)) {
-        throw errors.FORBIDDEN({ message: "Cannot remove the club owner" });
-      }
-
-      await clubService.removeMember(input.clubId, input.userId);
+      const failure = await changeMembership(context.db, input.clubId, context.payload.sub, {
+        type: "remove",
+        userId: input.userId,
+      });
+      if (failure) throw errors[failure.code]({ message: failure.message });
     }),
 
   transferOwnership: base
     .use(requireUser)
     .input(v.object({ clubId: v.pipe(v.string(), v.uuid()), userId: v.pipe(v.string(), v.uuid()) }))
-    .errors({
-      NOT_FOUND: {
-        status: 404,
-      },
-      FORBIDDEN: {
-        status: 403,
-      },
-    })
+    .errors({ NOT_FOUND: { status: 404 }, FORBIDDEN: { status: 403 } })
     .handler(async ({ context, errors, input }) => {
-      if (context.payload.sub === input.userId) {
-        throw errors.FORBIDDEN({ message: "You cannot transfer ownership to yourself" });
-      }
-
-      const club = await clubService.getClub(input.clubId);
-      if (!club) {
-        throw errors.NOT_FOUND({ message: "Club not found" });
-      }
-
-      const currentOwner = club.members.find((m) => m.userId === context.payload.sub);
-      if (!clubService.isOwner(currentOwner)) {
-        throw errors.FORBIDDEN({ message: "Only the club owner can transfer ownership" });
-      }
-
-      const newOwner = club.members.find((m) => m.userId === input.userId);
-      if (!newOwner) {
-        throw errors.NOT_FOUND({ message: "New owner is not a member of this club" });
-      }
-
-      await clubService.transferOwnership(input.clubId, context.payload.sub, input.userId);
+      const failure = await changeMembership(context.db, input.clubId, context.payload.sub, {
+        type: "transfer",
+        userId: input.userId,
+      });
+      if (failure) throw errors[failure.code]({ message: failure.message });
     }),
 
   leaveClub: base
     .use(requireUser)
     .input(v.object({ clubId: v.pipe(v.string(), v.uuid()) }))
-    .errors({
-      FORBIDDEN: {
-        status: 403,
-      },
-      NOT_FOUND: {
-        status: 404,
-      },
-    })
+    .errors({ NOT_FOUND: { status: 404 }, FORBIDDEN: { status: 403 } })
     .handler(async ({ context, errors, input }) => {
-      try {
-        await clubService.leaveClub(input.clubId, context.payload.sub);
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === "You are not a member of this club") {
-            throw errors.NOT_FOUND({ message: "You are not a member of this club" });
-          }
-          if (error.message === "You must transfer ownership before leaving the club") {
-            throw errors.FORBIDDEN({
-              message: "You must transfer ownership before leaving the club",
-            });
-          }
-        }
-        throw error;
-      }
+      const failure = await changeMembership(context.db, input.clubId, context.payload.sub, { type: "leave" });
+      if (failure) throw errors[failure.code]({ message: failure.message });
     }),
 
   deleteClub: base
     .use(requireUser)
     .input(v.object({ clubId: v.pipe(v.string(), v.uuid()) }))
-    .errors({
-      NOT_FOUND: {
-        status: 404,
-      },
-      FORBIDDEN: {
-        status: 403,
-      },
-    })
+    .errors({ NOT_FOUND: { status: 404 }, FORBIDDEN: { status: 403 } })
     .handler(async ({ context, errors, input }) => {
-      const club = await clubService.getClub(input.clubId);
-      if (!club) {
-        throw errors.NOT_FOUND({ message: "Club not found" });
-      }
-
-      const member = club.members.find((m) => m.userId === context.payload.sub);
-      if (!clubService.isOwner(member)) {
-        throw errors.FORBIDDEN({ message: "Only the club owner can delete the club" });
-      }
-
-      await clubService.deleteClub(input.clubId);
+      const failure = await changeMembership(context.db, input.clubId, context.payload.sub, { type: "delete" });
+      if (failure) throw errors[failure.code]({ message: failure.message });
     }),
 
   changeRole: base
@@ -286,36 +195,13 @@ export const clubRouter = os.prefix("/clubs").router({
         role: ClubMemberRoleSchema,
       }),
     )
-    .errors({
-      NOT_FOUND: {
-        status: 404,
-      },
-      FORBIDDEN: {
-        status: 403,
-      },
-    })
+    .errors({ NOT_FOUND: { status: 404 }, FORBIDDEN: { status: 403 } })
     .handler(async ({ context, errors, input }) => {
-      const club = await clubService.getClub(input.clubId);
-      if (!club) {
-        throw errors.NOT_FOUND({ message: "Club not found" });
-      }
-
-      const member = club.members.find((m) => m.userId === context.payload.sub);
-      if (!clubService.isOwner(member)) {
-        throw errors.FORBIDDEN({
-          message: "Only the club owner can change member roles",
-        });
-      }
-
-      const memberToChange = club.members.find((m) => m.userId === input.userId);
-      if (!memberToChange) {
-        throw errors.NOT_FOUND({ message: "Member not found in this club" });
-      }
-
-      if (clubService.isOwner(memberToChange)) {
-        throw errors.FORBIDDEN({ message: "Cannot change the club owner's role" });
-      }
-
-      await clubService.changeRole(input.clubId, input.userId, input.role);
+      const failure = await changeMembership(context.db, input.clubId, context.payload.sub, {
+        type: "role",
+        userId: input.userId,
+        role: input.role,
+      });
+      if (failure) throw errors[failure.code]({ message: failure.message });
     }),
 });

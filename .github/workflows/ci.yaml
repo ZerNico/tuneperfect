@@ -34,6 +34,15 @@ jobs:
     name: API tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: tuneperfect_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres -d tuneperfect_test" --health-interval 2s --health-timeout 5s --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -48,6 +57,8 @@ jobs:
 
       - name: Run API tests
         working-directory: apps/api
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/tuneperfect_test
         run: bun test
 
       - name: Typecheck

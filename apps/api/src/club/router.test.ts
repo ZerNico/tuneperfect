@@ -3,11 +3,15 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { call } from "@orpc/server";
 
 import { authedContext, expectORPCError, makeUser } from "../../test/helpers";
+import { db } from "../lib/db";
 import type { User } from "../types";
 import { clubRouter } from "./router";
 import { clubService } from "./service";
 
+// The preload already mocks transaction. Spying on that mock would replace its implementation across files.
+const transaction = db.transaction;
 afterEach(() => {
+  db.transaction = transaction;
   mock.restore();
 });
 
@@ -114,9 +118,18 @@ describe("updateClub", () => {
 });
 
 describe("invite", () => {
+  it.each(["USER_NOT_FOUND", "ALREADY_MEMBER", "ALREADY_INVITED"] as const)("reports %s", async (code) => {
+    const { owner } = makeClub();
+    spyOn(clubService, "inviteUserToClub").mockResolvedValue(code);
+    await expectORPCError(
+      call(clubRouter.invite, { clubId: CLUB_ID, username: "newbie" }, { context: await authedContext(owner) }),
+      code,
+    );
+  });
+
   it.each<["owner" | "admin"]>([["owner"], ["admin"]])("allows the %s to invite", async (role) => {
     const actors = makeClub();
-    const inviteSpy = spyOn(clubService, "inviteUserToClub").mockResolvedValue();
+    const inviteSpy = spyOn(clubService, "inviteUserToClub").mockResolvedValue(undefined);
 
     await call(
       clubRouter.invite,
@@ -139,23 +152,65 @@ describe("invite", () => {
   });
 });
 
+// Run the actual membership checks inside a transaction, not against the router's getClub snapshot.
+function setupMembership() {
+  const actors = makeClub();
+  const writes: unknown[] = [];
+  const query = {
+    from: () => query,
+    innerJoin: () => query,
+    where: () => query,
+    for: async () => [actors.club],
+    returning: async () => [{ id: actors.owner.id }],
+    set: (value: unknown) => {
+      writes.push(value);
+      return query;
+    },
+  };
+  const tx = {
+    select: () => query,
+    query: { clubMembers: { findMany: async () => actors.club.members } },
+    update: () => query,
+    delete: () => {
+      writes.push("delete");
+      return query;
+    },
+  };
+  db.transaction = async (run) => run(tx as never);
+  return { ...actors, writes };
+}
+
+describe("leaveClub", () => {
+  it.each(["owner", "outsider"] as const)("rejects the %s", async (role) => {
+    const actors = setupMembership();
+    await expectORPCError(
+      call(clubRouter.leaveClub, { clubId: CLUB_ID }, { context: await authedContext(actors[role]) }),
+      role === "owner" ? "FORBIDDEN" : "NOT_FOUND",
+    );
+    expect(actors.writes).toEqual([]);
+  });
+
+  it("removes a member and checks the selected club", async () => {
+    const { member, writes } = setupMembership();
+    await call(clubRouter.leaveClub, { clubId: CLUB_ID }, { context: await authedContext(member) });
+    expect(writes).toEqual(["delete", { clubId: null }]);
+  });
+});
+
 describe("removeMember", () => {
   it("allows the owner to remove a member", async () => {
-    const { owner, member } = makeClub();
-    const removeSpy = spyOn(clubService, "removeMember").mockResolvedValue();
+    const { owner, member, writes } = setupMembership();
 
     await call(
       clubRouter.removeMember,
       { clubId: CLUB_ID, userId: member.id },
       { context: await authedContext(owner) },
     );
-
-    expect(removeSpy).toHaveBeenCalledWith(CLUB_ID, member.id);
+    expect(writes).toEqual(["delete", { clubId: null }]);
   });
 
   it.each<["admin" | "member" | "outsider"]>([["admin"], ["member"], ["outsider"]])("rejects a %s", async (who) => {
-    const actors = makeClub();
-    const removeSpy = spyOn(clubService, "removeMember");
+    const actors = setupMembership();
 
     await expectORPCError(
       call(
@@ -165,22 +220,19 @@ describe("removeMember", () => {
       ),
       "FORBIDDEN",
     );
-    expect(removeSpy).not.toHaveBeenCalled();
   });
 
   it("never removes the owner", async () => {
-    const { owner } = makeClub();
-    const removeSpy = spyOn(clubService, "removeMember");
+    const { owner } = setupMembership();
 
     await expectORPCError(
       call(clubRouter.removeMember, { clubId: CLUB_ID, userId: owner.id }, { context: await authedContext(owner) }),
       "FORBIDDEN",
     );
-    expect(removeSpy).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the target is not a member", async () => {
-    const { owner, outsider } = makeClub();
+    const { owner, outsider } = setupMembership();
 
     await expectORPCError(
       call(clubRouter.removeMember, { clubId: CLUB_ID, userId: outsider.id }, { context: await authedContext(owner) }),
@@ -191,21 +243,18 @@ describe("removeMember", () => {
 
 describe("transferOwnership", () => {
   it("allows the owner to transfer to another member", async () => {
-    const { owner, admin } = makeClub();
-    const transferSpy = spyOn(clubService, "transferOwnership").mockResolvedValue();
+    const { owner, admin, writes } = setupMembership();
 
     await call(
       clubRouter.transferOwnership,
       { clubId: CLUB_ID, userId: admin.id },
       { context: await authedContext(owner) },
     );
-
-    expect(transferSpy).toHaveBeenCalledWith(CLUB_ID, owner.id, admin.id);
+    expect(writes).toEqual([{ role: "admin" }, { role: "owner" }]);
   });
 
   it.each<["admin" | "member" | "outsider"]>([["admin"], ["member"], ["outsider"]])("rejects a %s", async (who) => {
-    const actors = makeClub();
-    const transferSpy = spyOn(clubService, "transferOwnership");
+    const actors = setupMembership();
 
     await expectORPCError(
       call(
@@ -215,11 +264,10 @@ describe("transferOwnership", () => {
       ),
       "FORBIDDEN",
     );
-    expect(transferSpy).not.toHaveBeenCalled();
   });
 
   it("rejects transferring to yourself", async () => {
-    const { owner } = makeClub();
+    const { owner } = setupMembership();
 
     await expectORPCError(
       call(
@@ -232,7 +280,7 @@ describe("transferOwnership", () => {
   });
 
   it("returns 404 when the new owner is not a member", async () => {
-    const { owner, outsider } = makeClub();
+    const { owner, outsider } = setupMembership();
 
     await expectORPCError(
       call(
@@ -247,43 +295,36 @@ describe("transferOwnership", () => {
 
 describe("deleteClub", () => {
   it("allows the owner to delete the club", async () => {
-    const { owner } = makeClub();
-    const deleteSpy = spyOn(clubService, "deleteClub").mockResolvedValue();
+    const { owner, writes } = setupMembership();
 
     await call(clubRouter.deleteClub, { clubId: CLUB_ID }, { context: await authedContext(owner) });
-
-    expect(deleteSpy).toHaveBeenCalledWith(CLUB_ID);
+    expect(writes).toEqual(["delete"]);
   });
 
   it.each<["admin" | "member" | "outsider"]>([["admin"], ["member"], ["outsider"]])("rejects a %s", async (who) => {
-    const actors = makeClub();
-    const deleteSpy = spyOn(clubService, "deleteClub");
+    const actors = setupMembership();
 
     await expectORPCError(
       call(clubRouter.deleteClub, { clubId: CLUB_ID }, { context: await authedContext(actors[who]) }),
       "FORBIDDEN",
     );
-    expect(deleteSpy).not.toHaveBeenCalled();
   });
 });
 
 describe("changeRole", () => {
   it("allows the owner to promote a member to admin", async () => {
-    const { owner, member } = makeClub();
-    const changeSpy = spyOn(clubService, "changeRole").mockResolvedValue();
+    const { owner, member, writes } = setupMembership();
 
     await call(
       clubRouter.changeRole,
       { clubId: CLUB_ID, userId: member.id, role: "admin" },
       { context: await authedContext(owner) },
     );
-
-    expect(changeSpy).toHaveBeenCalledWith(CLUB_ID, member.id, "admin");
+    expect(writes).toEqual([{ role: "admin" }]);
   });
 
   it.each<["admin" | "member" | "outsider"]>([["admin"], ["member"], ["outsider"]])("rejects a %s", async (who) => {
-    const actors = makeClub();
-    const changeSpy = spyOn(clubService, "changeRole");
+    const actors = setupMembership();
 
     await expectORPCError(
       call(
@@ -293,12 +334,10 @@ describe("changeRole", () => {
       ),
       "FORBIDDEN",
     );
-    expect(changeSpy).not.toHaveBeenCalled();
   });
 
   it("never demotes the owner", async () => {
-    const { owner } = makeClub();
-    const changeSpy = spyOn(clubService, "changeRole");
+    const { owner } = setupMembership();
 
     await expectORPCError(
       call(
@@ -308,11 +347,10 @@ describe("changeRole", () => {
       ),
       "FORBIDDEN",
     );
-    expect(changeSpy).not.toHaveBeenCalled();
   });
 
   it("rejects assigning the owner role via input validation", async () => {
-    const { owner, member } = makeClub();
+    const { owner, member } = setupMembership();
 
     await expectORPCError(
       call(
@@ -326,7 +364,7 @@ describe("changeRole", () => {
   });
 
   it("returns 404 when the target is not a member", async () => {
-    const { owner, outsider } = makeClub();
+    const { owner, outsider } = setupMembership();
 
     await expectORPCError(
       call(
