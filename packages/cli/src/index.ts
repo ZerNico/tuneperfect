@@ -6,6 +6,7 @@ import { helpPlugin } from "@clerc/plugin-help";
 import { $ } from "bun";
 import { Clerc } from "clerc";
 
+import { setup } from "./setup";
 import { tunnelDev } from "./tunnel";
 
 async function ensureCerts() {
@@ -24,11 +25,19 @@ async function ensureCerts() {
   }
 }
 
+function reportError(error: unknown) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}
+
 await Clerc.create()
   .use(helpPlugin())
+  .errorHandler(reportError)
   .scriptName("tuneperfect")
   .description("TunePerfect CLI tool")
   .version("1.0.0")
+  .command("setup", "Create missing .env files for local development")
+  .on("setup", setup)
   .command("dev", "Start development environment", {
     flags: {
       tunnel: {
@@ -42,10 +51,7 @@ await Clerc.create()
     },
   })
   .on("dev", ({ flags }) => {
-    void runDev(flags).catch((error: unknown) => {
-      console.error(error instanceof Error ? error.message : String(error));
-      process.exitCode = 1;
-    });
+    void runDev(flags).catch(reportError);
   })
   .parse();
 

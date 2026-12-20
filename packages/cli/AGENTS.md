@@ -9,12 +9,15 @@
 ## Usage
 
 ```bash
+bun run tuneperfect setup                        # create missing app .env files
 bun run tuneperfect dev                          # start full dev environment
 bun run tuneperfect dev --filter game --filter api  # start subset of apps
 bun run tuneperfect dev --tunnel                 # temporary phone access for app, API and game
 ```
 
 ## What It Does
+
+`setup` creates missing `apps/*/.env` files from their examples. It generates a fresh `JWT_SECRET` only when creating the API file and keeps the local Compose `TURN_SECRET` unchanged. Never overwrite existing files or print secrets.
 
 The `dev` command:
 

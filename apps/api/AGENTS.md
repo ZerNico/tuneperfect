@@ -17,7 +17,7 @@ bun run db:studio                  # open Drizzle Studio GUI
 bun run db:up                      # apply pending migrations
 ```
 
-Requires: PostgreSQL, Redis, `.env` (copy from `.env.example`)
+Requires: PostgreSQL, Redis, `.env` (run `bun run tuneperfect setup` from the repository root to generate it with a unique JWT secret)
 
 ## Patterns & Conventions
 

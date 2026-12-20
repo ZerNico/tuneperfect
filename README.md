@@ -34,17 +34,15 @@ Download the game from [tuneperfect.org](https://tuneperfect.org).
 
 ### Setup
 
-From the repository root, install dependencies and copy each app's example to `.env`. This leaves existing files untouched. If you already have a checkout, compare your files with the examples for newly added settings.
+From the repository root:
 
 ```bash
 bun install
 rustup target add wasm32-unknown-unknown
-for app in api app game web; do
-  if [ ! -f "apps/$app/.env" ]; then
-    cp "apps/$app/.env.example" "apps/$app/.env"
-  fi
-done
+bun run tuneperfect setup
 ```
+
+`setup` creates missing `.env` files from each app's `.env.example` and generates a random `JWT_SECRET` for a new API configuration. You can run it again without changing existing files.
 
 ### Checks
 
@@ -74,7 +72,7 @@ bun run test:e2e                      # Docker Compose and a graphical session r
 
 ### Environment variables
 
-**Generate your own `JWT_SECRET`** with `openssl rand -hex 32` and paste the result into `apps/api/.env`. The example signing key is public. Do not reuse it for a public tunnel, commit `.env` files or put secrets in `VITE_` variables.
+For an existing checkout, compare your `.env` files with the examples for new settings. If `apps/api/.env` still uses the public example `JWT_SECRET`, replace it with a unique value before sharing a tunnel. Never commit `.env` files or put secrets in `VITE_` variables.
 
 The other local service defaults in [apps/api/.env.example](apps/api/.env.example) match [docker-compose.dev.yml](docker-compose.dev.yml):
 

@@ -22,7 +22,7 @@ bun run typecheck                  # main process + renderer (run `native:build`
 bun run dev:vite                   # vite-only dev (no Electron shell)
 ```
 
-Requires: Rust toolchain, `.env` (copy from `.env.example`); on Linux `libasound2-dev`
+Requires: Rust toolchain, `.env` (run `bun run tuneperfect setup` from the repository root); on Linux `libasound2-dev`
 
 ## Patterns & Conventions
 
