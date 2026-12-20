@@ -107,29 +107,40 @@ export async function checkStreaming(url: string, probe: string, signal: AbortSi
 }
 
 export async function quickUrl(logs: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  signal.throwIfAborted();
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-  return new Promise<string>((resolve, reject) => {
-    const expired = () => reject(new Error("cloudflared did not provide a Quick Tunnel URL within 30 seconds."));
-    deadline.addEventListener("abort", expired, { once: true });
-    // Keep draining stderr after discovery so a chatty connector cannot block on a full pipe.
-    void (async () => {
-      let pending = "";
-      const decoder = new TextDecoder();
-      for await (const chunk of logs) {
-        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines) {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  let settled = false;
+  const fail = (error: unknown) => {
+    if (settled) return;
+    settled = true;
+    reject(error);
+  };
+  const expired = () =>
+    fail(signal.reason ?? new Error("cloudflared did not provide a Quick Tunnel URL within 30 seconds."));
+  deadline.addEventListener("abort", expired, { once: true });
+  // Keep draining stderr after discovery so a chatty connector cannot block on a full pipe.
+  const drain = async () => {
+    let pending = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of logs) {
+      const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!settled) {
           const url = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com(?=[\s|]|$)/)?.[0];
           if (url && url !== "https://api.trycloudflare.com") {
-            deadline.removeEventListener("abort", expired);
+            settled = true;
             resolve(url);
           }
-          if (/\bERR\b/.test(line) && !signal.aborted) console.error(line);
         }
+        if (/\bERR\b/.test(line) && !signal.aborted) console.error(line);
       }
-      reject(new Error("cloudflared exited without providing a Quick Tunnel URL."));
-    })().catch(reject);
-  });
+    }
+    fail(new Error("cloudflared exited without providing a Quick Tunnel URL."));
+  };
+  void drain().catch(fail);
+  return promise.finally(() => deadline.removeEventListener("abort", expired));
 }
 
 /** The local coturn container is on the development machine, not the phone's localhost. */

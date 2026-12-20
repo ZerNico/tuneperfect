@@ -57,6 +57,11 @@ test("reads a Quick Tunnel URL across log chunks, ignoring other hosts", async (
   await expect(quickUrl(logs("connector stopped\n"), AbortSignal.timeout(1000))).rejects.toThrow("without providing");
 });
 
+test("tunnel discovery respects cancellation even when the signal was already aborted", async () => {
+  const aborted = AbortSignal.abort();
+  await expect(quickUrl(logs("https://random-words.trycloudflare.com\n"), aborted)).rejects.toBe(aborted.reason);
+});
+
 test("the probe requires an event before EOF and respects cancellation", async () => {
   const control = createProbeServer();
   const url = new URL(control.checkPath, control.server.url).href;
