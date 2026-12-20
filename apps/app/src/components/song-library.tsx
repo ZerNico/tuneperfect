@@ -227,7 +227,16 @@ export function PagedSongs(props: {
     const searched = current;
     refreshing?.abort();
     refreshing = undefined;
-    if (!searched || !loaded) return;
+    if (!searched) return;
+    // An edit can race the first page, or add the first song to a previously empty list.
+    if (inFlight) {
+      refreshAfterLoad = true;
+      return;
+    }
+    if (!loaded) {
+      load(0);
+      return;
+    }
     const controller = new AbortController();
     refreshing = controller;
     const { signal } = controller;

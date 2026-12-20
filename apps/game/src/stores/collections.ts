@@ -1,5 +1,5 @@
 import { PLAYLIST_NAME_MAX_LENGTH, playlistIdOf, playlistSource } from "@tuneperfect/webrtc/contracts/game";
-import { createMemo, createRoot, createSignal, deep, reconcile, snapshot } from "solid-js";
+import { createMemo, createRoot, createSignal, createStore, deep, snapshot } from "solid-js";
 import * as v from "valibot";
 
 import { localCatalog } from "~/lib/library/catalog";
@@ -45,6 +45,13 @@ function unique(refs: SongRef[]) {
 
 function createCollections() {
   const { state, setState } = store;
+  // Phones page through a saved list. Invalidate only the edited one, even if its length didn't change.
+  // A new connection fetches its own first page, so revisions needn't be persisted.
+  const [revisions, setRevisions] = createStore<Record<string, number>>({});
+  const changed = (source: string) =>
+    setRevisions((draft) => {
+      draft[source] = (draft[source] ?? 0) + 1;
+    });
   // Skipping a download should neither reshuffle this session nor change the saved startup pool.
   const [skippedSync, setSkippedSync] = createSignal(false);
   // Consumers can safely hold a list while a popup is open or across an async load.
@@ -83,12 +90,16 @@ function createCollections() {
       if (index >= 0) draft.playlists.splice(index, 1);
       if (draft.pool === playlistSource(id)) draft.pool = "mixed";
     });
+    setRevisions((draft) => {
+      delete draft[playlistSource(id)];
+    });
   }
   function edit(id: string, update: (songs: SongRef[]) => void) {
     setState((draft) => {
       const list = draft.playlists.find((p) => p.id === id);
       if (list) update(list.songs);
     });
+    changed(playlistSource(id));
   }
   function add(id: string, refs: SongRef[]) {
     const existing = new Set(playlist(id)?.songs.map(keyOf));
@@ -100,7 +111,8 @@ function createCollections() {
     if (!list?.songs[index] || list.songs.some((song) => keyOf(song) === keyOf(ref))) return false;
     const next = snapshot(ref);
     edit(id, (songs) => {
-      reconcile(next, null)(songs[index]!);
+      // Replace the slot, not the reference: other playlists and the catalog may share it.
+      songs[index] = next;
     });
     return true;
   }
@@ -122,6 +134,7 @@ function createCollections() {
       if (index === -1) draft.favorites.push(next);
       else draft.favorites.splice(index, 1);
     });
+    changed("favorites");
   }
   function record(refs: SongRef[]) {
     const played = unique(refs).toReversed();
@@ -134,8 +147,10 @@ function createCollections() {
       draft.recent.unshift(...played.map((ref) => ({ ref, at })));
       if (draft.recent.length > 100) draft.recent.splice(100);
     });
+    changed("recent");
   }
   return {
+    revision: (source: string) => revisions[source] ?? 0,
     playlists,
     playlist,
     favorites,

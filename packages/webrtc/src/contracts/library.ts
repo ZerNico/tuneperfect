@@ -41,6 +41,8 @@ const source = v.object({
   /** The playlist's name. Empty for favorites and recent: phones name those in their own language. */
   name: v.string(),
   count: v.number(),
+  /** Changes on edits that keep the same count, such as a reorder. Absent on older games. */
+  revision: v.optional(v.number()),
 });
 
 const state = v.object({

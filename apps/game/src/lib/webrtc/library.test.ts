@@ -140,6 +140,43 @@ beforeEach(async () => {
 });
 
 describe("phone library", () => {
+  it("notifies a connected phone of reorders and replacements without invalidating the other lists", async () => {
+    const id = collectionsStore.create("Party", [localEntry.ref, usdbRef])!;
+    flush();
+    const stream = watchLibrary("guest");
+    try {
+      const sources = async () => (await stream.next()).value!.sources;
+      const before = await sources();
+      collectionsStore.move(id, 0, 1);
+      flush();
+      const moved = await sources();
+      expect(moved.slice(0, 2)).toEqual(before.slice(0, 2));
+      expect(moved[2]!.count).toBe(2);
+      expect(moved[2]!.revision).not.toBe(before[2]!.revision);
+      collectionsStore.replace(id, 1, catalog[0]!.ref);
+      flush();
+      const replaced = await sources();
+      expect(localEntry.ref).toMatchObject({ source: "local", hash: "hash1" });
+      expect(collectionsStore.playlist(id)?.songs[1]).toEqual(catalog[0]!.ref);
+      expect(replaced[2]!.count).toBe(2);
+      expect(replaced[2]!.revision).not.toBe(moved[2]!.revision);
+    } finally {
+      await stream.return(undefined as never);
+    }
+  });
+
+  it("updates recently played when replaying a song doesn't increase the count", async () => {
+    const recent = async () => (await first(watchLibrary("guest"))).sources.find((item) => item.id === "recent")!;
+    collectionsStore.record([localEntry.ref]);
+    flush();
+    const before = await recent();
+    collectionsStore.record([localEntry.ref]);
+    flush();
+    const after = await recent();
+    expect(after.count).toBe(before.count);
+    expect(after.revision).not.toBe(before.revision);
+  });
+
   it("lets everyone in the lobby browse, but only full control change anything", async () => {
     collectionsStore.create("Party", [localEntry.ref, usdbRef]);
     flush();

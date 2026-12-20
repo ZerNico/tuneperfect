@@ -67,13 +67,26 @@ function stateFor(userId: string): LibraryState {
   return {
     full,
     sources: [
-      { id: "favorites", kind: "favorites", name: "", count: collectionsStore.favorites().length },
-      { id: "recent", kind: "recent", name: "", count: libraryStore.entries("recent").length },
+      {
+        id: "favorites",
+        kind: "favorites",
+        name: "",
+        count: collectionsStore.favorites().length,
+        revision: collectionsStore.revision("favorites"),
+      },
+      {
+        id: "recent",
+        kind: "recent",
+        name: "",
+        count: libraryStore.entries("recent").length,
+        revision: collectionsStore.revision("recent"),
+      },
       ...collectionsStore.playlists().map((list) => ({
         id: playlistSource(list.id),
         kind: "playlist" as const,
         name: list.name,
         count: list.songs.length,
+        revision: collectionsStore.revision(playlistSource(list.id)),
       })),
     ],
     favorites: full ? collectionsStore.favorites().slice(0, FAVORITES_LIMIT).map(currentSongId) : [],
