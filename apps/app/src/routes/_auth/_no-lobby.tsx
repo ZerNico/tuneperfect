@@ -5,7 +5,7 @@ import { sessionQueryOptions } from "~/lib/auth";
 import { tryCatch } from "~/lib/utils/try-catch";
 
 export const Route = createFileRoute("/_auth/_no-lobby")({
-  component: NoLobbyLayout,
+  component: Outlet,
   validateSearch: v.object({
     redirect: v.optional(v.string()),
   }),
@@ -20,7 +20,3 @@ export const Route = createFileRoute("/_auth/_no-lobby")({
     }
   },
 });
-
-function NoLobbyLayout() {
-  return <Outlet />;
-}

@@ -1,0 +1,108 @@
+import { safe } from "@orpc/client";
+import { useQueryClient } from "@tanstack/solid-query";
+import { useNavigate, getRouteApi } from "@tanstack/solid-router";
+import * as v from "valibot";
+import IconUserCircle from "~icons/ph/user-circle-fill";
+
+import AuthScreen from "~/components/auth-screen";
+import Button from "~/components/ui/button";
+import Input from "~/components/ui/input";
+import { sessionQueryOptions } from "~/lib/auth";
+import { createForm, revalidateLogic } from "~/lib/form";
+import { t } from "~/lib/i18n";
+import { client } from "~/lib/orpc";
+import { notify } from "~/lib/toast";
+
+const route = getRouteApi("/_auth/complete-profile");
+
+export default function CompleteProfileScreen() {
+  const search = route.useSearch();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const form = createForm(() => ({
+    defaultValues: {
+      username: "",
+    },
+    onSubmit: async ({ value }) => {
+      const [error, _data, isDefined] = await safe(
+        client.user.updateMe.call({
+          username: value.username,
+        }),
+      );
+
+      if (error) {
+        if (isDefined && error.code === "USERNAME_ALREADY_TAKEN") {
+          notify({
+            message: t("completeProfile.usernameAlreadyTaken"),
+            intent: "error",
+          });
+          return;
+        }
+
+        notify({
+          message: t("error.unknown"),
+          intent: "error",
+        });
+        return;
+      }
+
+      await queryClient.invalidateQueries(sessionQueryOptions());
+      void navigate({ to: search().redirect ?? "/" });
+    },
+    validationLogic: revalidateLogic(),
+    validators: {
+      onDynamic: v.object({
+        username: v.pipe(
+          v.string(),
+          v.minLength(3, t("completeProfile.usernameMinLength")),
+          v.maxLength(20, t("completeProfile.usernameMaxLength")),
+          v.regex(/^[a-zA-Z0-9_]+$/, t("completeProfile.usernameInvalid")),
+        ),
+      }),
+    },
+  }));
+
+  return (
+    <AuthScreen title={t("completeProfile.title")} subtitle={t("completeProfile.description")} icon={IconUserCircle}>
+      <form
+        class="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          void form.handleSubmit();
+        }}
+      >
+        <form.Field name="username">
+          {(field) => (
+            <Input
+              label={t("completeProfile.username")}
+              autocomplete="username"
+              name={field().name}
+              value={field().state.value}
+              onBlur={field().handleBlur}
+              onInput={(e) => field().handleChange(e.currentTarget.value)}
+              errorMessage={field().state.meta.errors?.[0]?.message}
+              autofocus
+            />
+          )}
+        </form.Field>
+
+        <div class="flex flex-col gap-2">
+          <form.Subscribe
+            selector={(state) => ({
+              canSubmit: state.canSubmit,
+              isSubmitting: state.isSubmitting,
+            })}
+          >
+            {(state) => (
+              <Button type="submit" class="mt-4" intent="gradient" loading={state().isSubmitting}>
+                {t("completeProfile.submit")}
+              </Button>
+            )}
+          </form.Subscribe>
+        </div>
+      </form>
+    </AuthScreen>
+  );
+}
