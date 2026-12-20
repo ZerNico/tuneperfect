@@ -177,58 +177,6 @@ export class ClubService {
       .where(and(eq(schema.clubInvites.clubId, clubId), eq(schema.clubInvites.inviteeId, userId)));
   }
 
-  public async transferOwnership(clubId: string, currentOwnerId: string, newOwnerId: string) {
-    await db.transaction(async (tx) => {
-      await tx
-        .update(schema.clubMembers)
-        .set({ role: "admin" })
-        .where(and(eq(schema.clubMembers.clubId, clubId), eq(schema.clubMembers.userId, currentOwnerId)));
-
-      await tx
-        .update(schema.clubMembers)
-        .set({ role: "owner" })
-        .where(and(eq(schema.clubMembers.clubId, clubId), eq(schema.clubMembers.userId, newOwnerId)));
-    });
-  }
-
-  public async leaveClub(clubId: string, userId: string) {
-    const member = await db.query.clubMembers.findFirst({
-      where: {
-        clubId,
-        userId,
-      },
-    });
-
-    if (!member) {
-      throw new Error("You are not a member of this club");
-    }
-
-    if (member.role === "owner") {
-      throw new Error("You must transfer ownership before leaving the club");
-    }
-
-    await db
-      .delete(schema.clubMembers)
-      .where(and(eq(schema.clubMembers.clubId, clubId), eq(schema.clubMembers.userId, userId)));
-  }
-
-  public async removeMember(clubId: string, userId: string) {
-    await db
-      .delete(schema.clubMembers)
-      .where(and(eq(schema.clubMembers.clubId, clubId), eq(schema.clubMembers.userId, userId)));
-  }
-
-  public async deleteClub(clubId: string) {
-    await db.delete(schema.clubs).where(eq(schema.clubs.id, clubId));
-  }
-
-  public async changeRole(clubId: string, userId: string, role: "admin" | "member") {
-    await db
-      .update(schema.clubMembers)
-      .set({ role })
-      .where(and(eq(schema.clubMembers.clubId, clubId), eq(schema.clubMembers.userId, userId)));
-  }
-
   public isOwner(member: { role: string } | undefined) {
     return member?.role === "owner";
   }

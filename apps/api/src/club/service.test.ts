@@ -51,33 +51,6 @@ describe("createClub", () => {
   });
 });
 
-describe("transferOwnership", () => {
-  it("demotes the old owner to admin and promotes the new owner inside a transaction", async () => {
-    const updates: unknown[] = [];
-
-    asMock(db.transaction).mockImplementationOnce((async (fn: any) => {
-      const tx = {
-        update: mock(() => {
-          const builder: any = {
-            set: mock((v: unknown) => {
-              updates.push(v);
-              return builder;
-            }),
-            where: mock(() => builder),
-          };
-          return builder;
-        }),
-      };
-      return fn(tx);
-    }) as never);
-
-    await clubService.transferOwnership("club-1", "old-owner", "new-owner");
-
-    expect(updates).toEqual([{ role: "admin" }, { role: "owner" }]);
-    expect(asMock(db.transaction)).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("acceptInvite", () => {
   it("throws when the invite is not found", async () => {
     (db.query.clubInvites.findFirst as Mock<typeof db.query.clubInvites.findFirst>).mockResolvedValueOnce(undefined);
@@ -125,64 +98,11 @@ describe("acceptInvite", () => {
   });
 });
 
-describe("leaveClub", () => {
-  it("throws when the caller is not a member", async () => {
-    (db.query.clubMembers.findFirst as Mock<typeof db.query.clubMembers.findFirst>).mockResolvedValueOnce(undefined);
-
-    await expect(clubService.leaveClub("club-1", "user-1")).rejects.toThrow("You are not a member of this club");
-  });
-
-  it("throws when the caller is the owner", async () => {
-    (db.query.clubMembers.findFirst as Mock<typeof db.query.clubMembers.findFirst>).mockResolvedValueOnce({
-      role: "owner",
-    } as never);
-
-    await expect(clubService.leaveClub("club-1", "user-1")).rejects.toThrow(
-      "You must transfer ownership before leaving the club",
-    );
-  });
-
-  it("deletes the membership for a non-owner member", async () => {
-    (db.query.clubMembers.findFirst as Mock<typeof db.query.clubMembers.findFirst>).mockResolvedValueOnce({
-      role: "member",
-    } as never);
-    const deleteSpy = asMock(db.delete);
-
-    await clubService.leaveClub("club-1", "user-1");
-
-    expect(deleteSpy).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("single-statement mutations", () => {
-  it("removeMember issues a single delete", async () => {
-    const deleteSpy = asMock(db.delete);
-
-    await clubService.removeMember("club-1", "user-1");
-
-    expect(deleteSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it("changeRole issues a single update setting the new role", async () => {
-    const updateSpy = asMock(db.update);
-
-    await clubService.changeRole("club-1", "user-1", "admin");
-
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-  });
-
+describe("declineInvite", () => {
   it("declineInvite issues a single delete", async () => {
     const deleteSpy = asMock(db.delete);
 
     await clubService.declineInvite("club-1", "user-1");
-
-    expect(deleteSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it("deleteClub issues a single delete", async () => {
-    const deleteSpy = asMock(db.delete);
-
-    await clubService.deleteClub("club-1");
 
     expect(deleteSpy).toHaveBeenCalledTimes(1);
   });
