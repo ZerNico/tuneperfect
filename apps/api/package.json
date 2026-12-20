@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@babel/core": "^8.1.7",
+    "@tuneperfect/typescript-config": "workspace:*",
     "@types/bun": "catalog:",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "catalog:",

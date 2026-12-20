@@ -119,8 +119,9 @@ export default function ImageCrop(props: ImageCropProps) {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
-  const getPinchInfo = (touch1: Touch, touch2: Touch) => {
-    if (!canvasRef) return { distance: 0, center: { x: 0, y: 0 } };
+  const getPinchInfo = (touches: TouchList) => {
+    const [touch1, touch2] = touches;
+    if (!canvasRef || !touch1 || !touch2 || touches.length !== 2) return;
     const rect = canvasRef.getBoundingClientRect();
     const dx = touch1.clientX - touch2.clientX;
     const dy = touch1.clientY - touch2.clientY;
@@ -160,18 +161,19 @@ export default function ImageCrop(props: ImageCropProps) {
 
   // Touch event handlers for pinch-to-zoom
   const handleTouchStart = (event: TouchEvent) => {
-    if (event.touches.length === 2) {
-      event.preventDefault();
-      gesture = { type: "pinch", lastPinch: getPinchInfo(event.touches[0], event.touches[1]) };
-    }
+    const lastPinch = getPinchInfo(event.touches);
+    if (!lastPinch) return;
+    event.preventDefault();
+    gesture = { type: "pinch", lastPinch };
   };
 
   const handleTouchMove = (event: TouchEvent) => {
-    if (gesture.type !== "pinch" || event.touches.length !== 2) return;
+    if (gesture.type !== "pinch") return;
+    const pinchInfo = getPinchInfo(event.touches);
+    if (!pinchInfo) return;
 
     event.preventDefault();
-    const pinchInfo = getPinchInfo(event.touches[0], event.touches[1]);
-    const scaleChange = pinchInfo.distance / gesture.lastPinch.distance;
+    const scaleChange = gesture.lastPinch.distance ? pinchInfo.distance / gesture.lastPinch.distance : 1;
     applyZoom(cropState().scale * scaleChange, pinchInfo.center.x, pinchInfo.center.y);
     gesture.lastPinch = pinchInfo;
   };

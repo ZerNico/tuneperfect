@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "bun run --bun vite dev",
     "build": "bun run --bun vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@fontsource/lato": "catalog:",
@@ -42,6 +43,7 @@
     "@solidjs/vite-plugin": "catalog:",
     "@tanstack/router-plugin": "catalog:",
     "@tanstack/solid-router-devtools": "catalog:",
+    "@tuneperfect/typescript-config": "workspace:*",
     "typescript": "catalog:",
     "unplugin-icons": "catalog:",
     "vite": "catalog:",

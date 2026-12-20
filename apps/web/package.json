@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "bun run --bun vite dev --port 3000",
     "build": "vite build",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@fontsource/lato": "catalog:",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@solidjs/vite-plugin": "catalog:",
     "@tanstack/solid-router-devtools": "catalog:",
+    "@tuneperfect/typescript-config": "workspace:*",
     "nitro": "^3.0.261211-rc",
     "typescript": "catalog:",
     "unplugin-icons": "catalog:",

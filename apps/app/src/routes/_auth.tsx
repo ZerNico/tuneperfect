@@ -51,18 +51,17 @@ function AuthLayout() {
   });
 
   // Only a different user or lobby changes the connection, not every session refetch.
-  const lobbyMember = createMemo(() => {
-    const userId = session.data?.id;
-    return userId && session.data?.lobbyId ? `${userId}\n${session.data.lobbyId}` : null;
-  });
+  const lobbyMember = createMemo(
+    () => {
+      const user = session.data;
+      return user?.id && user.lobbyId ? { userId: user.id, lobbyId: user.lobbyId } : null;
+    },
+    { equals: (a, b) => a?.userId === b?.userId && a?.lobbyId === b?.lobbyId },
+  );
   createEffect(lobbyMember, (member, previous) => {
     // A different lobby is a different game: start over (the first run continues `beforeLoad`'s start).
-    if (previous && previous !== member) stopConnection();
-    if (member) {
-      startConnection(member.split("\n")[0]);
-    } else {
-      stopConnection();
-    }
+    if (previous || !member) stopConnection();
+    if (member) startConnection(member.userId);
   });
 
   onCleanup(() => {

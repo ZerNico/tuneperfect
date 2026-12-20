@@ -59,6 +59,7 @@
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0",
     "@solidjs/vite-plugin": "catalog:",
+    "@tuneperfect/typescript-config": "workspace:*",
     "@types/howler": "^2.2.13",
     "@types/node": "catalog:",
     "@types/qrcode": "^1.5.6",

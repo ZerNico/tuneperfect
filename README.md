@@ -45,6 +45,18 @@ for app in api app game web; do
 done
 ```
 
+### Checks
+
+```bash
+bun run --cwd apps/game native:build  # once after cloning, to generate the Electron addon's declarations
+bun run typecheck                    # all apps and packages, including the Electron main process
+bun run test                         # workspace tests, including the pitch WASM build
+bun run lint .
+bun run format:check .
+```
+
+Shared dependency versions live in the root Bun catalog. Use `catalog:` for those packages and `workspace:*` for local ones. The TypeScript defaults are in `packages/typescript-config`, with a separate Solid preset for the three frontends.
+
 ### Environment variables
 
 **Generate your own `JWT_SECRET`** with `openssl rand -hex 32` and paste the result into `apps/api/.env`. The example signing key is public. Do not reuse it for a public tunnel, commit `.env` files or put secrets in `VITE_` variables.
