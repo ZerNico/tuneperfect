@@ -12,6 +12,7 @@
       "@orpc/client": "^1.17.3",
       "@orpc/contract": "^1.17.3",
       "@orpc/server": "^1.17.3",
+      "@orpc/standard-server-peer": "^1.17.3",
       "@orpc/tanstack-query": "^1.17.3",
       "@solid-primitives/event-listener": "^3.0.0",
       "@solid-primitives/i18n": "^3.0.1",
@@ -47,7 +48,7 @@
     "build": "turbo run build",
     "tuneperfect": "bun run ./node_modules/@tuneperfect/cli/src/index.ts",
     "test": "turbo run test",
-    "lint": "oxlint",
+    "lint": "oxlint --disable-nested-config",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck"
@@ -56,9 +57,11 @@
     "@tuneperfect/cli": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.3.0",
     "eslint-plugin-solid": "^0.18.1",
     "oxfmt": "^0.70.0",
     "oxlint": "^1.97.0",
+    "tsrs": "7.1.0-rc.3",
     "turbo": "^2.11.14"
   },
   "packageManager": "bun@1.3.14"

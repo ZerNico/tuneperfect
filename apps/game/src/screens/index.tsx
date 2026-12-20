@@ -53,7 +53,7 @@ export default function RouteScreen() {
 
   const skipUpdate = async () => {
     await askForMicrophonePermission();
-    if (!left) navigate({ to: "/create-lobby" });
+    if (!left) void navigate({ to: "/create-lobby" });
   };
 
   const upToDate = createMemo(() => checkUpdateQuery.isSuccess && !checkUpdateQuery.data);
@@ -62,7 +62,7 @@ export default function RouteScreen() {
   });
 
   const retryCheck = () => {
-    checkUpdateQuery.refetch();
+    void checkUpdateQuery.refetch();
   };
 
   // Failures show through the mutation's error state (and its onError logs them).

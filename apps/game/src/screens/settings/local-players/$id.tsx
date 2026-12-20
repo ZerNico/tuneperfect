@@ -18,7 +18,7 @@ const route = getRouteApi("/settings/local-players/$id");
 export default function LocalPlayerScreen() {
   const navigate = useNavigate();
   const onBack = () => {
-    navigate({ to: "/settings/local-players" });
+    void navigate({ to: "/settings/local-players" });
   };
 
   const params = route.useParams();

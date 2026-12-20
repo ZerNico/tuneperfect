@@ -45,7 +45,7 @@ export default function LoadingScreen() {
       });
       songsStore.watch();
 
-      if (!left) navigate({ to: search().redirect });
+      if (!left) void navigate({ to: search().redirect });
     };
     void load();
     return () => {

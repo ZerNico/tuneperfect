@@ -16,7 +16,7 @@ export default function UsdbSettingsScreen() {
 
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   const handleLogin = async () => {

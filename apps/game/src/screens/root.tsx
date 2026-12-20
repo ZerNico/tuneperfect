@@ -21,7 +21,9 @@ export default function RootScreen() {
   useRemoteScreen(() => location().pathname);
 
   const toggleFullscreen = async () => {
-    await native.window.toggleFullscreen().catch((error) => console.error("Failed to toggle fullscreen:", error));
+    await native.window
+      .toggleFullscreen()
+      .catch((error: unknown) => console.error("Failed to toggle fullscreen:", error));
   };
 
   useNavigation({

@@ -17,7 +17,7 @@ export default function PhoneSlotScreen() {
   const navigate = useNavigate();
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/settings/microphones" });
+    void navigate({ to: "/settings/microphones" });
   };
 
   const params = route.useParams();

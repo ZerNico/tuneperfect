@@ -12,11 +12,11 @@ export default function QuitScreen() {
   const navigate = useNavigate();
 
   const closeGame = async () => {
-    await native.app.exit().catch((error) => console.error("Failed to quit:", error));
+    await native.app.exit().catch((error: unknown) => console.error("Failed to quit:", error));
   };
 
   const onBack = () => {
-    navigate({ to: "/home" });
+    void navigate({ to: "/home" });
   };
 
   const menuItems = createMemo((): MenuItem[] => [

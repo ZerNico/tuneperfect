@@ -14,7 +14,7 @@ export default function LocalPlayersScreen() {
   const navigate = useNavigate();
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   const cards = createMemo((): GridCard[] => [

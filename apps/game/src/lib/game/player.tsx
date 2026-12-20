@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { type Accessor, createMemo } from "solid-js";
 
 import { roundStore } from "~/stores/round";
-import { type Microphone } from "~/stores/settings";
+import type { Microphone } from "~/stores/settings";
 
 import { msToBeatWithoutGap } from "../ultrastar/bpm";
 import { type ColorShade, getColorVar } from "../utils/color";

@@ -9,10 +9,8 @@ export interface ORPCContext extends ResponseHeadersPluginContext, CookiesPlugin
   headers?: Headers;
 }
 
-interface ORPCMetadata extends RateLimitMetadata {}
-
 export const init = os
-  .$meta<ORPCMetadata>({
+  .$meta<RateLimitMetadata>({
     rateLimit: {
       windowMs: 1000 * 60 * 5,
       limit: 1000,

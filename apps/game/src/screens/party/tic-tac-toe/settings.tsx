@@ -118,7 +118,7 @@ export default function TicTacToeSettingsScreen() {
     const options = { gridSize: gridSize(), winLength: winLength(), singerMode: singerMode() };
     void draw(pool.source(), boardDrawSize(options.gridSize), (songs) => {
       ticTacToeStore.startGame(teams, songs, options);
-      navigate({ to: "/party/tic-tac-toe" });
+      void navigate({ to: "/party/tic-tac-toe" });
     });
   };
 

@@ -40,7 +40,7 @@ export default function LobbyScreen() {
 
   const recreateLobby = () => {
     lobbyStore.clearLobby();
-    navigate({ to: "/create-lobby" });
+    void navigate({ to: "/create-lobby" });
   };
 
   const cards = createMemo((): GridCard[] => {

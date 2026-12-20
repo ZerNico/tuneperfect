@@ -15,7 +15,7 @@ export default function AddLocalPlayerScreen() {
   const navigate = useNavigate();
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/lobby" });
+    void navigate({ to: "/lobby" });
   };
 
   const cards = createMemo((): GridCard[] => {
@@ -30,7 +30,7 @@ export default function AddLocalPlayerScreen() {
         accent: "orange",
         action: () => {
           lobbyStore.addLocalPlayer(player.id);
-          navigate({ to: "/lobby" });
+          void navigate({ to: "/lobby" });
         },
       }));
   });

@@ -4,7 +4,7 @@
 
 - **Monorepo** (Bun workspaces + Turborepo) — karaoke/singing game platform
 - **Stack**: TypeScript (SolidJS, Vite), Electron + Rust (napi-rs), Bun runtime, PostgreSQL, Redis
-- **Linter/Formatter**: Oxc (`.oxlintrc.json`, `.oxfmtrc.json`)
+- **Linter/Formatter**: Oxc (`oxlint.config.mts`, `.oxfmtrc.json`)
 - Sub-packages have their own `AGENTS.md` — always check the nearest one first
 
 ## Setup

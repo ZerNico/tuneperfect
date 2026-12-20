@@ -47,7 +47,7 @@ export async function playInSync(audio: SyncedMedia, video: SyncedMedia, offset:
   await audio.play();
   if (signal.aborted) return;
 
-  const timeout = setTimeout(async () => {
+  const startVideo = async () => {
     signal.removeEventListener("abort", cancel);
     try {
       const start = Math.max(0, videoTimeFor(audio.currentTime, offset));
@@ -56,7 +56,8 @@ export async function playInSync(audio: SyncedMedia, video: SyncedMedia, offset:
     } catch (error) {
       if (!signal.aborted) console.warn("Failed to start delayed video playback:", error);
     }
-  }, -expected * 1000);
+  };
+  const timeout = setTimeout(() => void startVideo(), -expected * 1000);
   const cancel = () => clearTimeout(timeout);
   signal.addEventListener("abort", cancel, { once: true });
 }

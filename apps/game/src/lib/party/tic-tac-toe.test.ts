@@ -131,7 +131,7 @@ describe("tic tac toe rules", () => {
     expect(first.teams[0].rotationIndex).toBe(1);
     const second = nextTurn(first);
     expect(second.teams[0].rotationIndex).toBe(0);
-    expect(second.teams[0].order.toSorted()).toEqual([0, 1]);
+    expect(second.teams[0].order.toSorted((a, b) => a - b)).toEqual([0, 1]);
     expect(second.currentTurn).toBe("x");
   });
 });

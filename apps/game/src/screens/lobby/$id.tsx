@@ -36,7 +36,7 @@ export default function RouteScreen() {
         webrtcStore.closeConnection(variables.userId);
         lobbyStore.setRemoteControl(variables.userId, false);
         await queryClient.invalidateQueries(lobbyQueryOptions());
-        if (!left) navigate({ to: "/lobby" });
+        if (!left) void navigate({ to: "/lobby" });
       },
     }),
   );

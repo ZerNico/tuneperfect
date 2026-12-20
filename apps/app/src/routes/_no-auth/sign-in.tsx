@@ -46,7 +46,7 @@ function SignInComponent() {
     if (message) {
       notify({ message, intent: "error" });
       // Clear the error from URL
-      navigate({
+      void navigate({
         to: "/sign-in",
         search: { redirect: search().redirect },
         replace: true,
@@ -77,7 +77,7 @@ function SignInComponent() {
             return;
           }
           if (error.code === "EMAIL_NOT_VERIFIED") {
-            navigate({
+            void navigate({
               to: "/verify-email",
               search: { email: value.email, redirect: search().redirect },
             });
@@ -93,7 +93,7 @@ function SignInComponent() {
       }
 
       await queryClient.resetQueries();
-      navigate({ to: search().redirect ?? "/" });
+      void navigate({ to: search().redirect ?? "/" });
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -117,7 +117,7 @@ function SignInComponent() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <form.Field name="email">

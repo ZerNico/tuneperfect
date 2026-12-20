@@ -24,13 +24,13 @@ export default function LobbyLocalPlayerScreen() {
 
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/lobby" });
+    void navigate({ to: "/lobby" });
   };
 
   const onRemove = () => {
     playSound("confirm");
     lobbyStore.removeLocalPlayer(params().id);
-    navigate({ to: "/lobby" });
+    void navigate({ to: "/lobby" });
   };
 
   const menuItems: Accessor<MenuItem[]> = createMemo(() => {

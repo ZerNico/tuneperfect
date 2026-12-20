@@ -39,7 +39,7 @@ export default function HomeScreen() {
       icon: IconConfetti,
       description: t("home.partyDescription"),
       action: () => {
-        navigate({ to: "/party" });
+        void navigate({ to: "/party" });
       },
     },
     {
@@ -48,7 +48,7 @@ export default function HomeScreen() {
       icon: IconUsers,
       description: t("home.lobbyDescription"),
       action: () => {
-        navigate({ to: "/lobby" });
+        void navigate({ to: "/lobby" });
       },
     },
     {
@@ -57,7 +57,7 @@ export default function HomeScreen() {
       icon: IconGear,
       description: t("home.settingsDescription"),
       action: () => {
-        navigate({ to: "/settings" });
+        void navigate({ to: "/settings" });
       },
     },
   ]);

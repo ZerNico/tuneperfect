@@ -53,7 +53,7 @@ function RouteComponent() {
       }
 
       await queryClient.invalidateQueries(sessionQueryOptions());
-      navigate({ to: search().redirect ?? "/" });
+      void navigate({ to: search().redirect ?? "/" });
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -75,7 +75,7 @@ function RouteComponent() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <form.Field name="username">

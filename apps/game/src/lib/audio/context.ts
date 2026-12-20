@@ -5,7 +5,7 @@ export function getAudioContext(): AudioContext {
     sharedAudioContext = new AudioContext();
   }
   if (sharedAudioContext.state === "suspended") {
-    sharedAudioContext.resume().catch((err) => console.warn("Failed to resume AudioContext:", err));
+    sharedAudioContext.resume().catch((err: unknown) => console.warn("Failed to resume AudioContext:", err));
   }
   return sharedAudioContext;
 }

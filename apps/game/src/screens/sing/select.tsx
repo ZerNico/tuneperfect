@@ -96,7 +96,7 @@ export default function PlayerSelectionScreen() {
   createEffect(
     () => songs().length === 0,
     (empty) => {
-      if (empty) navigate({ to: "/sing", replace: true });
+      if (empty) void navigate({ to: "/sing", replace: true });
     },
   );
 

@@ -23,7 +23,7 @@ type Draft = Omit<WiredMicrophone, "name"> & { name: string | null };
 export default function MicrophoneScreen() {
   const navigate = useNavigate();
   const onBack = () => {
-    navigate({ to: "/settings/microphones" });
+    void navigate({ to: "/settings/microphones" });
   };
 
   const params = route.useParams();
@@ -41,7 +41,7 @@ export default function MicrophoneScreen() {
   // Reads as pending while it runs, so the reload item can show it.
   const reloadDevices = () => {
     affects(devices);
-    refresh(devices);
+    void refresh(devices);
   };
 
   return (

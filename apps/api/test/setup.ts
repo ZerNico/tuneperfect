@@ -100,12 +100,12 @@ function createDbStub() {
 
 export const mockDb = createDbStub();
 
-mock.module("../src/lib/db", () => ({
+await mock.module("../src/lib/db", () => ({
   db: mockDb,
   runMigrations: mock(async () => undefined),
 }));
 
-mock.module("../src/lib/redis", () => ({
+await mock.module("../src/lib/redis", () => ({
   redis: {
     isOpen: true,
     scriptLoad: mock(async () => "test-sha"),
@@ -116,12 +116,12 @@ mock.module("../src/lib/redis", () => ({
   connectRedis: mock(async () => undefined),
 }));
 
-mock.module("../src/lib/email", () => ({
+await mock.module("../src/lib/email", () => ({
   mailer: {},
   sendEmail: mock(async () => undefined),
 }));
 
-mock.module("../src/lib/posthog", () => ({
+await mock.module("../src/lib/posthog", () => ({
   posthog: null,
   captureException: mock(() => undefined),
 }));

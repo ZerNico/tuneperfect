@@ -46,8 +46,7 @@ export default function MicLevelMeter(props: MicLevelMeterProps) {
     setActive(started);
   };
 
-  // oxlint-disable-next-line solid/reactivity
-  const debouncedRestart = debounce(startPreview, 300);
+  const debouncedRestart = debounce(() => void startPreview(), 300);
 
   // Restart the recording stream when the device or channel changes, and for the gain too: it's
   // baked into the audio processor.

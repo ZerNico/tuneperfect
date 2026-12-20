@@ -28,6 +28,7 @@ Download the game from [tuneperfect.org](https://tuneperfect.org).
 ### Prerequisites
 
 - [Bun](https://bun.sh/docs/installation), [Docker Compose](https://docs.docker.com/compose/install/) and [Caddy](https://caddyserver.com/docs/install)
+- [Node.js](https://nodejs.org/) 24+ for type-aware linting
 - [Rust](https://rustup.rs/) for the desktop game and the companion's WebAssembly pitch analyzer
 - [mkcert](https://github.com/FiloSottile/mkcert#installation) for local HTTPS, or [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) for [phone testing](#test-with-a-phone)
 
@@ -54,6 +55,8 @@ bun run test                         # workspace tests, including the pitch WASM
 bun run lint .
 bun run format:check .
 ```
+
+Oxlint uses the native TypeScript and promise rules from Cloudflare’s preset, with Solid-specific JSX checks instead of React rules. TypeScript compilation stays separate.
 
 Shared dependency versions live in the root Bun catalog. Use `catalog:` for those packages and `workspace:*` for local ones. The TypeScript defaults are in `packages/typescript-config`, with a separate Solid preset for the three frontends.
 

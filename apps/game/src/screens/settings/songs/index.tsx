@@ -18,10 +18,10 @@ export default function SongsScreen() {
   const onBack = () => {
     playSound("confirm");
     if (songsStore.needsUpdate()) {
-      navigate({ to: "/loading", search: { redirect: "/settings" } });
+      void navigate({ to: "/loading", search: { redirect: "/settings" } });
       return;
     }
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   const pickFolder = async () => {

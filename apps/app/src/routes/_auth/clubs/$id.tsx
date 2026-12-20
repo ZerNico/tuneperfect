@@ -172,8 +172,8 @@ function ClubDetail(props: { clubId: string }) {
     client.club.deleteClub.mutationOptions({
       onError: () => notify({ intent: "error", message: t("error.unknown") }),
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: client.club.key() });
-        navigate({ to: "/clubs" });
+        void queryClient.invalidateQueries({ queryKey: client.club.key() });
+        void navigate({ to: "/clubs" });
       },
     }),
   );
@@ -182,7 +182,7 @@ function ClubDetail(props: { clubId: string }) {
     client.club.removeMember.mutationOptions({
       onError: () => notify({ intent: "error", message: t("error.unknown") }),
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: client.club.key() });
+        void queryClient.invalidateQueries({ queryKey: client.club.key() });
       },
     }),
   );
@@ -191,7 +191,7 @@ function ClubDetail(props: { clubId: string }) {
     client.club.transferOwnership.mutationOptions({
       onError: () => notify({ intent: "error", message: t("error.unknown") }),
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: client.club.key() });
+        void queryClient.invalidateQueries({ queryKey: client.club.key() });
       },
     }),
   );
@@ -225,7 +225,7 @@ function ClubDetail(props: { clubId: string }) {
     client.club.changeRole.mutationOptions({
       onError: () => notify({ intent: "error", message: t("error.unknown") }),
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: client.club.key() });
+        void queryClient.invalidateQueries({ queryKey: client.club.key() });
       },
     }),
   );
@@ -234,8 +234,8 @@ function ClubDetail(props: { clubId: string }) {
     client.club.leaveClub.mutationOptions({
       onError: () => notify({ intent: "error", message: t("error.unknown") }),
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: client.club.key() });
-        navigate({ to: "/clubs" });
+        void queryClient.invalidateQueries({ queryKey: client.club.key() });
+        void navigate({ to: "/clubs" });
       },
     }),
   );
@@ -277,7 +277,7 @@ function ClubDetail(props: { clubId: string }) {
 
     if (!confirmed) return;
 
-    deleteClubMutation.mutate({ clubId: props.clubId });
+    void deleteClubMutation.mutate({ clubId: props.clubId });
   };
 
   const handleRemoveMember = async (userId: string, username: string) => {
@@ -290,7 +290,7 @@ function ClubDetail(props: { clubId: string }) {
 
     if (!confirmed) return;
 
-    removeMemberMutation.mutate({ clubId: props.clubId, userId });
+    void removeMemberMutation.mutate({ clubId: props.clubId, userId });
   };
 
   const handleTransferOwnership = async (userId: string, username: string) => {
@@ -303,7 +303,7 @@ function ClubDetail(props: { clubId: string }) {
 
     if (!confirmed) return;
 
-    transferOwnershipMutation.mutate({ clubId: props.clubId, userId });
+    void transferOwnershipMutation.mutate({ clubId: props.clubId, userId });
   };
 
   const handleChangeRole = async (userId: string, username: string, newRole: "admin" | "member") => {
@@ -319,7 +319,7 @@ function ClubDetail(props: { clubId: string }) {
 
     if (!confirmed) return;
 
-    changeRoleMutation.mutate({ clubId: props.clubId, userId, role: newRole });
+    void changeRoleMutation.mutate({ clubId: props.clubId, userId, role: newRole });
   };
 
   const [dialog, setDialog] = createSignal<"invite" | "rename" | null>(null);
@@ -338,7 +338,7 @@ function ClubDetail(props: { clubId: string }) {
 
     if (!confirmed) return;
 
-    leaveClubMutation.mutate({ clubId: props.clubId });
+    void leaveClubMutation.mutate({ clubId: props.clubId });
   };
 
   const canInvite = () => currentUserRole() === "owner" || currentUserRole() === "admin";
@@ -432,7 +432,7 @@ function ClubDetail(props: { clubId: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              inviteForm.handleSubmit();
+              void inviteForm.handleSubmit();
             }}
           >
             <inviteForm.Field name="username">

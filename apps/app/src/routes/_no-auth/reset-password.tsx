@@ -76,7 +76,7 @@ function ResetPasswordComponent() {
       setSuccess(true);
 
       setTimeout(() => {
-        navigate({ to: "/sign-in" });
+        void navigate({ to: "/sign-in" });
       }, 3000);
     },
     validationLogic: revalidateLogic(),
@@ -106,7 +106,7 @@ function ResetPasswordComponent() {
             onSubmit={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              form.handleSubmit();
+              void form.handleSubmit();
             }}
           >
             {!search().token && (

@@ -162,7 +162,7 @@ export default function GameScreen() {
   };
 
   const handleRestart = () => {
-    navigate({ to: "/game/restart", replace: true });
+    void navigate({ to: "/game/restart", replace: true });
   };
 
   const handleError = () =>

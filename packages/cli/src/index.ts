@@ -23,7 +23,8 @@ async function ensureCerts() {
     console.error(`❌ Failed to generate certificates: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
-Clerc.create()
+
+await Clerc.create()
   .use(helpPlugin())
   .scriptName("tuneperfect")
   .description("TunePerfect CLI tool")
@@ -40,34 +41,34 @@ Clerc.create()
       },
     },
   })
-  .on("dev", async ({ flags }) => {
-    if (flags.tunnel) {
-      try {
-        if (flags.filter.length)
-          throw new Error("--tunnel starts the game, API and companion together. Omit --filter.");
-        await tunnelDev();
-      } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
-        process.exitCode = 1;
-      }
-      return;
-    }
-    await ensureCerts();
-
-    const filter = flags.filter.flatMap((f) => ["--filter", `@tuneperfect/${f}`]);
-
-    const processes = [
-      Bun.spawn(["caddy", "run"], { stderr: "inherit", stdout: "inherit" }),
-      Bun.spawn(["bun", "--bun", "run", "dev", ...filter], { stderr: "inherit", stdout: "inherit" }),
-    ];
-
-    process.on("SIGINT", () => {
-      processes.forEach((process) => {
-        process.kill("SIGINT");
-      });
-      process.exit(0);
+  .on("dev", ({ flags }) => {
+    void runDev(flags).catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
     });
-
-    await Promise.all(processes);
   })
   .parse();
+
+async function runDev(flags: { tunnel: boolean; filter: string[] }) {
+  if (flags.tunnel) {
+    if (flags.filter.length) throw new Error("--tunnel starts the game, API and companion together. Omit --filter.");
+    return tunnelDev();
+  }
+  await ensureCerts();
+
+  const filter = flags.filter.flatMap((f) => ["--filter", `@tuneperfect/${f}`]);
+
+  const processes = [
+    Bun.spawn(["caddy", "run"], { stderr: "inherit", stdout: "inherit" }),
+    Bun.spawn(["bun", "--bun", "run", "dev", ...filter], { stderr: "inherit", stdout: "inherit" }),
+  ];
+
+  process.on("SIGINT", () => {
+    processes.forEach((process) => {
+      process.kill("SIGINT");
+    });
+    process.exit(0);
+  });
+
+  await Promise.all(processes.map((child) => child.exited));
+}

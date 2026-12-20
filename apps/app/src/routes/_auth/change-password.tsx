@@ -50,7 +50,7 @@ function ChangePasswordComponent() {
         message: t("changePassword.success"),
         intent: "success",
       });
-      navigate({ to: "/edit-profile" });
+      void navigate({ to: "/edit-profile" });
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -80,7 +80,7 @@ function ChangePasswordComponent() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <form.Field name="currentPassword">

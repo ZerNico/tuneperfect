@@ -67,10 +67,10 @@ function ClubsIndexComponent() {
     client.club.createClub.mutationOptions({
       onError: () => notify({ message: t("error.unknown"), intent: "error" }),
       onSuccess: (club) => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: client.club.key(),
         });
-        navigate({ to: "/clubs/$id", params: { id: club.clubId } });
+        void navigate({ to: "/clubs/$id", params: { id: club.clubId } });
       },
     }),
   );
@@ -217,7 +217,7 @@ function ClubsIndexComponent() {
             onSubmit={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              form.handleSubmit();
+              void form.handleSubmit();
             }}
           >
             <form.Field name="name">
