@@ -123,6 +123,17 @@ jobs:
         # Needs the addon's generated type declarations.
         run: bun run native:build && bun run typecheck
 
+      # Reuse the native addon and pitch WASM from the checks above.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install Chromium and desktop test libraries
+        run: bunx --no-install playwright install --with-deps chromium
+
+      - name: Run companion and Electron journeys
+        run: xvfb-run -a bun run test:e2e
+
   typecheck-app:
     name: App typecheck
     runs-on: ubuntu-latest

@@ -48,6 +48,7 @@
     "build": "turbo run build",
     "tuneperfect": "bun run ./node_modules/@tuneperfect/cli/src/index.ts",
     "test": "turbo run test",
+    "test:e2e": "bun run --cwd packages/e2e test:e2e",
     "lint": "oxlint --disable-nested-config",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

@@ -60,6 +60,18 @@ Oxlint uses the native TypeScript and promise rules from Cloudflare’s preset, 
 
 Shared dependency versions live in the root Bun catalog. Use `catalog:` for those packages and `workspace:*` for local ones. The TypeScript defaults are in `packages/typescript-config`, with a separate Solid preset for the three frontends.
 
+### End-to-end tests
+
+Run the real API, Electron game and a phone-sized Chromium browser together. These tests use a temporary Electron profile, a generated silent song, a simulated singer and disposable PostgreSQL and Redis containers. No microphone, external account, email delivery or local dev database is needed. Leave ports 1420, 42301 and 42302 free.
+
+```bash
+bun run --cwd apps/game native:build
+bun run --cwd packages/pitch build
+bunx --no-install playwright install chromium
+bun run test:e2e                      # Docker Compose and a graphical session required
+# Headless Linux: xvfb-run -a bun run test:e2e
+```
+
 ### Environment variables
 
 **Generate your own `JWT_SECRET`** with `openssl rand -hex 32` and paste the result into `apps/api/.env`. The example signing key is public. Do not reuse it for a public tunnel, commit `.env` files or put secrets in `VITE_` variables.
