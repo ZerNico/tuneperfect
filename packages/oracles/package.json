@@ -1,0 +1,20 @@
+{
+  "name": "@tuneperfect/oracles",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "vitest run packages/oracles",
+    "probe": "vitest run --mode collisions packages/oracles/playback.oracle.test.ts",
+    "typecheck": "tsc --noEmit",
+    "gaps": "oracle-gaps --package ../.. --config packages/oracles/vitest.config.ts --tsconfig packages/oracles/tsconfig.json --source apps/game/src/lib/queue/session.ts --contexts 2"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "0.0.7",
+    "@tuneperfect/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "fast-check": "4.11.1",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

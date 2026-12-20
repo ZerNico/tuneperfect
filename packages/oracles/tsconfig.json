@@ -1,0 +1,8 @@
+{
+  "extends": "@tuneperfect/typescript-config/solid.json",
+  "compilerOptions": {
+    "paths": { "~/*": ["../../apps/game/src/*"] },
+    "types": ["node", "vite/client", "youtube"]
+  },
+  "include": ["*.ts", "../../apps/game/src/icons.d.ts"]
+}
