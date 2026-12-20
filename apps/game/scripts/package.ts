@@ -141,7 +141,7 @@ const config: Configuration = {
     // certificate in the local keychain, and sign ad-hoc in `afterPack` instead.
     identity: null,
     extendInfo: { NSMicrophoneUsageDescription: "Tune Perfect uses the microphone to score your singing." },
-    minimumSystemVersion: "12.0",
+    // Inherit LSMinimumSystemVersion from Electron. A lower override can't make its binaries run on older macOS.
     target: dirOnly ? ["dir"] : ["dmg"],
   },
   dmg: { artifactName: `${productName}_${version}_${releaseArch.mac}.dmg` },

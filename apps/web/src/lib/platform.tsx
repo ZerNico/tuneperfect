@@ -14,7 +14,7 @@ export interface Platform {
 }
 
 export const PLATFORMS: Platform[] = [
-  { id: "macos", name: "macOS", detail: "Apple Silicon & Intel · macOS 12+", icon: IconAppleLogo },
+  { id: "macos", name: "macOS", detail: "Apple Silicon & Intel · macOS 13+", icon: IconAppleLogo },
   { id: "windows", name: "Windows", detail: "x64 & ARM64 · Windows 10+", icon: IconWindowsLogo },
   { id: "linux", name: "Linux", detail: "AppImage, .deb & .rpm", icon: IconLinuxLogo },
 ];
