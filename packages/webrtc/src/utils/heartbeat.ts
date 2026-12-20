@@ -41,7 +41,7 @@ export function createHeartbeat(pingFn: () => Promise<void>, options: HeartbeatO
 
     isRunning = true;
     consecutiveFailures = 0;
-    intervalId = setInterval(performPing, interval);
+    intervalId = setInterval(() => void performPing(), interval);
   };
 
   const stop = () => {

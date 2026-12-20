@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
 
 import { useJoinLobby } from "~/hooks/use-join-lobby";
+import { t } from "~/lib/i18n";
 import { notify } from "~/lib/toast";
 
 export const Route = createFileRoute("/_auth/_no-lobby/join/$id")({
@@ -16,8 +17,8 @@ function RouteComponent() {
 
   // Once, when the link opens: not a computation that could join again.
   onSettled(() => {
-    joinLobby(params().id).catch((error: Error) => {
-      notify({ message: error.message, intent: "error" });
+    joinLobby(params().id).catch((error: unknown) => {
+      notify({ message: error instanceof Error ? error.message : t("error.unknown"), intent: "error" });
       void navigate({ to: "/join" });
     });
   });

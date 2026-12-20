@@ -122,12 +122,13 @@ function createWakeLock(active: Accessor<boolean>) {
           // Not allowed right now (battery saver); the screen may lock, the hint on screen says to keep it open.
         }
       };
-      void acquire();
+      const onVisible = () => void acquire();
+      onVisible();
       // The browser lets go whenever the page is hidden; coming back takes it again.
-      document.addEventListener("visibilitychange", acquire);
+      document.addEventListener("visibilitychange", onVisible);
       return () => {
         released = true;
-        document.removeEventListener("visibilitychange", acquire);
+        document.removeEventListener("visibilitychange", onVisible);
         void lock?.release();
       };
     },
@@ -354,7 +355,7 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
         } catch {
           if (!stopped) setHint(undefined);
         }
-        if (!stopped) timer = setTimeout(sync, CLOCK_INTERVAL_MS);
+        if (!stopped) timer = setTimeout(() => void sync(), CLOCK_INTERVAL_MS);
       };
       void sync();
       return () => {

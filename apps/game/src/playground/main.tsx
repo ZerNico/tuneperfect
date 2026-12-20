@@ -45,7 +45,7 @@ const rootRoute = createRootRoute({
 
 const BackHome = () => {
   const navigate = indexRoute.useNavigate();
-  queueMicrotask(() => navigate({ to: "/" }));
+  queueMicrotask(() => void navigate({ to: "/" }));
   return null;
 };
 

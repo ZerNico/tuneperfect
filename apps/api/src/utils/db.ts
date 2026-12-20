@@ -23,7 +23,7 @@ export async function locked<T>(client: BunSQL, lockId: number, callback: () => 
       logger.warn(error, `Failed to release advisory lock ${lockId}`);
     }
 
-    reservedClient.release();
+    await reservedClient.release();
   }
 }
 

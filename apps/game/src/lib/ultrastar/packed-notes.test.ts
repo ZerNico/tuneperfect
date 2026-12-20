@@ -14,7 +14,7 @@ const note = (type: string, startBeat: number, length: number, txtPitch: number,
 describe("unpackVoices", () => {
   // Packed by `packs_the_shared_fixture` in `native/src/ultrastar/packed_notes.rs`: change both together.
   it("unpacks the shared fixture", () => {
-    const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
+    const ascii = (text: string) => Array.from(text, (char) => char.charCodeAt(0));
     const bytes = new Uint8Array([
       2,
       2,

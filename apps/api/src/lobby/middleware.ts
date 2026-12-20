@@ -47,49 +47,13 @@ export const requireLobbyOrUser = init
     },
   })
   .middleware(async ({ context, next, errors }) => {
-    try {
-      const lobbyToken = context.headers?.get("authorization")?.split(" ")[1];
+    // Both verifiers return null for invalid tokens. Never catch errors from the downstream handler here.
+    const lobbyToken = context.headers?.get("authorization")?.split(" ")[1];
+    const lobby = lobbyToken && (await lobbyService.verifyLobbyToken(lobbyToken));
+    if (lobby) return next<NextContext>({ context: { payload: lobby, type: "lobby" } });
 
-      if (!lobbyToken) {
-        throw errors.UNAUTHORIZED();
-      }
-
-      const payload = await lobbyService.verifyLobbyToken(lobbyToken);
-
-      if (payload) {
-        return next<NextContext>({
-          context: {
-            payload,
-            type: "lobby",
-          },
-        });
-      }
-    } catch {
-      // Do nothing
-    }
-
-    try {
-      const accessToken = context.cookies?.get("access_token");
-
-      if (!accessToken) {
-        throw errors.UNAUTHORIZED();
-      }
-
-      const payload = await authService.verifyAccessToken(accessToken);
-
-      if (!payload) {
-        throw errors.UNAUTHORIZED();
-      }
-
-      return next<NextContext>({
-        context: {
-          payload,
-          type: "access",
-        },
-      });
-    } catch {
-      // Do nothing
-    }
-
-    throw errors.UNAUTHORIZED();
+    const accessToken = context.cookies?.get("access_token");
+    const user = accessToken && (await authService.verifyAccessToken(accessToken));
+    if (!user) throw errors.UNAUTHORIZED();
+    return next<NextContext>({ context: { payload: user, type: "access" } });
   });

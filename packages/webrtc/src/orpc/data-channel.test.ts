@@ -15,7 +15,9 @@ function fakeChannel() {
 
 function receive(channel: RTCDataChannel) {
   const received: unknown[] = [];
-  onDataChannelMessage(channel, (data) => received.push(data));
+  onDataChannelMessage(channel, (data) => {
+    received.push(data);
+  });
   return received;
 }
 

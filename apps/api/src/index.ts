@@ -154,7 +154,13 @@ const shutdown = async () => {
   process.exit(0);
 };
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+const onShutdown = () => {
+  shutdown().catch((error: unknown) => {
+    logger.error(error, "Graceful shutdown failed");
+    process.exit(1);
+  });
+};
+process.on("SIGINT", onShutdown);
+process.on("SIGTERM", onShutdown);
 
 export type Client = RouterClient<typeof router>;

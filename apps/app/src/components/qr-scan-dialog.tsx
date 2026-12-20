@@ -43,7 +43,7 @@ export default function QrScanDialog(props: QrScanDialogProps) {
 
     let closed = false;
     let stream: MediaStream | undefined;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     void (async () => {
       try {
@@ -63,23 +63,26 @@ export default function QrScanDialog(props: QrScanDialogProps) {
       if (closed) return;
 
       const detector = new BarcodeDetector({ formats: ["qr_code"] });
-      timer = setInterval(async () => {
-        if (!video || video.readyState < 2) return;
-        const codes = await detector.detect(video).catch(() => []);
+      // Schedule the next scan only after detection finishes. A slow camera mustn't submit the code twice.
+      const scan = async () => {
+        if (closed) return;
+        const codes = video.readyState >= 2 ? await detector.detect(video).catch(() => []) : [];
+        if (closed) return;
         for (const { rawValue } of codes) {
           const code = codeFromScan(rawValue);
-          if (code && !closed) {
-            clearInterval(timer);
+          if (code) {
             props.onCode(code);
             return;
           }
         }
-      }, SCAN_INTERVAL_MS);
+        timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
+      };
+      void scan();
     })();
 
     return () => {
       closed = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       for (const track of stream?.getTracks() ?? []) track.stop();
     };
   });

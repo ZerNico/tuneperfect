@@ -74,7 +74,10 @@ const MAX_PENDING_MESSAGES = 32;
 const MAX_ID_LENGTH = 64;
 const CHUNK_TIMEOUT_MS = 30_000;
 
-export function onDataChannelMessage(channel: RTCDataChannel, callback: (data: unknown) => void) {
+export function onDataChannelMessage(channel: RTCDataChannel, callback: (data: unknown) => void | Promise<void>) {
+  const deliver = (data: unknown) => {
+    callback(data)?.catch((error: unknown) => console.error("[WebRTC] Message handler failed:", error));
+  };
   const chunkBuffers = new Map<
     string,
     { total: number; parts: Map<number, string>; length: number; timer: ReturnType<typeof setTimeout> }
@@ -127,10 +130,10 @@ export function onDataChannelMessage(channel: RTCDataChannel, callback: (data: u
         drop(id);
         let message = "";
         for (let i = 0; i < total; i++) message += parts.get(i);
-        callback(message);
+        deliver(message);
       }
     } else {
-      callback(raw);
+      deliver(raw);
     }
   };
 

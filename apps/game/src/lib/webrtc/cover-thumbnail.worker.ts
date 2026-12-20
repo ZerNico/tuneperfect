@@ -52,8 +52,10 @@ async function render(coverUrl: string): Promise<string | null> {
 // oxlint-disable-next-line unicorn/require-post-message-target-origin -- worker messages have no target origin
 const post = (message: CoverThumbnailResponse) => (self as unknown as Worker).postMessage(message);
 
-self.addEventListener("message", async (event: MessageEvent<CoverThumbnailRequest>) => {
+self.addEventListener("message", (event: MessageEvent<CoverThumbnailRequest>) => {
   const { id, coverUrl } = event.data;
-  const dataUrl = await render(coverUrl).catch(() => null);
-  post({ id, dataUrl });
+  void render(coverUrl).then(
+    (dataUrl) => post({ id, dataUrl }),
+    () => post({ id, dataUrl: null }),
+  );
 });
