@@ -67,7 +67,7 @@ function RouteComponent() {
         </p>
         <Requirements
           items={[
-            "macOS 12 (Monterey) or later",
+            "macOS 13 (Ventura) or later",
             "2 GB RAM minimum, 4 GB recommended",
             "A phone or microphone to sing with",
             "Your own UltraStar songs",
