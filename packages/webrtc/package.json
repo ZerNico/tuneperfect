@@ -14,15 +14,16 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@orpc/client": "^1.17.3",
-    "@orpc/contract": "^1.17.3",
-    "@orpc/server": "^1.17.3",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/server": "catalog:",
     "@orpc/shared": "^1.17.3",
     "@orpc/standard-server": "^1.17.3",
     "@orpc/standard-server-peer": "^1.17.3",
-    "valibot": "^1.5.0"
+    "valibot": "catalog:"
   },
-  "peerDependencies": {
-    "typescript": "^7.0.2"
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
   }
 }

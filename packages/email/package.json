@@ -15,9 +15,7 @@
   "devDependencies": {
     "@react-email/ui": "^6.11.21",
     "@types/react": "^19.3.3",
-    "react-email": "^6.11.21"
-  },
-  "peerDependencies": {
-    "typescript": "^7.0.2"
+    "react-email": "^6.11.21",
+    "typescript": "catalog:"
   }
 }

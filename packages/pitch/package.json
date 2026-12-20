@@ -12,7 +12,8 @@
     "build": "bun scripts/build-wasm.ts",
     "test": "bun test"
   },
-  "peerDependencies": {
-    "typescript": "^7.0.2"
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
   }
 }
