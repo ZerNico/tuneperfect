@@ -63,7 +63,7 @@ Routes use TanStack Router layout prefixes:
 Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it before writing reactive code.
 
 - **Batching**: a setter's new value is only readable after the flush. Code that writes and then reads back in the same
-  handler needs a plain variable (see `createState` in `src/stores/connection.ts`). Tests call `flush()` before asserting
+  handler needs a plain variable. The connection controller, for example, makes decisions synchronously and sends snapshots to Solid. Tests call `flush()` before asserting
 - **Effects** are split: `createEffect(() => tracked, (value, previous) => sideEffect)`. Return cleanups from the
   second function. Writing signals in the first one throws, and so does writing one while the owner is disposed
   (unless it's created with `ownedWrite: true`)
@@ -109,7 +109,7 @@ Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it be
 ### WebRTC (guest side)
 
 - App acts as **guest** in WebRTC connections (game is host)
-- Connection store: `src/stores/connection.ts` (with auto-reconnect)
+- Connection lifecycle and reconnects: `src/lib/webrtc/connection-controller.ts` (test with fake peers and timers). `src/stores/connection.ts` connects it to the browser and exposes the current view as Solid accessors.
 - Guest connection: `src/lib/webrtc/guest-connection.ts`
 - Contracts from `@tuneperfect/webrtc` package
 
