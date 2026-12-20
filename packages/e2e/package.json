@@ -1,0 +1,16 @@
+{
+  "name": "@tuneperfect/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "bun --no-env-file run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tuneperfect/typescript-config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

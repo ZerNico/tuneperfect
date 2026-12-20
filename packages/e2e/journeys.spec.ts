@@ -1,0 +1,114 @@
+import { execFileSync } from "node:child_process";
+
+import { expect } from "@playwright/test";
+
+import { test, title } from "./game";
+
+test("sign in, restore the session, join the TV, queue a song and leave", async ({ page, game }) => {
+  // Only the Compose service created for this invocation. Authentication still goes through the real API.
+  const email = "singer@example.invalid";
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "-f",
+      "compose.yaml",
+      "-p",
+      process.env.E2E_PROJECT!,
+      "exec",
+      "-T",
+      "postgres",
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "tuneperfect_test",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-v",
+      `hash=${process.env.E2E_PASSWORD_HASH}`,
+      "-v",
+      `email=${email}`,
+    ],
+    {
+      input: `INSERT INTO users (username, email, password, email_verified, created_at, updated_at)
+            VALUES ('Singer', :'email', :'hash', true, now(), now())
+            ON CONFLICT (email) DO UPDATE SET lobby_id = NULL;`,
+    },
+  );
+  const code = game.getByText(/^[A-HJ-NP-Z2-9]{8}$/);
+  await expect(code).toBeVisible();
+  await page.goto("/sign-in");
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(process.env.E2E_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const lobbyCode = page.getByLabel("Lobby code");
+  await expect(lobbyCode).toBeVisible();
+  await page.context().clearCookies({ name: "access_token" });
+  await page.reload();
+  await expect(lobbyCode).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === "access_token" && cookie.httpOnly)).toBe(
+    true,
+  );
+  await lobbyCode.fill((await code.innerText()).trim());
+  await page.getByRole("link", { name: /Browse songs/ }).click({ timeout: 25_000 });
+  const search = page.getByPlaceholder("Search songs");
+  await search.fill("no matching chart");
+  await expect(page.getByText("No songs match your search")).toBeVisible();
+  await search.fill("rehearsal");
+  await page.getByRole("button", { name: `Add ${title} to the queue` }).click();
+  await expect(page.getByText("Queued", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Up next/ }).click();
+  await expect(page.getByText("Requested by Singer", { exact: true }).first()).toBeVisible();
+  await game.getByRole("button", { name: "Sing", exact: true }).click();
+  const preview = game.getByRole("button", { name: /Up next/ }).filter({ hasText: title });
+  await expect(preview).toContainText("Singer");
+
+  // A new document must reopen its data channels and recover the same queue from the TV.
+  await page.reload();
+  await expect(page.getByText("Queued", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await page.getByRole("link", { name: "Lobby", exact: true }).first().click();
+  await page.getByRole("button", { name: "Leave lobby" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Leave lobby" }).click();
+  await expect(lobbyCode).toBeVisible();
+});
+
+test.describe("saved scores", () => {
+  test.use({ mode: "offline" });
+  test("a local singer's highscore survives a fresh renderer", async ({ game }) => {
+    const sing = game.getByRole("button", { name: "Sing", exact: true });
+    await sing.click();
+    await expect(game.getByText(title, { exact: true }).first()).toBeVisible();
+    // Use the playground's in-memory pitch source in the ordinary dev renderer so the real
+    // score screen runs. Nothing is stored that could enable simulated singing after reload.
+    await game.evaluate(async () => {
+      const moduleUrl = new URL("/src/lib/game/simulated-singer.ts", location.href);
+      const { setSimulatedSinger } = await import(moduleUrl.href);
+      setSimulatedSinger(1);
+    });
+    await game.keyboard.press("Enter");
+    await game.getByRole("button", { name: /Add Player/ }).click();
+    await game.getByRole("button", { name: /Rehearsal Singer/ }).click();
+    await game.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(game.getByText("Score", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
+    await expect(game.getByText(/^100[,.\s]?000$/).first()).toBeVisible();
+    await game.reload();
+    await sing.click();
+    await expect(game.getByText("Rehearsal Singer", { exact: true })).toBeVisible();
+    await expect(game.getByText(/^100[,.\s]?000$/)).toBeVisible();
+  });
+});
+
+test.describe("gameplay", () => {
+  test.use({ mode: "playground" });
+  test("play a local chart with the simulated singer through the end of the round", async ({ game }) => {
+    const accuracy = game.getByLabel(/Simulated singer accuracy/);
+    await accuracy.fill("1");
+    await accuracy.blur();
+    const song = game.getByRole("button", { name: new RegExp(title) });
+    await song.click();
+    await expect(game.getByText(title, { exact: true }).first()).toBeVisible();
+    await expect(game.getByText(/^100[,.\s]?000$/).first()).toBeVisible();
+    await expect(song).toBeVisible();
+  });
+});

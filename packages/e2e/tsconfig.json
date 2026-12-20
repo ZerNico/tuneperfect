@@ -1,0 +1,5 @@
+{
+  "extends": "@tuneperfect/typescript-config/base.json",
+  "compilerOptions": { "types": ["bun"] },
+  "include": ["*.ts"]
+}
