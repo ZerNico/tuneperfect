@@ -1,9 +1,47 @@
 {
   "name": "tuneperfect",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/*"
+    ],
+    "catalog": {
+      "@fontsource/lato": "^5.3.1",
+      "@iconify-json/circle-flags": "^1.2.15",
+      "@iconify-json/ph": "^1.2.2",
+      "@orpc/client": "^1.17.3",
+      "@orpc/contract": "^1.17.3",
+      "@orpc/server": "^1.17.3",
+      "@orpc/tanstack-query": "^1.17.3",
+      "@solid-primitives/event-listener": "^3.0.0",
+      "@solid-primitives/i18n": "^3.0.1",
+      "@solidjs/vite-plugin": "^3.0.1",
+      "@solidjs/web": "^2.0.5",
+      "@tailwindcss/vite": "^4.3.5",
+      "@tanstack/router-plugin": "^1.170.1",
+      "@tanstack/solid-query": "6.0.0-rc.6",
+      "@tanstack/solid-router": "2.0.0-rc.12",
+      "@tanstack/solid-router-devtools": "2.0.0-rc.9",
+      "@tanstack/virtual-core": "^3.20.0",
+      "@types/bun": "^1.4.5",
+      "@types/node": "^26.6.12",
+      "@ui-sdk/core": "0.1.0-beta.25",
+      "@ui-sdk/solid": "0.1.0-beta.25",
+      "cn": "^0.5.2",
+      "cva": "^1.0.0-beta.12",
+      "date-fns": "^4.4.0",
+      "minisearch": "^7.2.0",
+      "posthog-js": "^1.458.9",
+      "solid-js": "^2.0.5",
+      "tailwindcss": "^4.3.5",
+      "typescript": "^7.0.2",
+      "ufo": "^1.6.4",
+      "unplugin-icons": "^24.0.1",
+      "valibot": "^1.6.0",
+      "vite": "^8.4.2",
+      "vitest": "^5.1.2"
+    }
+  },
   "scripts": {
     "dev": "turbo run dev --force",
     "build": "turbo run build",

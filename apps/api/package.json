@@ -16,14 +16,14 @@
     "db:up": "drizzle-kit up"
   },
   "dependencies": {
-    "@orpc/client": "^1.17.3",
+    "@orpc/client": "catalog:",
     "@orpc/openapi": "^1.17.3",
-    "@orpc/server": "^1.17.3",
+    "@orpc/server": "catalog:",
     "@orpc/valibot": "^1.17.3",
-    "@tuneperfect/email": "*",
+    "@tuneperfect/email": "workspace:*",
     "arctic": "^3.7.0",
     "croner": "^10.0.1",
-    "date-fns": "^4.4.0",
+    "date-fns": "catalog:",
     "drizzle-orm": "^1.0.0-rc.5-ab785fc",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.6.6",
@@ -33,17 +33,18 @@
     "redis": "^6.4.0",
     "semver": "^7.8.6",
     "sharp": "^0.35.6",
-    "ufo": "^1.6.4",
-    "valibot": "^1.5.0"
+    "ufo": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
     "@babel/core": "^8.1.7",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "catalog:",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.12",
+    "@types/node": "catalog:",
     "@types/nodemailer": "^8.0.2",
     "@types/semver": "^7.8.0",
     "drizzle-kit": "^1.0.0-rc.5-ab785fc",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "typescript": "catalog:"
   }
 }
