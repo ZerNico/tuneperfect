@@ -52,7 +52,7 @@ jobs:
 
       - name: Typecheck
         working-directory: apps/api
-        run: bunx tsc --noEmit
+        run: bun run typecheck
 
   test-game:
     name: Game tests
@@ -118,7 +118,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Vite builds without type checking, so this is the only place a type error shows up
-      - name: Typecheck
-        working-directory: apps/app
-        run: bunx tsc --noEmit
+      - name: Typecheck frontends and shared packages
+        run: bun run typecheck --filter='!@tuneperfect/game' --filter='!@tuneperfect/api'
+
+      - name: Install Caddy for the local gateway test
+        run: sudo apt-get update && sudo apt-get install -y caddy
+
+      - name: Run WebRTC and CLI tests
+        run: bun run test --filter=@tuneperfect/webrtc --filter=@tuneperfect/cli

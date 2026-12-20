@@ -11,7 +11,8 @@
     "./contracts/game": "./src/contracts/game.ts"
   },
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@orpc/client": "catalog:",
@@ -23,6 +24,7 @@
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@tuneperfect/typescript-config": "workspace:*",
     "@types/bun": "catalog:",
     "typescript": "catalog:"
   }

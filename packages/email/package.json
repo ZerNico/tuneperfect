@@ -4,7 +4,8 @@
   "type": "module",
   "module": "index.tsx",
   "scripts": {
-    "dev": "bun run email dev --port 3003"
+    "dev": "bun run email dev --port 3003",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@react-email/components": "^1.0.12",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "@react-email/ui": "^6.11.21",
+    "@tuneperfect/typescript-config": "workspace:*",
     "@types/react": "^19.3.3",
     "react-email": "^6.11.21",
     "typescript": "catalog:"

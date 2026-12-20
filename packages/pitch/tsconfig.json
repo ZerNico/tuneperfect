@@ -1,15 +1,9 @@
 {
+  "extends": "@tuneperfect/typescript-config/base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
     "lib": ["ES2023", "DOM"],
     "types": ["bun"],
-    "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "verbatimModuleSyntax": true,
-    "noUncheckedIndexedAccess": true
+    "target": "ES2022"
   },
   "include": ["src/**/*", "scripts/**/*"]
 }

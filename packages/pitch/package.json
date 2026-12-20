@@ -10,9 +10,11 @@
   },
   "scripts": {
     "build": "bun scripts/build-wasm.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@tuneperfect/typescript-config": "workspace:*",
     "@types/bun": "catalog:",
     "typescript": "catalog:"
   }
