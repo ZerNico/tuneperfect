@@ -198,6 +198,7 @@ rg -n "export const use" src/hooks/                                # find hooks
 - Terminals inside Electron-based editors may export `ELECTRON_RUN_AS_NODE=1`; `scripts/dev.ts` strips it, but clear it when launching a packaged build by hand
 - In-app updates only work in packaged builds with `TUNEPERFECT_UPDATE_ENDPOINT`/`TUNEPERFECT_UPDATE_PUBKEY` set at build time (CI does this)
 - Audio processing happens in Rust — TS only handles UI rendering of pitch/score data
+- The addon uses `packages/pitch/rust` directly through Cargo, not its WASM build. Keep the Rust inputs in `turbo.json` and the watchers in `scripts/dev.ts` in sync when adding path dependencies.
 - The scanned library (`songsStore.songs()`) keeps every song's notes **packed** in `notes` (one binary buffer from the scan; format in `native/src/ultrastar/packed_notes.rs`, unpacked by `src/lib/ultrastar/packed-notes.ts`, change both together). `voices` is empty and `voiceCount` says how many there are; `withVoices(song)` (`src/lib/ultrastar/song-voices.ts`) unpacks them synchronously, and `startRound` does it for every round. As JSON objects, a big library's notes were a gigabyte and didn't fit in one IPC string
 - The song select identifies local songs by `txtPath` (it stays the same when a song is edited, its hash doesn't), and the library search index is keyed the same way; scores, previews and phones use the hash
 - The `~/` import alias resolves to `src/` — always prefer it over relative paths
