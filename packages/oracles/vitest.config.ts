@@ -18,6 +18,7 @@ export default defineConfig({
       "apps/game/src/lib/game/scoring{,.property}.test.ts",
       "apps/game/src/lib/game/{round-session,round-replay,player-session,live-pitch,scrolling/song-clock}.test.ts",
       "apps/app/src/lib/webrtc/connection-controller.test.ts",
+      "apps/app/src/lib/session-client.test.ts",
     ],
     server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
   },

@@ -11,7 +11,7 @@ bun run --cwd packages/oracles test
 # Extended campaign
 ORACLE_SEED=1776 ORACLE_RUNS_MULTIPLIER=10 bun run --cwd packages/oracles test
 
-# Optional mutation audit, all targets or one group: library, queue, game, party, connection
+# Optional mutation audit, all targets or one group: library, queue, game, party, connection, auth
 bun run --cwd packages/oracles gaps --seed 142 --ordinary --no-store
 bun run --cwd packages/oracles gaps party --seed 142 --ordinary --no-store
 ```
@@ -51,6 +51,16 @@ An ICE restart belongs to the outage that triggered it, not to the lifetime of t
 
 The driver checks both sides of the 4 s grace and 2 s first retry boundaries, channel readiness, peer identity, restart offers, closes and invalidations. Before the fix, all three delayed failures discarded a recovered peer, also during a new outage. The calibration simulates an unwanted replacement. Each run stops the controller and restores timers and logging. The fixture drives the real controller with fake peers and signaling, not a browser or TURN service. Legacy games and background retries remain ordinary controller tests.
 
+## Authentication recovery
+
+The client tests use real oRPC calls and the retry plugin with a controlled HTTP transport. They compare outcomes, expiry notifications and the request log rather than checking internal promises. Three enumerated laws exercise 46 schedules:
+
+- **Shared refresh:** 1, 2 or 4 expired reads meet a successful refresh, a rejected login, an offline request or a temporary server failure. The first caller may cancel. A network failure must not look like the original 401 to the session query.
+- **Staggered delivery:** The second read completes recovery before the first responds. A late 401 reuses the renewal, a 403 does not retry and a stale success cannot undo session expiry.
+- **Account changes:** Sign-in and sign-out race with a pending read or refresh. Old reads are cancelled, cookie writers finish in order and a new login can fetch its profile. The transport deliberately completes old requests even after cancellation.
+
+Calibrations simulate spurious logout, a duplicate rotation and delivery of a stale profile. Companion tests also use the real TanStack Query cache. The browser journey delays a refresh during sign-out and checks the actual cookies and page after reload. These are single-client claims, not coordination between tabs or OAuth redirects.
+
 ## Round lifecycle and live pitch
 
 - **Start:** The recorder lease contract distinguishes a successful start, a superseded lease and a device error. For each, the screen stays active, leaves first or leaves in the same turn as settlement. An active round requires its own live recording. A disposed round returns `false`, never an error that could abort the next screen. Repeated disposal must release the recorder, stream and phone assignment once each.
@@ -75,6 +85,8 @@ Calibrations simulate a stuck cell, a missing matchup, a joker refund and a repe
 ## Mutation evidence (ORC-012)
 
 Read the baseline and the findings in the report printed by `gaps`, not just its exit code. `--ordinary` runs the corresponding ordinary tests against survivors only.
+
+Session audit (seed 142, run `6afeecb0095c`): 54 of 73 mutations detected, 13 survived and 6 crashed outside comparison. Staggered responses distinguish a redundant refresh and delivery after expiration. Remaining gaps include the refresh timeout and overlapping account changes.
 
 Party audit (seed 142, run `f74ee77ef993`): 190 of 385 mutations detected, 85 survived, 23 were unreached and 87 crashed outside the comparison. The laws reject retaining a cancelled contest, redrawing the last song when alternatives exist and labeling a positive draw as a win. The last fault survived until the scorecard checked form as well as rank. Gaps include exhausted-board refills and random reshuffling.
 

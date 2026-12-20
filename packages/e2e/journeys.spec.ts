@@ -71,6 +71,38 @@ test("sign in, restore the session, join the TV, queue a song and leave", async 
   await page.getByRole("button", { name: "Leave lobby" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Leave lobby" }).click();
   await expect(lobbyCode).toBeVisible();
+
+  // A background session check may be refreshing cookies when the user signs out.
+  await page.goto("/edit-profile");
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+  await expect(signOut).toBeVisible();
+  await page.context().clearCookies({ name: "access_token" });
+  const release = Promise.withResolvers<void>();
+  const refresh = "**/rpc/auth/refreshToken";
+  await page.route(
+    refresh,
+    async (route) => {
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const [pending] = await Promise.all([
+    page.waitForRequest(refresh),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  try {
+    await signOut.click();
+  } finally {
+    release.resolve();
+  }
+  // Check only after both responses have had the chance to write their cookies.
+  expect((await pending.response())?.ok()).toBe(true);
+  await expect(page).toHaveURL(/\/sign-in/);
+  const cookies = await page.context().cookies();
+  expect(cookies.filter(({ name }) => name === "access_token" || name === "refresh_token")).toHaveLength(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 test.describe("saved scores", () => {

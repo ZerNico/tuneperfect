@@ -21,6 +21,7 @@ export const targets = {
     "apps/game/src/lib/party/versus/matchup.ts",
   ],
   connection: ["apps/app/src/lib/webrtc/connection-controller.ts"],
+  auth: ["apps/app/src/lib/session-client.ts"],
 };
 
 if (import.meta.main) {
