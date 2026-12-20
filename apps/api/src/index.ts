@@ -102,6 +102,7 @@ const openAPIHandler = new OpenAPIHandler(router, {
 });
 
 const server = Bun.serve({
+  hostname: env.API_BIND_ADDRESS,
   port: env.PORT,
   async fetch(request) {
     const rpcResponse = await rpcHandler.handle(request, {

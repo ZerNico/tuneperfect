@@ -15,6 +15,7 @@ import { mock } from "bun:test";
 
 process.env.NODE_ENV = "development";
 process.env.PORT = "0";
+process.env.API_BIND_ADDRESS = "127.0.0.1";
 process.env.POSTGRES_URL = "postgresql://test:test@localhost:5432/test";
 process.env.API_URL = "https://api.test.localhost";
 process.env.APP_URL = "https://app.test.localhost";

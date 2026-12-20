@@ -10,6 +10,7 @@ const ConfigSchema = v.object({
     ),
     "3000",
   ),
+  API_BIND_ADDRESS: v.optional(v.pipe(v.string(), v.ip())),
   POSTGRES_URL: v.string(),
   API_URL: v.string(),
   EMAIL_SMTP_URL: v.string(),

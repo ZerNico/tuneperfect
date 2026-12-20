@@ -45,6 +45,8 @@ export const electronBuildOptions: BuildOptions = {
   },
 };
 
-if (import.meta.main) {
-  await esbuild.build(electronBuildOptions);
+export async function buildElectron(outdir = electronBuildOptions.outdir) {
+  await esbuild.build({ ...electronBuildOptions, outdir });
 }
+
+if (import.meta.main) await buildElectron();
