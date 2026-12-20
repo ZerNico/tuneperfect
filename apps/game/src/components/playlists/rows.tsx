@@ -145,7 +145,7 @@ export function Rows<T>(props: {
     },
   );
   return (
-    <div ref={container} class="styled-scrollbars min-h-0 grow overflow-y-auto">
+    <div ref={container} data-playlist-scroll class="styled-scrollbars min-h-0 grow overflow-y-auto">
       {/* Clips vertically: rows still sliding into place after a removal would otherwise stick out below the
           shrunk list for a moment and flash a scrollbar. Sideways stays open for the moving row's scale. */}
       <div class="relative overflow-y-clip" style={{ height: `${virtual.totalSize()}px` }}>
@@ -154,6 +154,7 @@ export function Rows<T>(props: {
             const index = () => row().index;
             return (
               <div
+                data-playlist-row
                 class={cn("absolute inset-x-0 top-0 flex flex-col py-1 pr-3", {
                   "transition-transform duration-150 ease-out": !!props.animate && effectsEnabled(),
                   "z-10": !!props.animate && index() === props.selected,
