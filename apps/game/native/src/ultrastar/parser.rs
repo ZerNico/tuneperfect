@@ -32,6 +32,18 @@ fn parse_us_int(value: &str, property: &str) -> Result<i32, AppError> {
     })
 }
 
+// A chart's numbers can each fit in i32 but overflow when converted to absolute beats or MIDI.
+fn checked_add(value: i32, offset: i32, field: &str) -> Result<i32, AppError> {
+    value
+        .checked_add(offset)
+        .ok_or_else(|| AppError::UltrastarError(format!("{field} out of range")))
+}
+
+fn phrase_end(note: &Note) -> Result<i32, AppError> {
+    let end = checked_add(note.start_beat, note.length, "note end")?;
+    checked_add(end, 1, "phrase end")
+}
+
 fn parse_us_float(value: &str, property: &str) -> Result<f64, AppError> {
     value.replace(",", ".").parse::<f64>().map_err(|_| {
         AppError::UltrastarError(format!("Failed to parse float for {}: {}", property, value))
@@ -277,7 +289,11 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                 } else {
                     0
                 };
-                let start_beat = parse_us_int(parts[1], "start_beat")? + relative_offset;
+                let start_beat = checked_add(
+                    parse_us_int(parts[1], "start_beat")?,
+                    relative_offset,
+                    "start beat",
+                )?;
                 let length = parse_us_int(parts[2], "length")?;
                 let txt_pitch = parse_us_int(parts[3], "txt_pitch")?;
                 let text = parts[4].to_string();
@@ -287,7 +303,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                     start_beat,
                     length,
                     txt_pitch,
-                    midi_note: txt_pitch + 60,
+                    midi_note: checked_add(txt_pitch, 60, "MIDI pitch")?,
                     text,
                 };
 
@@ -304,8 +320,8 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                         Some(value) => parse_us_int(value, "line_start")?,
                         None => disappear_beat,
                     };
-                    disappear_beat += line_offset;
-                    line_offset += next_start;
+                    disappear_beat = checked_add(disappear_beat, line_offset, "disappear beat")?;
+                    line_offset = checked_add(line_offset, next_start, "line start")?;
                 }
                 let phrase = Phrase {
                     disappear_beat,
@@ -320,7 +336,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                 if !notes.is_empty() {
                     let last_note = notes.last().unwrap();
                     let phrase = Phrase {
-                        disappear_beat: last_note.start_beat + last_note.length + 1,
+                        disappear_beat: phrase_end(last_note)?,
                         notes: std::mem::take(&mut notes),
                     };
                     phrases.push(phrase);
@@ -337,7 +353,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
             if !notes.is_empty() {
                 let last_note = notes.last().unwrap();
                 let phrase = Phrase {
-                    disappear_beat: last_note.start_beat + last_note.length + 1,
+                    disappear_beat: phrase_end(last_note)?,
                     notes: std::mem::take(&mut notes),
                 };
                 phrases.push(phrase);
@@ -494,6 +510,7 @@ pub fn parse_local_txt_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     const HEADER: &str = "#TITLE:Song\n#ARTIST:Artist\n#BPM:120\n#MP3:song.mp3\n";
 
@@ -513,6 +530,49 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    proptest! {
+        #[test]
+        fn relative_charts_match_absolute_charts(
+            lines in prop::collection::vec((0..32i32, 1..16i32, -24..24i32, "[^\r\n]{1,16}"), 1..16),
+            separator in prop::sample::select(vec![" ", "\t", "  "]),
+        ) {
+            let mut relative = String::from("#RELATIVE:YES\n");
+            let mut absolute = String::new();
+            let mut offset = 0;
+            for (start, length, pitch, lyric) in lines {
+                let next = start + length + 4;
+                relative.push_str(&format!(":{separator}{start}{separator}{length}{separator}{pitch} {lyric}\n- {next}\n"));
+                absolute.push_str(&format!(": {} {length} {pitch} {lyric}\n- {}\n", offset + start, offset + next));
+                offset += next;
+            }
+            let relative = parse(&format!("{relative}E\n")).unwrap();
+            let absolute = parse(&format!("{absolute}E\n")).unwrap();
+            prop_assert_eq!(starts(&relative), starts(&absolute));
+            for (a, b) in relative.voices[0].phrases.iter().zip(&absolute.voices[0].phrases) {
+                prop_assert_eq!(a.disappear_beat, b.disappear_beat);
+            }
+        }
+
+        #[test]
+        fn malformed_metadata_never_panics(key in prop::sample::select(vec!["VERSION", "GAP", "BPM", "GENRE", "YEAR", "MEDLEYEND", "PREVIEW", "RELATIVE"]), value in ".{0,80}") {
+            let _ = parse(&format!("#{key}:{value}\n: 0 2 0 Test\nE\n"));
+        }
+    }
+
+    #[test]
+    fn rejects_overflow_in_note_and_phrase_arithmetic() {
+        for body in [
+            ": 0 1 2147483647 A\nE\n",
+            ": 2147483646 1 0 A\nE\n",
+            ": 2147483647 1 0 A\nP2\nE\n",
+            "#RELATIVE:YES\n- 2147483647\n: 1 1 0 A\nE\n",
+            "#RELATIVE:YES\n: 0 1 0 A\n- 1 2147483647\n- 1 0\nE\n",
+            "#RELATIVE:YES\n: 0 1 0 A\n- 1 -2147483648\n- 0 -1\nE\n",
+        ] {
+            assert!(parse(body).is_err(), "{body}");
+        }
     }
 
     #[test]
