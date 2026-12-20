@@ -343,6 +343,8 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
   return {
     state,
     next,
+    /** For commands that must check the queue again before Solid publishes the latest edits. */
+    nextNow: () => first(latest),
     playable,
     medleySongs,
     stageMedley,

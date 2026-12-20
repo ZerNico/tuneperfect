@@ -110,7 +110,7 @@ function knownVoices(item: QueueItem, song = chart(item)) {
 }
 /** Without a chart, parts picked while it was known (then moved down the queue) stay until it's known again. */
 const voiceLimit = (lineup: Lineup, voices: number | undefined) =>
-  voices ?? Math.max(1, ...lineup.map((slot) => (slot?.voice ?? 0) + 1));
+  voices ?? lineup.reduce((limit, slot) => Math.max(limit, (slot?.voice ?? 0) + 1), 1);
 
 function lineupFor(item: QueueItem, song = chart(item)) {
   const lineup = session.lineupOf(item, session.state().carry);

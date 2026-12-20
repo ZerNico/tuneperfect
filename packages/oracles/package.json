@@ -5,7 +5,7 @@
   "scripts": {
     "test": "vitest run packages/oracles",
     "typecheck": "tsc --noEmit",
-    "gaps": "oracle-gaps --package ../.. --config packages/oracles/vitest.config.ts --tsconfig packages/oracles/tsconfig.json --source apps/game/src/lib/ultrastar/rescan-scheduler.ts,apps/game/src/lib/queue/session.ts,apps/game/src/lib/game/scoring.ts,apps/game/src/lib/game/round-session.ts,apps/game/src/lib/game/player-session.ts,apps/game/src/lib/game/live-pitch.ts,apps/game/src/lib/game/scrolling/song-clock.ts,apps/app/src/lib/webrtc/connection-controller.ts --contexts 2"
+    "gaps": "oracle-gaps --package ../.. --config packages/oracles/vitest.config.ts --tsconfig packages/oracles/tsconfig.json --source apps/game/src/lib/ultrastar/rescan-scheduler.ts,apps/game/src/lib/queue/session.ts,apps/game/src/lib/queue/lineup.ts,apps/game/src/lib/webrtc/queue.ts,apps/game/src/lib/game/scoring.ts,apps/game/src/lib/game/round-session.ts,apps/game/src/lib/game/player-session.ts,apps/game/src/lib/game/live-pitch.ts,apps/game/src/lib/game/scrolling/song-clock.ts,apps/app/src/lib/webrtc/connection-controller.ts --contexts 2"
   },
   "devDependencies": {
     "@tanstack/oracles": "0.0.7",

@@ -461,6 +461,16 @@ describe("singer drafts", () => {
     expect(resolveLineup([{ id: "user:1", kind: "phone" }], [phone], [guest], 2)).toEqual([undefined]);
   });
 
+  it("splits the two remaining singers across a duet when the third singer has left", () => {
+    const draft: Lineup = [
+      { id: "local:1", kind: "wired" },
+      { id: "guest", kind: "wired" },
+      { id: "user:1", kind: "phone" },
+    ];
+    const parts = resolveLineup(draft, [wired, wired, phone], [local, guest], 2);
+    expect(parts.map((singer) => singer?.voice)).toEqual([0, 1, undefined]);
+  });
+
   it("defaults duet parts by active position, respects explicit parts and moves each named player once", () => {
     const spots = [wired, wired, phone];
     const carry: Lineup = [{ id: "local:1", kind: "wired" }, undefined, { id: "user:1", kind: "phone" }];

@@ -43,11 +43,12 @@ vi.mock("~/lib/remote", () => ({
 vi.mock("~/lib/phone-mic", () => ({ phoneMics: { isConnected: () => connected } }));
 vi.mock("~/stores/library", () => ({
   libraryStore: {
-    resolve: (value: SongRef) =>
-      value.source === "local" && value.hash.startsWith(song.hash)
-        ? { ref: value.hash === song.hash ? ref : value, local: song }
-        : undefined,
+    resolve: (value: SongRef) => {
+      if (value.source === "usdb") return { ref: value };
+      if (value.hash.startsWith(song.hash)) return { ref: value.hash === song.hash ? ref : value, local: song };
+    },
     playable: () => true,
+    coverUrl: () => null,
     load: async () => song,
     status: () => "disabled",
   },
@@ -330,6 +331,49 @@ describe("phone queue authorization", () => {
     expect(queueStore.lineupFor(queueStore.next()!).singers[vacancy]?.player.id).toBe("guest");
   });
 
+  it("accepts two controller picks on the same staged medley before a refresh", () => {
+    queueStore.begin("Test", [ref, copy(2)], "/sing");
+    flush();
+    const { id } = queueStore.stageMedley(queueStore.medleySongs())!;
+    flush();
+    const assign = { type: "assign", id, voice: 0 } as const;
+    expect(dispatchQueue("host", { ...assign, spot: 0, player: "local:room" }).ok).toBe(true);
+    expect(dispatchQueue("host", { ...assign, spot: 1, player: "user:guest" }).ok).toBe(true);
+    flush();
+    expect(queueStore.next()?.lineup?.map((slot) => slot?.id)).toEqual(["local:room", "user:guest"]);
+  });
+
+  it("checks volunteers against a simultaneous reorder before the TV refreshes", () => {
+    queueStore.begin("Test", [ref, copy(2)], "/sing");
+    flush();
+    const [first, second] = queueStore.state().upcoming;
+    const volunteer = { type: "volunteer", sing: true, voice: 0 } as const;
+    expect(dispatchQueue("host", { type: "move", id: second!.id, by: -1 }).ok).toBe(true);
+    expect(dispatchQueue("guest", { ...volunteer, id: first!.id }).ok).toBe(false);
+    expect(dispatchQueue("guest", { ...volunteer, id: second!.id }).ok).toBe(true);
+    flush();
+    expect(queueStore.next()?.lineup?.[1]?.id).toBe("user:guest");
+    expect(queueStore.state().upcoming[1]?.lineup).toBeUndefined();
+  });
+
+  it("does not start an outdated lineup when a volunteer joins just before TV confirmation", () => {
+    const { queue, dispose } = createRoot((dispose) => ({ queue: useQueueActions(), dispose }));
+    try {
+      queueStore.assign(queueStore.next()!, 0, { player: local, voice: 0 });
+      flush();
+      const shown = queueStore.next()!;
+      expect(dispatchQueue("guest", { type: "volunteer", id: shown.id, sing: true, voice: 1 }).ok).toBe(true);
+      expect(queue.play(shown, [duetSong])).toBe(false);
+      flush();
+      expect(queueStore.lineupFor(queueStore.next()!).players.map(({ player }) => player.id)).toEqual([
+        "room",
+        "guest",
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
   it("two simultaneous volunteers cannot displace wired singers or withdraw one another", () => {
     const id = queueStore.next()!.id;
     dispatchQueue("host", { type: "assign", id, spot: 0, player: "local:room", voice: 0 });
@@ -438,6 +482,13 @@ describe("singers picked from phones", () => {
     const row = (await stateOf("host")).upcoming[1]!;
     expect(row).not.toHaveProperty("voices");
     expect(row.singers?.[1]).toEqual({ id: "user:guest", name: apiUser("guest").username });
+
+    // The first spot is empty. While the chart loads the live slot still needs a valid part.
+    queueStore.remove(rowOf(0).id);
+    flush();
+    const next = await stateOf("host");
+    expect(next.nextId).toBe(id);
+    expect(next.spots[1]?.singer?.voice).toBe(0);
   });
 
   it("carries the singers of an approved request onto its row", () => {

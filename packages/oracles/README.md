@@ -33,6 +33,11 @@ Review notes for the pinned TanStack checklist at `node_modules/@tanstack/oracle
 - **ORC-013:** The fifth vote succeeds, the sixth fails and fulfillment lets the sixth through. The enumerated capacity law checks 0, 25 and 50 direct songs with the rest pending. It admits the 50th and rejects the 51st, distinguishing `>= 50` from `> 50`. Before the fix, starting A, requesting A and retrying left two copies. Cancelling or retrying a medley with an overlap reproduced the same defect. Success must instead preserve the new occurrence.
 - **ORC-011 and 014:** No shared semantic fault requiring a second model has been identified. Availability and player identities are controlled inputs. We make no claim about real media failures, catalog rescans, signaling or phone delivery. Playlist replacement, general singer edits and pending votes during playback are outside these laws.
 
+## Singer assignments
+
+- **Lineups:** Two wired and two phone spots get up to eight edits each for the remembered lineup and the one-song picks. The model reads the last choice per spot and per named singer from the edit log. Anonymous wired guests can repeat. A local and online namesake remain distinct. The driver uses the real queue and checks who sings, which part they get, and what is remembered after playing. Constructed histories require a named move, two guests and a departed third singer. With two active singers on a duet the automatic parts are 0 and 1, not 0 and 0 as the old implementation and calibration assign. The chart may become a solo or the phone slots disappear after picking.
+- **Volunteers:** Twelve cases vary a reorder, a remembered wired singer and a volunteer joining, leaving or changing part. The dispatcher receives competing commands without an intervening Solid flush. Compare every acceptance and both rows after the flush. The calibration accepts an obsolete signup. The roster, library and mic connections are controlled, not the network. Separate game tests check stale TV confirmation, consecutive medley edits and the temporary voice while an online chart loads.
+
 ## Phrase scoring
 
 `ScoringSession` owes each phrase its own rating and bonus. The native parser accepts a trailing syllable of length zero. Before the fix a perfect beat followed by that syllable lost its bonus, and a silent next phrase inherited the perfect beat. The driver records per-phrase score, combo and rating events and final stats. The model instead counts marked beats with integer thresholds, carrying only the combo across phrase boundaries.
@@ -62,6 +67,8 @@ The clock law tests 0, 2 and 7 pending results, reaching the 60 s retry cap. It 
 ## Mutation evidence (ORC-012)
 
 Read the baseline and the findings in the report printed by `gaps`, not just its exit code. `--ordinary` runs the corresponding ordinary tests against survivors only.
+
+Singer audit (seed 142, run `043931b1c9ba`): the lineup and phone dispatcher laws caught 77 of 179 owned mutations. Another 72 were unreached, 9 survived and 21 crashed outside the comparison. The other 161 changes were in unrelated phone state, search and rendering helpers outside the dispatcher. This audit does not mutate the TV hook or queue store.
 
 Scheduler-only audit (seed 142, run `8b7462964f03`): 50 of 73 mutations detected, 17 survived and 6 crashed outside comparison. The surviving changes include request promise returns and repeated release of the same hold, which the generated histories don't check.
 

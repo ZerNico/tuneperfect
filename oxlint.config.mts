@@ -96,7 +96,8 @@ export default defineConfig({
     },
     {
       files: [
-        "apps/game/src/lib/queue/session.ts",
+        "apps/game/src/lib/queue/{session,lineup}.ts",
+        "apps/game/src/lib/webrtc/queue.ts",
         "apps/game/src/lib/ultrastar/rescan-scheduler.ts",
         "apps/game/src/lib/game/{scoring,round-session,player-session,live-pitch,scrolling/song-clock}.ts",
         "apps/app/src/lib/webrtc/connection-controller.ts",

@@ -51,7 +51,7 @@ export function useQueueActions() {
     const song = songs[0];
     if (!song || songs.length !== (item.medley?.length ?? 1)) return false;
     const { lineup, singers, players } = queueStore.lineupFor(item, song);
-    if (!players.length || queueStore.next() !== item) return false;
+    if (!players.length || queueStore.nextNow() !== item) return false;
     if (!queueStore.play(item.id, seatedLineup(lineup, singers))) return false;
     try {
       startRound({
