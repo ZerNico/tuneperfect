@@ -260,6 +260,22 @@ describe("RoundSession", () => {
     expect(await session.finish()).toBeUndefined();
   });
 
+  it("does not report a microphone error to a screen that already left", async () => {
+    const ready = Promise.withResolvers<boolean>();
+    const { session } = setup({ record: () => ({ ready: ready.promise, release: async () => {} }) });
+    const starting = session.start();
+    await session.dispose();
+    ready.reject(new Error("no device"));
+    await expect(starting).resolves.toBe(false);
+  });
+
+  it("cannot start a live round on another owner's recording", async () => {
+    const { session } = setup({ record: () => ({ ready: Promise.resolve(false), release: async () => {} }) });
+    await expect(session.start()).rejects.toThrow("Another recording took over");
+    expect(session.state).not.toBe("running");
+    await session.dispose();
+  });
+
   it("restarting the round starts a new session from zero", async () => {
     const first = setup();
     await first.session.start();

@@ -8,8 +8,14 @@ export default defineConfig({
   resolve: { alias: { "~": fileURLToPath(new URL("../../apps/game/src", import.meta.url)) } },
   ssr: { resolve: { conditions: ["browser"], externalConditions: ["browser"] } },
   test: {
-    // --ordinary can also check whether the existing game tests catch a surviving mutant.
-    include: ["packages/oracles/*.oracle.test.ts", "apps/game/src/lib/queue/session{,.property}.test.ts"],
+    // --ordinary also runs the existing suites against surviving mutations.
+    include: [
+      "packages/oracles/*.oracle.test.ts",
+      "apps/game/src/lib/queue/session{,.property}.test.ts",
+      "apps/game/src/lib/game/scoring{,.property}.test.ts",
+      "apps/game/src/lib/game/{round-session,round-replay,player-session,live-pitch,scrolling/song-clock}.test.ts",
+      "apps/app/src/lib/webrtc/connection-controller.test.ts",
+    ],
     server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
   },
 });

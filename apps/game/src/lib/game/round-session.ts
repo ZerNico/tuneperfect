@@ -241,7 +241,15 @@ export class RoundSession {
     // Only phones: nothing to record here.
     if (microphones.length > 0 && this.#options.record) {
       this.#lease = this.#options.record(microphones);
-      await this.#lease.ready;
+      try {
+        const ready = await this.#unlessDisposed(this.#lease.ready);
+        if (ready === DISPOSED) return false;
+        if (!ready) throw new Error("Another recording took over before the round started");
+      } catch (error) {
+        // An obsolete screen must not abort the new round if its microphone start failed late.
+        if (this.state === "disposed") return false;
+        throw error;
+      }
     }
     // Read through the getter: TypeScript doesn't know the await may have disposed the round.
     if (this.state === "disposed") return false;

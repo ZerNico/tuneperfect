@@ -1,27 +1,64 @@
-# Queue oracle pilot
+# Game and companion oracles
 
-Run from the repository root after `bun install`. This workspace uses TanStack Oracles 0.0.7 with its supported fast-check 4 peer. The game's own property tests still use fast-check 5. The oracle campaigns are opt-in, not part of `bun run test`.
+The standard campaigns run in `bun run test` and the Game tests CI job. TanStack Oracles 0.0.7 needs fast-check 4, so this workspace pins that peer without changing the game's fast-check 5 tests.
+
+Run from the repository root after `bun install`:
 
 ```sh
-bun run --cwd packages/oracles check
-ORACLE_SEED=1776 ORACLE_RUNS_MULTIPLIER=10 bun run --cwd packages/oracles check
+# Oracle suites only
+bun run --cwd packages/oracles test
+
+# Extended campaign
+ORACLE_SEED=1776 ORACLE_RUNS_MULTIPLIER=10 bun run --cwd packages/oracles test
+
+# Optional mutation audit
 bun run --cwd packages/oracles gaps --seed 142 --ordinary --no-store
 ```
 
-- **Ballot:** compare every step of a generated sequence of votes, withdrawals, approvals, TV additions, moves and removals against a list and a set of voters per song. Check both row order and visible requester names.
-- **Capacity:** fill the guest quota with direct songs, pending songs, or both. A new song must be refused at 50, while voting on a pending song or adding as the host is still possible.
-- **Playback:** derive the expected running order from the original list, the songs reserved for playback, the outcome and new requests. Check original occurrence identities without comparing random UUIDs across runs.
+Replay a generated failure by setting the printed `ORACLE_SEED`, `ORACLE_PATH`, `ORACLE_PROPERTY` and `ORACLE_UNIT` values on `bun run --cwd packages/oracles test`. No special Vitest mode is needed.
 
-Each law has a calibration that feeds it a deliberately wrong observation. `gaps` goes further by injecting temporary changes into the real queue module. It prints a report path. Inspect the baseline and the findings, not just the exit code: a completed run can still have gaps. `--ordinary` runs the existing queue tests against surviving mutations, not every mutation. These laws don't cover the whole module, particularly singer assignment and playlist replacement.
+## Queue contract
 
-## Open question: a request during rollback
+- **Ballots:** Each guest may vote once per song and have five outstanding votes. A withdrawal removes that guest. Approval or adding the song on TV consumes the ballot, credits the remaining voters in order and queues one song.
+- **Capacity:** Direct guest songs and pending ballots share 50 slots. Another vote on an existing ballot takes no new global slot. Host additions are exempt. Removing a guest song or rejecting a ballot frees a slot.
+- **Playback:** A playing song or medley excerpt isn't a waiting full song. If a phone requests it, successful playback leaves the encore waiting. A failed start or cancelling a medley restores the original occurrence, position and singers, merging the later requester's credit without duplicating the song. That row uses one global guest slot and one personal slot per distinct direct requester. Unrelated additions stay in order.
 
-```sh
-ORACLE_SEED=142 bun run --cwd packages/oracles probe
-```
+### What the queue laws establish
 
-This separate experiment **currently fails**. It tests a proposed rule: restoring a performance should leave only one waiting copy of each full song, in its original position. The normal playback campaign tests rollback with unrelated additions and allows repeats after successful playback.
+Review notes for the pinned TanStack checklist at `node_modules/@tanstack/oracles/docs/oracle-checklist.md`:
 
-To reproduce, start A, request A again on a phone, then fail playback. Both the restored A and the new A are waiting. Staging A and B as a medley, requesting A, then cancelling or failing the medley produces A, B, A. Keeping only one occurrence needs a decision about the new requester's credit and any singer picks. The pilot doesn't change gameplay.
+- **ORC-001 to 005, 008 and 009:** The rules above and the game's queue regression tests are the authority. Each driver creates a fresh `createQueueSession`. Titles stand for distinct local song IDs. The ballot model uses an ordered list and voter sets, not production rows. A withdrawal distinguishes equal counts with different voters. After each of 1–32 commands, the driver flushes Solid and checks the result, counts, order, credits and ballots. Seven songs permit a sixth vote, three guests permit shared votes and stale commands are legal no-ops.
+- **Playback grammar:** One to five unique originals include at most one unavailable song to test skipped positions. Singles need one playable song, medleys need two. Up to four open requests can repeat, overlap or add a new song. The model derives order from the original list and outcome, not saved indices. The driver checks occurrence identity within the run, the selected singer, credit, next song and round state after recovery. Further distinct requests from each guest distinguish lost quota from lost display credit.
+- **ORC-006, 007, 010, 015 and 016:** Both generated laws run seed 142 and a random campaign. Constructed histories must reach all eight ballot states and four overlap outcomes on every base. Fixed regressions use the same checks, not separate examples. Calibrations corrupt observations to lose an approval, accept song 51, duplicate a song, drop credit, replace a singer or release a personal slot. Oracles preserves the failing law and checkpoint when shrinking. These synchronous sessions own no external resources.
+- **ORC-013:** The fifth vote succeeds, the sixth fails and fulfillment lets the sixth through. The enumerated capacity law checks 0, 25 and 50 direct songs with the rest pending. It admits the 50th and rejects the 51st, distinguishing `>= 50` from `> 50`. Before the fix, starting A, requesting A and retrying left two copies. Cancelling or retrying a medley with an overlap reproduced the same defect. Success must instead preserve the new occurrence.
+- **ORC-011 and 014:** No shared semantic fault requiring a second model has been identified. Availability and player identities are controlled inputs. We make no claim about real media failures, catalog rescans, signaling or phone delivery. Playlist replacement, general singer edits and pending votes during playback are outside these laws.
 
-For a generated failure, use the `ORACLE_SEED`, `ORACLE_PATH`, `ORACLE_PROPERTY` and `ORACLE_UNIT` values printed by Oracles with the same `check` or `probe` command. The probe needs its `collisions` Vitest mode, which the generic replay command doesn't set.
+## Phrase scoring
+
+`ScoringSession` owes each phrase its own rating and bonus. The native parser accepts a trailing syllable of length zero. Before the fix a perfect beat followed by that syllable lost its bonus, and a silent next phrase inherited the perfect beat. The driver records per-phrase score, combo and rating events and final stats. The model instead counts marked beats with integer thresholds, carrying only the combo across phrase boundaries.
+
+Fixed and random campaigns generate 1–4 phrases of 1–6 notes across all five types, with 0–20 beats per note. Constructed histories require a zero-length ending, a combo break (2/3 then 1/2) and the 90% boundary. At 17, 18 and 19 hits out of 20, only 19 earns a bonus. The calibration incorrectly awards it at 18. We control pitch and silence, not microphone capture, octave correction, overlaps or seeks.
+
+## Companion recovery
+
+An ICE restart belongs to the outage that triggered it, not to the lifetime of the peer. The controller must leave a recovered peer alone even if it disconnects again. The fixture holds one operation until the peer stays down, recovers, recovers and disconnects again, or stops. We enumerate those four outcomes at four stages: signaling resubscription, offer creation, offer delivery and ICE server lookup. The first three fail late, the last supplies fresh servers.
+
+The driver checks both sides of the 4 s grace and 2 s first retry boundaries, channel readiness, peer identity, restart offers, closes and invalidations. Before the fix, all three delayed failures discarded a recovered peer, also during a new outage. The calibration simulates an unwanted replacement. Each run stops the controller and restores timers and logging. The fixture drives the real controller with fake peers and signaling, not a browser or TURN service. Legacy games and background retries remain ordinary controller tests.
+
+## Round lifecycle and live pitch
+
+- **Start:** The recorder lease contract distinguishes a successful start, a superseded lease and a device error. For each, the screen stays active, leaves first or leaves in the same turn as settlement. An active round requires its own live recording. A disposed round returns `false`, never an error that could abort the next screen. Repeated disposal must release the recorder, stream and phone assignment once each.
+- **Finish:** A 250 ms note ends 125 ms after the last heard frame. With 0 or 180 ms mic delay, a last sample arrives 199 ms late, the singer stays silent or the round is disposed. Check the state one millisecond before the finish deadline, then the result at the deadline or immediately after cancellation. Repeated finishes share a promise. A later tick cannot change the score.
+- **Timing:** The real `RoundSession`, `createLivePitch`, `SongClock`, room gate, timeline and scorer receive controlled phone frames on the host clock. For 1–6 isolated one-beat phrases, the model counts each timely hit as 10 points plus one bonus. A fixed regression and generated histories cover 0–200 ms mic delay and 20–500 ms pauses. Constructed histories require delivery during a pause, after resume, timeout and silence. The driver checks the 999/1000 ms boundary, injects menu and out-of-order frames, and verifies coverage and scores after each phrase. A seek must invalidate older playback spans, covered separately in `song-clock.test.ts`.
+
+Before the fixes, an in-flight pre-pause note lost all 11 points on a quick resume, a superseded recording could start and an obsolete microphone error escaped after disposal. The calibrations remove a hit, lose the final bonus or report a stale error. These tests control the recorder, clock and input streams. They do not measure device latency, network delivery, changing phone delay or real media playback.
+
+## Mutation evidence (ORC-012)
+
+Read the baseline and the findings in the report printed by `gaps`, not just its exit code. `--ordinary` runs the corresponding ordinary tests against survivors only.
+
+Seed 142, run `42894d2ce60f`: all 16 baseline files passed. Of 1,418 mutations, the laws caught 663. Another 322 were unreached, 302 survived and 108 crashed mutated code outside the intended comparison. The remaining 23 belong to the development simulator, outside the live pitch laws. Crashes are not counted as successful detections.
+
+The laws reject dropping merged guest IDs, treating a zero-length syllable as the last beat, ignoring either outage check, starting on a superseded lease, losing pre-pause samples and skipping the final scoring pass. Gaps remain in playlist operations, pitch rendering, exact pause endpoints and other connection states. This audit does not establish full module coverage.
+
+Oxlint runs six rules from `@tanstack/eslint-plugin-oracles`. The remaining rule, `no-oracle-disable`, needs ESLint's `getInlineConfigNodes` API, which Oxlint doesn't expose. Review inline suppressions manually. Keep ordinary examples in the game tests and mutation runs opt-in.

@@ -59,6 +59,7 @@
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.3.0",
+    "@tanstack/eslint-plugin-oracles": "0.0.1",
     "eslint-plugin-solid": "^0.18.1",
     "oxfmt": "^0.70.0",
     "oxlint": "^1.97.0",

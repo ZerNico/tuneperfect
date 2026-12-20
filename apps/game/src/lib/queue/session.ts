@@ -17,8 +17,8 @@ interface Occurrence {
   /** `lineup` holds only the singers picked on a phone: the other spots get the remembered singers when it plays. */
   picked?: boolean;
   requester?: string;
-  /** Private accounting for guest submissions, never part of a phone's queue row. */
-  requestedBy?: string;
+  /** One guest slot per song, charged once to each direct requester. Never sent to phones. */
+  requestedBy?: string[];
 }
 type Single = Occurrence & { ref: SongRef; medley?: never };
 /** A medley exists only while choosing singers or playing. Keep the original occurrences
@@ -92,15 +92,39 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     update({ upcoming: [staged, ...remaining] });
     return staged;
   }
-  function restore(entry: Medley, remaining: QueueItem[]) {
-    const order = [...remaining];
-    for (const { song, index } of entry.medley) order.splice(index, 0, song);
+  /** A phone can request a full song while it's playing or reserved for a medley. On rollback
+   * keep the original occurrence and singers, but credit the later request on that same row. */
+  function restore(entries: Medley["medley"], remaining: QueueItem[]) {
+    const originals = new Map<string, { song: Single; index: number }>();
+    let skipped = 0;
+    for (const { song, index } of entries) {
+      const key = songId(song.ref);
+      // A library edit can make two reserved songs resolve to the same song. Keep the first.
+      if (originals.has(key)) skipped++;
+      else originals.set(key, { song, index: index - skipped });
+    }
+    const order: QueueItem[] = [];
+    for (const row of remaining) {
+      const match = row.ref && originals.get(songId(row.ref));
+      if (!match) order.push(row);
+      else if (row.requester !== undefined) {
+        // Request labels can already represent several voters. Usernames cannot contain commas.
+        const names = new Set([match.song.requester, row.requester].flatMap((label) => label?.split(", ") ?? []));
+        const guests = new Set([...(match.song.requestedBy ?? []), ...(row.requestedBy ?? [])]);
+        match.song = {
+          ...match.song,
+          requester: [...names].join(", "),
+          requestedBy: guests.size ? [...guests] : undefined,
+        };
+      }
+    }
+    for (const { song, index } of originals.values()) order.splice(index, 0, song);
     return order;
   }
   function cancelMedley(id: string) {
     const staged = latest.upcoming[0];
     if (!staged?.medley || staged.id !== id) return false;
-    return update({ upcoming: restore(staged, latest.upcoming.slice(1)) });
+    return update({ upcoming: restore(staged.medley, latest.upcoming.slice(1)) });
   }
   const next = () => first(state());
   /** Full songs waiting in the queue. A medley excerpt doesn't count, like for phone requests. */
@@ -236,9 +260,8 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     if (current?.id !== id) return;
     if (retry) {
       const { originalIndex, ...item } = current;
-      const upcoming = item.medley ? restore(item, latest.upcoming) : [...latest.upcoming];
-      if (!item.medley) upcoming.splice(originalIndex, 0, item);
-      update({ current: undefined, upcoming });
+      const entries = item.medley ?? [{ song: item, index: originalIndex }];
+      update({ current: undefined, upcoming: restore(entries, latest.upcoming) });
     } else update({ current: undefined });
   }
   /** `picks`: the singers picked with the request, including those of an earlier request for the song. */
@@ -258,7 +281,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
     for (const row of latest.upcoming) {
       if (row.ref && songId(row.ref) === id) return false;
       if (row.requestedBy) direct++;
-      if (row.requestedBy === userId) mine++;
+      if (row.requestedBy?.includes(userId)) mine++;
     }
     const existing = latest.requests.find((row) => row.songId === id);
     if (mode !== "control") {
@@ -273,7 +296,7 @@ export function createQueueSession(available: (ref: SongRef) => boolean, songId:
         {
           ...item(ref),
           requester: existing?.requester ?? requester,
-          requestedBy: mode === "open" ? userId : undefined,
+          requestedBy: mode === "open" ? [userId] : undefined,
         },
         picks ?? existing?.lineup,
       );

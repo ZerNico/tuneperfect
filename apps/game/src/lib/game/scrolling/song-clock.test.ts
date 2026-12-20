@@ -50,6 +50,7 @@ describe("SongClock", () => {
     const epoch = clock.epoch;
     clock.frame(5000, 16, true);
     expect(clock.epoch).toBe(epoch);
+    expect(clock.songAt(1010)).toBe(10); // still in flight when playback resumed
     expect(clock.songAt(4000)).toBeUndefined();
     expect(clock.songAt(5010)).toBe(26);
   });
@@ -61,6 +62,7 @@ describe("SongClock", () => {
     const epoch = clock.epoch;
     clock.frame(5000, 30_000, true);
     expect(clock.epoch).toBe(epoch + 1);
+    expect(clock.songAt(1010)).toBeUndefined();
   });
 
   it("keeps running through a song time that stopped moving, like at the song's end", () => {

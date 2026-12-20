@@ -42,6 +42,51 @@ describe("medley rounds", () => {
     expect(session.state().upcoming.at(-1)?.ref).toEqual(track(4));
     expect(session.state().requests).toBe(before.requests);
   });
+
+  it("keeps the first occurrence if two reserved songs become the same library song", () => {
+    let edited = false;
+    const session = createQueueSession(
+      () => true,
+      (ref) => (edited && ref.title === "B" ? "A" : ref.title),
+    );
+    session.addMany([a, b, track(1), c, track(2)]);
+    flush();
+    const before = session.state().upcoming;
+    const staged = session.stageMedley(session.medleySongs())!;
+    edited = true;
+    session.request("sam", "Sam", b, "open");
+    session.cancelMedley(staged.id);
+    flush();
+    expect(session.state().upcoming.map((row) => row.id)).toEqual(
+      before.filter((row) => row.ref?.title !== "B").map((row) => row.id),
+    );
+    expect(session.next()?.requester).toBe("Sam");
+  });
+
+  it.each(["cancel", "fail"])("keeps each medley song once after %s with overlapping requests", (outcome) => {
+    const session = queue();
+    session.addMany([a, track(1), b]);
+    flush();
+    const before = session.state().upcoming;
+    const staged = session.stageMedley(session.medleySongs())!;
+    if (outcome === "fail") session.play(staged.id, lineup);
+    session.request("sam", "Sam", b, "open", lineup);
+    session.request("pat", "Pat", a, "open");
+    session.add(c);
+    flush();
+    const duplicate = session.state().upcoming.find((row) => row.requester === "Sam")!;
+    session.moveTo(duplicate.id, outcome === "fail" ? 0 : 1);
+    if (outcome === "fail") session.leave(staged.id, true);
+    else session.cancelMedley(staged.id);
+    flush();
+    const restored = session.state().upcoming;
+    expect(restored.slice(0, 3).map((row) => row.id)).toEqual(before.map((row) => row.id));
+    expect(restored.map((row) => row.requester)).toEqual(["Pat", undefined, "Sam", undefined]);
+    expect(restored[2]?.lineup).toBeUndefined();
+    expect(restored[3]?.ref).toEqual(c);
+    expect(session.remove(duplicate.id)).toBe(false);
+  });
+
   it("rejects stale changes and protects requested and assigned full songs even before a flush", () => {
     const session = queue();
     session.addMany([a, b]);
@@ -104,6 +149,49 @@ describe("full-round sessions", () => {
     flush();
     expect(session.queued(edited)).toBe(true);
     expect(session.state().upcoming.map((row) => row.ref)).toEqual([saved]);
+  });
+
+  it("merges direct credits on retry without replacing the original singer or freeing a guest slot", () => {
+    const session = queue();
+    session.add(track(0)); // unavailable, so the first playable song is at index one
+    session.request("sam", "Sam", track(1), "open");
+    session.add(track(2));
+    flush();
+    const first = session.next()!;
+    for (const [id, name] of [
+      ["pat", "Pat"],
+      ["sam", "Sam"],
+    ] as const) {
+      expect(session.play(first.id, lineup)).toBe(true);
+      session.request(id, name, track(1), "open", [{ id: `user:${id}`, kind: "phone" }]);
+      session.leave(first.id, true);
+      flush();
+      expect(session.state().upcoming.map((row) => row.ref)).toEqual([track(0), track(1), track(2)]);
+      expect(session.next()).toMatchObject({ id: first.id, lineup, requester: "Sam, Pat" });
+    }
+    for (const id of ["sam", "pat"]) {
+      for (let i = 0; i < 4; i++) expect(session.request(id, id, localTrack(`${id}${i}`), "open")).toBe(true);
+      expect(session.request(id, id, track(99), "open")).toBe(false);
+    }
+  });
+
+  it("uses the current library identity when merging an approved request with a failed song", () => {
+    const session = createQueueSession(
+      () => true,
+      (ref) => (ref.source === "local" ? ref.txtPath : songIdOf(ref)),
+    );
+    const saved = localTrack("A");
+    const edited = { ...saved, hash: "edited" };
+    const id = session.add(saved)!;
+    session.play(id, lineup);
+    session.request("one", "One", edited, "approval");
+    session.request("two", "Two", edited, "approval");
+    flush();
+    session.review(session.state().requests[0]!.id, true);
+    session.leave(id, true);
+    flush();
+    expect(session.state().upcoming).toHaveLength(1);
+    expect(session.next()).toMatchObject({ id, ref: saved, lineup, requester: "One, Two" });
   });
 
   it("puts the previous queue back when a new session's start is cancelled", () => {

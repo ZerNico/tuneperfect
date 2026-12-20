@@ -13,6 +13,7 @@ export default defineConfig({
   env: cloudflare.env,
   options: { typeAware: true, typeCheck: false }, // tsc runs separately, with the native addon's declarations
   plugins: ["eslint", "typescript", "unicorn", "oxc", "jsx-a11y", "import", "promise", "vitest"],
+  jsPlugins: [{ name: "oracle", specifier: "@tanstack/eslint-plugin-oracles" }],
   categories: { correctness: "warn", suspicious: "warn" },
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
@@ -82,6 +83,25 @@ export default defineConfig({
   },
   overrides: [
     ...(cloudflare.overrides ?? []),
+    // TanStack's oracle rules, except no-oracle-disable (needs ESLint's getInlineConfigNodes API).
+    {
+      files: ["packages/oracles/*.oracle.test.ts"],
+      rules: {
+        "oracle/no-disabled": "error",
+        "oracle/no-unit-test": "error",
+        "oracle/oracle-property-only": "error",
+        "oracle/pure-model": "error",
+        "oracle/replayable-seed": "error",
+      },
+    },
+    {
+      files: [
+        "apps/game/src/lib/queue/session.ts",
+        "apps/game/src/lib/game/{scoring,round-session,player-session,live-pitch,scrolling/song-clock}.ts",
+        "apps/app/src/lib/webrtc/connection-controller.ts",
+      ],
+      rules: { "oracle/probe-form": "error" },
+    },
     {
       // The form adapter erases the unused validator slots of TanStack's generic form API.
       files: ["apps/app/src/lib/form.tsx"],
