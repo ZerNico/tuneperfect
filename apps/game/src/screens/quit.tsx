@@ -16,7 +16,7 @@ export default function QuitScreen() {
   };
 
   const onBack = () => {
-    navigate({ to: "/home" });
+    void navigate({ to: "/home" });
   };
 
   const menuItems = createMemo((): MenuItem[] => [

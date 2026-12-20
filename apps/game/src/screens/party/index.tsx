@@ -47,7 +47,7 @@ export default function PartyScreen() {
       icon: IconSword,
       description: t("party.versusDescription"),
       action: () => {
-        navigate({ to: "/party/versus/settings" });
+        void navigate({ to: "/party/versus/settings" });
       },
     },
     {
@@ -56,7 +56,7 @@ export default function PartyScreen() {
       icon: IconTicTacToe,
       description: t("party.ticTacToeDescription"),
       action: () => {
-        navigate({ to: "/party/tic-tac-toe/settings" });
+        void navigate({ to: "/party/tic-tac-toe/settings" });
       },
     },
   ]);

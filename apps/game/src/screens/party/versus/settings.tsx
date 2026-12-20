@@ -34,7 +34,7 @@ export default function VersusSettingsScreen() {
     const options = settings();
     void draw(pool.source(), versusDrawSize(users.length, options.jokers), (songs) => {
       versusStore.startRound(options, users, songs);
-      navigate({ to: "/party/versus" });
+      void navigate({ to: "/party/versus" });
     });
   };
 
@@ -71,7 +71,7 @@ export default function VersusSettingsScreen() {
           type: "button",
           label: t("party.versus.continue"),
           action: () => {
-            navigate({ to: "/party/versus" });
+            void navigate({ to: "/party/versus" });
           },
         },
       ];

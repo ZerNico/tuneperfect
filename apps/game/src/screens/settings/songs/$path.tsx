@@ -20,7 +20,7 @@ export default function SongsScreen() {
 
   const removePath = () => {
     songsStore.removeSongPath(path());
-    onBack();
+    void onBack();
   };
 
   // A memo: the labels follow the language.

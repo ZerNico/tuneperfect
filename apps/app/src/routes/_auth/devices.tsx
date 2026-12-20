@@ -77,7 +77,7 @@ function DevicesComponent() {
       confirmLabel: t("devices.signOut"),
       intent: "delete",
     });
-    if (confirmed) revokeMutation.mutate({ id });
+    if (confirmed) void revokeMutation.mutate({ id });
   };
 
   const signOutOthers = async () => {
@@ -87,7 +87,7 @@ function DevicesComponent() {
       confirmLabel: t("devices.signOutOthers"),
       intent: "delete",
     });
-    if (confirmed) revokeOthersMutation.mutate({});
+    if (confirmed) void revokeOthersMutation.mutate({});
   };
 
   return (

@@ -38,7 +38,7 @@ export default function SelectClubScreen() {
           queryClient.invalidateQueries(lobbyQueryOptions()),
           queryClient.invalidateQueries({ queryKey: highscoreQueryKeyRoot }),
         ]);
-        if (!left) navigate({ to: "/lobby" });
+        if (!left) void navigate({ to: "/lobby" });
       },
     }),
   );
@@ -78,7 +78,7 @@ export default function SelectClubScreen() {
           </div>
         ),
         action: () => {
-          if (isSelected) navigate({ to: "/lobby" });
+          if (isSelected) void navigate({ to: "/lobby" });
           else void updateSelectedClubMutation.mutate({ clubId: club.id });
         },
       });

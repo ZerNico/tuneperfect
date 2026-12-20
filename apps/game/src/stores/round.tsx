@@ -159,7 +159,7 @@ export function useRoundActions() {
     });
     roundStore.setSettings({ ...settings, songs });
     roundStore.setResults([]);
-    navigate({ to: "/game" });
+    void navigate({ to: "/game" });
   };
 
   /** Leaves a round that never got going (e.g. the microphones didn't start) without a result, so
@@ -174,10 +174,10 @@ export function useRoundActions() {
     if (endMedley) {
       roundStore.setSettings((prev) => (prev ? { ...prev, songs: prev.songs.slice(0, 1) } : prev));
     } else if (roundStore.settings()?.songs[1]) {
-      navigate({ to: "/game/next" });
+      void navigate({ to: "/game/next" });
       return;
     }
-    navigate({ to: "/game/score" });
+    void navigate({ to: "/game/score" });
   };
 
   // The current song could not be played (e.g. unsupported media). Record an empty-score

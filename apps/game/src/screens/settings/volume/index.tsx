@@ -11,7 +11,7 @@ import { settingsStore, type VolumeSettings } from "~/stores/settings";
 export default function VolumeScreen() {
   const navigate = useNavigate();
   const onBack = () => {
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   // An editable copy of the volumes, saved as a whole.

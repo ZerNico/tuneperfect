@@ -102,7 +102,7 @@ export default function NavPad(props: {
     const release = () => {
       if (!held) return;
       held = false;
-      remote.act({ type: "nav", action, state: "up" });
+      void remote.act({ type: "nav", action, state: "up" });
     };
     // The button going away mid-press (another screen, leaving the page) sends no pointerup, and a
     // button that gets disabled under the finger may not either.
@@ -118,13 +118,13 @@ export default function NavPad(props: {
         if (event.button !== 0 || !has(action)) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         held = true;
-        remote.act({ type: "nav", action, state: "down" });
+        void remote.act({ type: "nav", action, state: "down" });
       },
       onPointerUp: release,
       onPointerCancel: release,
       onLostPointerCapture: release,
       onClick: (event: MouseEvent) => {
-        if (event.detail === 0) remote.act({ type: "nav", action });
+        if (event.detail === 0) void remote.act({ type: "nav", action });
       },
       // A long press would otherwise select text or open the context menu.
       onContextMenu: (event: MouseEvent) => event.preventDefault(),

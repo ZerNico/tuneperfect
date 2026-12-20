@@ -47,7 +47,7 @@ function AuthLayout() {
   createEventListener(window, "session:expired", () => {
     // Otherwise sign-in finds the cached session and sends us straight back
     queryClient.setQueryData(sessionQueryOptions().queryKey, null);
-    navigate({ to: "/sign-in", search: { redirect: location.pathname } });
+    void navigate({ to: "/sign-in", search: { redirect: location.pathname } });
   });
 
   // Only a different user or lobby changes the connection, not every session refetch.

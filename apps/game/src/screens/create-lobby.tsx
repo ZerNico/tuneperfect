@@ -21,7 +21,7 @@ export default function IndexScreen() {
   // Set when the screen is left: a lobby check or creation that finishes afterwards must not navigate.
   let left = false;
   const goToLoading = () => {
-    if (!left) navigate({ to: "/loading", search: { redirect: "/home" } });
+    if (!left) void navigate({ to: "/loading", search: { redirect: "/home" } });
   };
 
   const createLobbyMutation = useMutation(() =>

@@ -6,6 +6,6 @@ import VersusSettingsScreen from "~/screens/party/versus/settings";
 export const Route = createFileRoute("/party/versus/settings")({
   component: VersusSettingsScreen,
   beforeLoad: async ({ context }) => {
-    context.queryClient.prefetchQuery(lobbyQueryOptions());
+    void context.queryClient.prefetchQuery(lobbyQueryOptions());
   },
 });

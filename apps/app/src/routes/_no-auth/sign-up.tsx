@@ -55,7 +55,7 @@ function SignUpComponent() {
         return;
       }
 
-      navigate({ to: "/verify-email", search: { email: value.email, redirect: search().redirect } });
+      void navigate({ to: "/verify-email", search: { email: value.email, redirect: search().redirect } });
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -84,7 +84,7 @@ function SignUpComponent() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <form.Field name="email">

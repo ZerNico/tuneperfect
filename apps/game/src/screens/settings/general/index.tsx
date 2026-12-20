@@ -15,7 +15,7 @@ import { settingsStore } from "~/stores/settings";
 export default function GeneralSettingsScreen() {
   const navigate = useNavigate();
   const onBack = () => {
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   // An editable copy of the settings, saved as a whole.

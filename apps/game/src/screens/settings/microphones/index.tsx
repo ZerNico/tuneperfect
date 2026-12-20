@@ -16,7 +16,7 @@ export default function MicrophonesScreen() {
   const navigate = useNavigate();
   const onBack = () => {
     playSound("confirm");
-    navigate({ to: "/settings" });
+    void navigate({ to: "/settings" });
   };
 
   const cards = createMemo(() => {

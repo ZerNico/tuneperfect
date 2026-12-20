@@ -6,6 +6,6 @@ import TicTacToeSettingsScreen from "~/screens/party/tic-tac-toe/settings";
 export const Route = createFileRoute("/party/tic-tac-toe/settings")({
   component: TicTacToeSettingsScreen,
   beforeLoad: async ({ context }) => {
-    context.queryClient.prefetchQuery(lobbyQueryOptions());
+    void context.queryClient.prefetchQuery(lobbyQueryOptions());
   },
 });
