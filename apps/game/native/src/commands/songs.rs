@@ -224,6 +224,14 @@ async fn rescan(
         old.unsettled = unsettled;
     }
 
+    // A missing root interrupts the two consecutive observations needed to accept a
+    // changed folder. Keep the last parsed songs, but start settling again on return.
+    for root in &rescan.missing_roots {
+        if let Some(old) = known.roots.get_mut(root) {
+            old.unsettled.clear();
+        }
+    }
+
     if removed.is_empty() && changed.is_empty() {
         return Ok(rescan);
     }
@@ -586,6 +594,25 @@ mod tests {
         let back = library.rescan().await;
         assert!(back.missing_roots.is_empty());
         assert!(back.changes.groups.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_missing_drive_breaks_the_streak_of_matching_scans() {
+        let mut library = Library::new("interrupted-copy", &["a"]).await;
+        song(&library.base, "b");
+        assert!(library.rescan().await.pending);
+
+        let away = library.base.with_extension("away");
+        fs::rename(&library.base, &away).unwrap();
+        let gone = library.rescan().await;
+        assert_eq!(gone.missing_roots, std::slice::from_ref(&library.root));
+        fs::rename(&away, &library.base).unwrap();
+
+        // The first observation after remount isn't proof that the copy finished.
+        let back = library.rescan().await;
+        assert!(back.pending);
+        assert!(back.changes.groups.is_empty());
+        assert_eq!(changes(&library.rescan().await), [titled("b", &["b"])]);
     }
 
     #[tokio::test]

@@ -53,11 +53,19 @@ The driver checks both sides of the 4 s grace and 2 s first retry boundaries, ch
 
 Before the fixes, an in-flight pre-pause note lost all 11 points on a quick resume, a superseded recording could start and an obsolete microphone error escaped after disposal. The calibrations remove a hit, lose the final bonus or report a stale error. These tests control the recorder, clock and input streams. They do not measure device latency, network delivery, changing phone delay or real media playback.
 
+## Library rescans
+
+A scan covers requests issued by its start. The next request must get a follow-up even if that scan fails. The model numbers requests and compares the active count, visible results and errors after each of 1–24 actions. A hold delays both starting a new scan and publishing a finished one. Constructed histories require a follow-up after failure and a result waiting behind nested holds. The calibration makes the result visible too soon.
+
+The clock law tests 0, 2 and 7 pending results, reaching the 60 s retry cap. It checks focus at 9,999 and 10,000 ms, a fresh 2 s retry after settling and cancellation on stop. Both laws control the scan promises. The Rust test `a_missing_drive_breaks_the_streak_of_matching_scans` separately moves a real temporary directory away and back to verify that an interrupted copy needs two matching scans after remount.
+
 ## Mutation evidence (ORC-012)
 
 Read the baseline and the findings in the report printed by `gaps`, not just its exit code. `--ordinary` runs the corresponding ordinary tests against survivors only.
 
-Seed 142, run `42894d2ce60f`: all 16 baseline files passed. Of 1,418 mutations, the laws caught 663. Another 322 were unreached, 302 survived and 108 crashed mutated code outside the intended comparison. The remaining 23 belong to the development simulator, outside the live pitch laws. Crashes are not counted as successful detections.
+Scheduler-only audit (seed 142, run `8b7462964f03`): 50 of 73 mutations detected, 17 survived and 6 crashed outside comparison. The surviving changes include request promise returns and repeated release of the same hold, which the generated histories don't check.
+
+Earlier seven-module audit (seed 142, run `42894d2ce60f`): all 16 baseline files passed. Of 1,418 mutations, the laws caught 663. Another 322 were unreached, 302 survived and 108 crashed mutated code outside the intended comparison. The remaining 23 belong to the development simulator, outside the live pitch laws. Crashes are not counted as successful detections.
 
 The laws reject dropping merged guest IDs, treating a zero-length syllable as the last beat, ignoring either outage check, starting on a superseded lease, losing pre-pause samples and skipping the final scoring pass. Gaps remain in playlist operations, pitch rendering, exact pause endpoints and other connection states. This audit does not establish full module coverage.
 

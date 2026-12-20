@@ -129,6 +129,31 @@ describe("createRescanScheduler", () => {
     expect(runs).toHaveLength(1);
   });
 
+  it("still runs a requested follow-up when the scan in progress fails", async () => {
+    const first = Promise.withResolvers<string>();
+    const run = vi.fn(async () => "updated").mockReturnValueOnce(first.promise);
+    const apply = vi.fn();
+    const onError = vi.fn();
+    const scheduler = createRescanScheduler({
+      run,
+      apply,
+      onError,
+      isPending: () => false,
+      interval: 60_000,
+      retry: 2_000,
+      minGap: 10_000,
+    });
+    void scheduler.request();
+    const done = scheduler.request();
+    void scheduler.request();
+    const error = new Error("drive disconnected");
+    first.reject(error);
+    await done;
+    expect(onError).toHaveBeenCalledWith(error);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledExactlyOnceWith(["updated"]);
+  });
+
   it("keeps going after a failed rescan", async () => {
     const onError = vi.fn();
     const scheduler = createRescanScheduler({
