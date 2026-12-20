@@ -1,10 +1,10 @@
 import type { LibraryFilterId, LibraryPageFilters } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, createSignal, useContext } from "solid-js";
 
-import type { PageInfo } from "~/components/song-library";
 import type { SourceOption } from "~/components/source-sheet";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
+import type { PageInfo } from "~/lib/library-pages";
 import { QueueContext } from "~/lib/queue";
 
 /** A filter-free source, the same object every time, so the list doesn't load again for a new empty one. */
