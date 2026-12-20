@@ -14,15 +14,6 @@ const LOBBY_ID = "ABCD1234";
 const CLUB_ID = "11111111-0000-4000-8000-000000000001";
 const OTHER_CLUB_ID = "22222222-0000-4000-8000-000000000002";
 
-function makeClub(id: string) {
-  return {
-    id,
-    name: "Test Club",
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-}
-
 function makeUpdatedLobby(clubId: string | null) {
   return {
     id: LOBBY_ID,
@@ -33,31 +24,23 @@ function makeUpdatedLobby(clubId: string | null) {
 }
 
 describe("updateSelectedClub", () => {
-  it("rejects a clubId that is not in the available clubs → FORBIDDEN, updateLobbySelectedClub not called", async () => {
-    spyOn(lobbyService, "getAvailableClubsForLobby").mockResolvedValue([makeClub(CLUB_ID)] as Awaited<
-      ReturnType<typeof lobbyService.getAvailableClubsForLobby>
-    >);
-    const updateSpy = spyOn(lobbyService, "updateLobbySelectedClub");
-
+  it("rejects unavailable clubs when the conditional update matches no row", async () => {
+    spyOn(lobbyService, "updateLobbySelectedClub").mockResolvedValue(undefined);
     await expectORPCError(
       call(lobbyRouter.updateSelectedClub, { clubId: OTHER_CLUB_ID }, { context: await lobbyContext(LOBBY_ID) }),
       "FORBIDDEN",
     );
-
-    expect(updateSpy).not.toHaveBeenCalled();
   });
 
-  it("allows a clubId that is in the available clubs → resolves and calls updateLobbySelectedClub", async () => {
-    spyOn(lobbyService, "getAvailableClubsForLobby").mockResolvedValue([makeClub(CLUB_ID)] as Awaited<
-      ReturnType<typeof lobbyService.getAvailableClubsForLobby>
-    >);
-    const updateSpy = spyOn(lobbyService, "updateLobbySelectedClub").mockResolvedValue(
-      makeUpdatedLobby(CLUB_ID) as Awaited<ReturnType<typeof lobbyService.updateLobbySelectedClub>>,
-    );
-
-    await call(lobbyRouter.updateSelectedClub, { clubId: CLUB_ID }, { context: await lobbyContext(LOBBY_ID) });
-
-    expect(updateSpy).toHaveBeenCalledWith(LOBBY_ID, CLUB_ID);
+  it("selects an available club without listing all clubs", async () => {
+    const list = spyOn(lobbyService, "getAvailableClubsForLobby");
+    const updated = makeUpdatedLobby(CLUB_ID);
+    const update = spyOn(lobbyService, "updateLobbySelectedClub").mockResolvedValue(updated);
+    expect(
+      await call(lobbyRouter.updateSelectedClub, { clubId: CLUB_ID }, { context: await lobbyContext(LOBBY_ID) }),
+    ).toEqual(updated);
+    expect(update).toHaveBeenCalledWith(LOBBY_ID, CLUB_ID);
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("allows clubId: null without checking available clubs, calls updateLobbySelectedClub with null", async () => {

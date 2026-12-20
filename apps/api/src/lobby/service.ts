@@ -1,20 +1,39 @@
 import crypto from "node:crypto";
 
 import { addDays, differenceInSeconds } from "date-fns";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import * as v from "valibot";
 
 import { env } from "../config/env";
-import { db } from "../lib/db";
+import { db as database, type DB } from "../lib/db";
 import * as schema from "../lib/db/schema";
 import { publicUserColumns } from "../user/models";
 import { tryCatch } from "../utils/try-catch";
 import { LobbyTokenSchema } from "./models";
 
+const userIdSchema = v.pipe(v.string(), v.uuid());
+
 export class LobbyService {
+  constructor(private readonly db: DB = database) {}
+
+  async exists(id: string) {
+    return !!(await this.db.query.lobbies.findFirst({ where: { id }, columns: { id: true } }));
+  }
+
+  async hasMembers(lobbyId: string) {
+    return !!(await this.db.query.users.findFirst({ where: { lobbyId }, columns: { id: true } }));
+  }
+
+  /** Signals and score submissions accept arbitrary IDs. A malformed ID is not a member, not a Postgres cast error. */
+  async getUserLobbyId(id: string) {
+    if (!v.is(userIdSchema, id)) return null;
+    const user = await this.db.query.users.findFirst({ where: { id }, columns: { lobbyId: true } });
+    return user?.lobbyId ?? null;
+  }
+
   async getLobbyById(id: string) {
-    const lobby = await db.query.lobbies.findFirst({
+    const lobby = await this.db.query.lobbies.findFirst({
       where: {
         id,
       },
@@ -40,7 +59,7 @@ export class LobbyService {
   }
 
   async createLobby() {
-    const [lobby] = await db
+    const [lobby] = await this.db
       .insert(schema.lobbies)
       .values({
         id: this.generateLobbyCode(),
@@ -94,9 +113,9 @@ export class LobbyService {
   }
 
   async joinLobby(lobbyId: string, userId: string) {
-    const user = await db.query.users.findFirst({ where: { id: userId }, columns: { lobbyId: true } });
+    const previousLobbyId = await this.getUserLobbyId(userId);
 
-    await db
+    await this.db
       .update(schema.users)
       .set({
         lobbyId,
@@ -107,45 +126,40 @@ export class LobbyService {
     // joining user's clubs so additional scores are shown without manual selection.
     await this.autoSelectClubForLobby(lobbyId, userId);
 
-    if (user?.lobbyId && user.lobbyId !== lobbyId) {
-      await this.releaseUnusedClub(user.lobbyId);
+    if (previousLobbyId && previousLobbyId !== lobbyId) {
+      await this.releaseUnusedClub(previousLobbyId);
     }
   }
 
   private async autoSelectClubForLobby(lobbyId: string, userId: string) {
-    const lobby = await db.query.lobbies.findFirst({
-      where: { id: lobbyId },
-      columns: { id: true, clubId: true },
-    });
-
-    if (!lobby || lobby.clubId) {
-      return;
-    }
-
-    const membership = await db.query.clubMembers.findFirst({
-      where: { userId },
-      columns: { clubId: true },
-    });
-
-    if (!membership) {
-      return;
-    }
-
-    await db.update(schema.lobbies).set({ clubId: membership.clubId }).where(eq(schema.lobbies.id, lobbyId));
+    // Pick any of the joining player's clubs, but never overwrite an existing choice.
+    await this.db
+      .update(schema.lobbies)
+      .set({ clubId: schema.clubMembers.clubId })
+      .from(schema.clubMembers)
+      .innerJoin(schema.users, eq(schema.users.id, schema.clubMembers.userId))
+      .where(
+        and(
+          eq(schema.lobbies.id, lobbyId),
+          isNull(schema.lobbies.clubId),
+          eq(schema.users.id, userId),
+          eq(schema.users.lobbyId, lobbyId),
+        ),
+      );
   }
 
   async leaveLobby(userId: string) {
-    const user = await db.query.users.findFirst({ where: { id: userId }, columns: { lobbyId: true } });
+    const previousLobbyId = await this.getUserLobbyId(userId);
 
-    await db.update(schema.users).set({ lobbyId: null }).where(eq(schema.users.id, userId));
+    await this.db.update(schema.users).set({ lobbyId: null }).where(eq(schema.users.id, userId));
 
-    if (user?.lobbyId) {
-      await this.releaseUnusedClub(user.lobbyId);
+    if (previousLobbyId) {
+      await this.releaseUnusedClub(previousLobbyId);
     }
   }
 
   async kickUser(lobbyId: string, userId: string) {
-    await db
+    await this.db
       .update(schema.users)
       .set({ lobbyId: null })
       .where(and(eq(schema.users.lobbyId, lobbyId), eq(schema.users.id, userId)));
@@ -153,78 +167,51 @@ export class LobbyService {
     await this.releaseUnusedClub(lobbyId);
   }
 
-  /** Drops the lobby's club once nobody left in the lobby belongs to it, so its scores and members stop showing. */
+  /** A subquery, not an array of every user and club brought into the API process. */
+  private clubIdsForLobby(lobbyId: string, clubId?: string) {
+    return this.db
+      .select({ id: schema.clubMembers.clubId })
+      .from(schema.users)
+      .innerJoin(schema.clubMembers, eq(schema.clubMembers.userId, schema.users.id))
+      .where(and(eq(schema.users.lobbyId, lobbyId), clubId ? eq(schema.clubMembers.clubId, clubId) : undefined));
+  }
+
   private async releaseUnusedClub(lobbyId: string) {
-    const lobby = await db.query.lobbies.findFirst({
-      where: { id: lobbyId },
-      columns: { clubId: true },
-      with: { users: { columns: { id: true } } },
-    });
-
-    if (!lobby?.clubId) {
-      return;
-    }
-
-    const userIds = lobby.users.map((user) => user.id);
-    const member =
-      userIds.length > 0 &&
-      (await db.query.clubMembers.findFirst({
-        where: { clubId: lobby.clubId, userId: { in: userIds } },
-        columns: { userId: true },
-      }));
-
-    if (!member) {
-      await db
-        .update(schema.lobbies)
-        .set({ clubId: null })
-        .where(and(eq(schema.lobbies.id, lobbyId), eq(schema.lobbies.clubId, lobby.clubId)));
-    }
+    await this.db
+      .update(schema.lobbies)
+      .set({ clubId: null })
+      .where(
+        and(
+          eq(schema.lobbies.id, lobbyId),
+          isNotNull(schema.lobbies.clubId),
+          notInArray(schema.lobbies.clubId, this.clubIdsForLobby(lobbyId)),
+        ),
+      );
   }
 
   async deleteLobby(lobbyId: string) {
-    await db.delete(schema.lobbies).where(eq(schema.lobbies.id, lobbyId));
+    await this.db.delete(schema.lobbies).where(eq(schema.lobbies.id, lobbyId));
   }
 
   async updateLobbySelectedClub(lobbyId: string, clubId: string | null) {
-    const [updatedLobby] = await db
+    const [updatedLobby] = await this.db
       .update(schema.lobbies)
-      .set({ clubId: clubId })
-      .where(eq(schema.lobbies.id, lobbyId))
+      .set({ clubId })
+      .where(
+        and(
+          eq(schema.lobbies.id, lobbyId),
+          clubId === null ? undefined : exists(this.clubIdsForLobby(lobbyId, clubId)),
+        ),
+      )
       .returning();
-
     return updatedLobby;
   }
 
   async getAvailableClubsForLobby(lobbyId: string) {
-    const lobby = await this.getLobbyById(lobbyId);
-    if (!lobby) {
-      return [];
-    }
-
-    // Get all unique clubs that lobby users are members of
-    const userIds = lobby.users.map((user) => user.id);
-
-    if (userIds.length === 0) {
-      return [];
-    }
-
-    const clubMemberships = await db
-      .select({
-        clubId: schema.clubMembers.clubId,
-        club: schema.clubs,
-      })
-      .from(schema.clubMembers)
-      .innerJoin(schema.clubs, eq(schema.clubMembers.clubId, schema.clubs.id))
-      .where(inArray(schema.clubMembers.userId, userIds));
-
-    const clubsMap = new Map<string, typeof schema.clubs.$inferSelect>();
-    for (const membership of clubMemberships) {
-      if (!clubsMap.has(membership.club.id)) {
-        clubsMap.set(membership.club.id, membership.club);
-      }
-    }
-
-    return Array.from(clubsMap.values());
+    return this.db
+      .select()
+      .from(schema.clubs)
+      .where(inArray(schema.clubs.id, this.clubIdsForLobby(lobbyId)));
   }
 }
 

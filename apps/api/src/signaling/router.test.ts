@@ -4,7 +4,6 @@ import { call } from "@orpc/server";
 
 import { authedContext, expectORPCError, lobbyContext, makeUser } from "../../test/helpers";
 import { lobbyService } from "../lobby/service";
-import { userService } from "../user/service";
 import { signalingPublisher } from "./publisher";
 import { signalingRouter } from "./router";
 
@@ -13,13 +12,6 @@ afterEach(() => {
 });
 
 const LOBBY_ID = "LOBBY123";
-
-function makeLobby(userIds: string[]) {
-  return {
-    id: LOBBY_ID,
-    users: userIds.map((id) => ({ id })),
-  } as unknown as Awaited<ReturnType<typeof lobbyService.getLobbyById>>;
-}
 
 const offer = { type: "offer" as const, sdp: "v=0", from: "ignored" };
 
@@ -32,8 +24,7 @@ describe("sendSignal as host (lobby token)", () => {
   });
 
   it("rejects pushing to a user outside the lobby", async () => {
-    const member = makeUser();
-    spyOn(lobbyService, "getLobbyById").mockResolvedValue(makeLobby([member.id]));
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue("OTHER123");
     const publishSpy = spyOn(signalingPublisher, "publish");
 
     await expectORPCError(
@@ -49,11 +40,12 @@ describe("sendSignal as host (lobby token)", () => {
 
   it("publishes to the target guest channel when the target is a member", async () => {
     const member = makeUser();
-    spyOn(lobbyService, "getLobbyById").mockResolvedValue(makeLobby([member.id]));
+    const lookup = spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(LOBBY_ID);
     const publishSpy = spyOn(signalingPublisher, "publish").mockReturnValue(undefined);
 
     await call(signalingRouter.sendSignal, { signal: offer, to: member.id }, { context: await lobbyContext(LOBBY_ID) });
 
+    expect(lookup).toHaveBeenCalledWith(member.id);
     expect(publishSpy).toHaveBeenCalledWith(`lobby:${LOBBY_ID}:guest:${member.id}`, offer);
   });
 });
@@ -61,7 +53,7 @@ describe("sendSignal as host (lobby token)", () => {
 describe("sendSignal as guest (access token)", () => {
   it("rejects a guest that is not in a lobby", async () => {
     const user = makeUser({ lobbyId: null });
-    spyOn(userService, "getUserById").mockResolvedValue(user);
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(user.lobbyId);
     const publishSpy = spyOn(signalingPublisher, "publish");
 
     await expectORPCError(
@@ -73,7 +65,7 @@ describe("sendSignal as guest (access token)", () => {
 
   it("overrides signal.from with the authenticated user id to prevent spoofing", async () => {
     const user = makeUser({ lobbyId: LOBBY_ID });
-    spyOn(userService, "getUserById").mockResolvedValue(user);
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(user.lobbyId);
     const publishSpy = spyOn(signalingPublisher, "publish").mockReturnValue(undefined);
 
     await call(
@@ -90,7 +82,7 @@ describe("sendSignal as guest (access token)", () => {
 
   it("passes the connection attempt's session through", async () => {
     const user = makeUser({ lobbyId: LOBBY_ID });
-    spyOn(userService, "getUserById").mockResolvedValue(user);
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(user.lobbyId);
     const publishSpy = spyOn(signalingPublisher, "publish").mockReturnValue(undefined);
 
     await call(
@@ -105,7 +97,7 @@ describe("sendSignal as guest (access token)", () => {
 
   it("rejects an oversized SDP", async () => {
     const user = makeUser({ lobbyId: LOBBY_ID });
-    spyOn(userService, "getUserById").mockResolvedValue(user);
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(user.lobbyId);
     const publishSpy = spyOn(signalingPublisher, "publish");
 
     await expectORPCError(

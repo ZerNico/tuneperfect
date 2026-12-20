@@ -2,7 +2,6 @@ import { createHmac, randomBytes } from "node:crypto";
 
 import { env } from "../config/env";
 import { lobbyService } from "../lobby/service";
-import { userService } from "../user/service";
 
 export interface TurnCredentials {
   username: string;
@@ -56,12 +55,8 @@ class WebRTCService {
   }
 
   private async mayRelay(principal: IceServerPrincipal) {
-    if (principal.type === "lobby") {
-      const lobby = await lobbyService.getLobbyById(principal.id);
-      return (lobby?.users.length ?? 0) > 0;
-    }
-    const user = await userService.getUserById(principal.id);
-    return !!user?.lobbyId;
+    if (principal.type === "lobby") return lobbyService.hasMembers(principal.id);
+    return !!(await lobbyService.getUserLobbyId(principal.id));
   }
 }
 

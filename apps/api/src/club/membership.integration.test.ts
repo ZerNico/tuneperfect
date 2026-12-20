@@ -1,24 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { expect, it } from "bun:test";
 
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-
-import { relations } from "../lib/db/relations";
+import { describePostgres } from "../../test/postgres";
 import { clubMembers, clubs, lobbies, users } from "../lib/db/schema";
 import { changeMembership } from "./membership";
 
-// Never use the application's POSTGRES_URL. CI supplies a disposable Postgres service.
-const url = process.env.TEST_POSTGRES_URL;
-
-describe.skipIf(!url)("club membership in PostgreSQL", () => {
-  if (!url) return;
-  if (new URL(url).pathname !== "/tuneperfect_test") throw new Error("Expected a disposable tuneperfect_test database");
-  const client = new SQL(url);
-  const db = drizzle({ client, relations });
-  beforeAll(async () => migrate(db, { migrationsFolder: "drizzle" }));
-  afterAll(async () => client.close());
-
+describePostgres("club membership in PostgreSQL", (db) => {
   async function setup() {
     const clubId = crypto.randomUUID();
     const owner = crypto.randomUUID();

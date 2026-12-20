@@ -6,7 +6,6 @@ import { call } from "@orpc/server";
 import { authedContext, expectORPCError, lobbyContext, makeUser } from "../../test/helpers";
 import { env } from "../config/env";
 import { lobbyService } from "../lobby/service";
-import { userService } from "../user/service";
 import { webrtcRouter } from "./router";
 
 const anonymous = { cookies: new Bun.CookieMap(), headers: new Headers(), resHeaders: new Headers() };
@@ -18,16 +17,9 @@ const original = {
 
 const member = makeUser({ lobbyId: "LOBBY123" });
 
-/** By default: lobby LOBBY123 exists with one signed-in phone in it, and every user is in it. */
-function stubLobby(users: { id: string }[] = [{ id: member.id }]) {
-  return spyOn(lobbyService, "getLobbyById").mockImplementation(async (id) =>
-    id === "LOBBY123" ? ({ id, users } as unknown as Awaited<ReturnType<typeof lobbyService.getLobbyById>>) : undefined,
-  );
-}
-
 beforeEach(() => {
-  stubLobby();
-  spyOn(userService, "getUserById").mockImplementation(async (id) => makeUser({ id, lobbyId: "LOBBY123" }));
+  spyOn(lobbyService, "hasMembers").mockImplementation(async (id) => id === "LOBBY123");
+  spyOn(lobbyService, "getUserLobbyId").mockResolvedValue("LOBBY123");
 });
 
 afterEach(() => {
@@ -85,7 +77,7 @@ describe("getIceServers", () => {
 
   it("only gives a game TURN once a signed-in phone joined its lobby", async () => {
     const stun = [{ urls: env.STUN_URL }];
-    stubLobby([]);
+    spyOn(lobbyService, "hasMembers").mockResolvedValue(false);
     expect(await call(webrtcRouter.getIceServers, undefined, { context: await lobbyContext("LOBBY123") })).toEqual(
       stun,
     );
@@ -95,7 +87,7 @@ describe("getIceServers", () => {
 
   it("only gives a phone TURN while it's in a lobby", async () => {
     const outsider = makeUser({ lobbyId: null });
-    spyOn(userService, "getUserById").mockResolvedValue(outsider);
+    spyOn(lobbyService, "getUserLobbyId").mockResolvedValue(null);
     expect(await call(webrtcRouter.getIceServers, undefined, { context: await authedContext(outsider) })).toEqual([
       { urls: env.STUN_URL },
     ]);

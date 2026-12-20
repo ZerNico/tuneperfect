@@ -3,7 +3,6 @@ import * as v from "valibot";
 
 import { requireUser } from "../auth/middleware";
 import { base } from "../base";
-import { userService } from "../user/service";
 import { requireLobby, requireLobbyOrUser } from "./middleware";
 import { lobbyService } from "./service";
 
@@ -40,32 +39,10 @@ export const lobbyRouter = os.prefix("/lobbies").router({
       },
     })
     .handler(async ({ context, errors }) => {
-      if (context.payload.type === "lobby") {
-        const lobby = await lobbyService.getLobbyById(context.payload.sub);
-
-        if (!lobby) {
-          throw errors.NOT_FOUND({
-            message: "Lobby not found",
-          });
-        }
-
-        return lobby;
-      }
-
-      const user = await userService.getUserById(context.payload.sub);
-      if (!user || !user.lobbyId) {
-        throw errors.NOT_FOUND({
-          message: "Lobby not found",
-        });
-      }
-
-      const lobby = await lobbyService.getLobbyById(user.lobbyId);
-      if (!lobby) {
-        throw errors.NOT_FOUND({
-          message: "Lobby not found",
-        });
-      }
-
+      const id =
+        context.payload.type === "lobby" ? context.payload.sub : await lobbyService.getUserLobbyId(context.payload.sub);
+      const lobby = id ? await lobbyService.getLobbyById(id) : undefined;
+      if (!lobby) throw errors.NOT_FOUND({ message: "Lobby not found" });
       return lobby;
     }),
 
@@ -88,15 +65,13 @@ export const lobbyRouter = os.prefix("/lobbies").router({
       }),
     )
     .handler(async ({ context, errors, input }) => {
-      const lobby = await lobbyService.getLobbyById(input.lobbyId);
-
-      if (!lobby) {
+      if (!(await lobbyService.exists(input.lobbyId))) {
         throw errors.NOT_FOUND({
           message: "Lobby not found",
         });
       }
 
-      await lobbyService.joinLobby(lobby.id, context.payload.sub);
+      await lobbyService.joinLobby(input.lobbyId, context.payload.sub);
     }),
 
   leaveLobby: base.use(requireLobbyOrUser).handler(async ({ context }) => {
@@ -128,17 +103,9 @@ export const lobbyRouter = os.prefix("/lobbies").router({
     })
     .input(v.object({ clubId: v.nullable(v.pipe(v.string(), v.uuid())) }))
     .handler(async ({ context, errors, input }) => {
-      if (input.clubId !== null) {
-        const availableClubs = await lobbyService.getAvailableClubsForLobby(context.payload.sub);
-
-        if (!availableClubs.some((club) => club.id === input.clubId)) {
-          throw errors.FORBIDDEN({
-            message: "Club is not available for this lobby",
-          });
-        }
-      }
-
-      return await lobbyService.updateLobbySelectedClub(context.payload.sub, input.clubId);
+      const lobby = await lobbyService.updateLobbySelectedClub(context.payload.sub, input.clubId);
+      if (!lobby && input.clubId !== null) throw errors.FORBIDDEN({ message: "Club is not available for this lobby" });
+      return lobby;
     }),
 
   getAvailableClubs: base.use(requireLobby).handler(async ({ context }) => {

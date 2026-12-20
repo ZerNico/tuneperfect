@@ -26,23 +26,14 @@ export const highscoreRouter = os.prefix("/highscores").router({
       },
     })
     .handler(async ({ context, input, errors }) => {
-      const lobby = await lobbyService.getLobbyById(context.payload.sub);
-
-      if (!lobby) {
-        throw errors.NOT_FOUND({
-          message: "Lobby not found",
-        });
+      const lobbyId = context.payload.sub;
+      if ((await lobbyService.getUserLobbyId(input.userId)) !== lobbyId) {
+        // Only a rejected submission needs to distinguish an expired lobby from a player who left.
+        if (!(await lobbyService.exists(lobbyId))) throw errors.NOT_FOUND({ message: "Lobby not found" });
+        throw errors.UNAUTHORIZED({ message: "User not in lobby" });
       }
 
-      const user = lobby.users.find((user) => user.id === input.userId);
-
-      if (!user) {
-        throw errors.UNAUTHORIZED({
-          message: "User not in lobby",
-        });
-      }
-
-      await highscoreService.setHighscore(input.hash, user.id, input.score, input.difficulty);
+      await highscoreService.setHighscore(input.hash, input.userId, input.score, input.difficulty);
     }),
 
   getHighscores: base
