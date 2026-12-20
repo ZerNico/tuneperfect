@@ -115,9 +115,18 @@ describe("updateClub", () => {
 });
 
 describe("invite", () => {
+  it.each(["USER_NOT_FOUND", "ALREADY_MEMBER", "ALREADY_INVITED"] as const)("reports %s", async (code) => {
+    const { owner } = makeClub();
+    spyOn(clubService, "inviteUserToClub").mockResolvedValue(code);
+    await expectORPCError(
+      call(clubRouter.invite, { clubId: CLUB_ID, username: "newbie" }, { context: await authedContext(owner) }),
+      code,
+    );
+  });
+
   it.each<["owner" | "admin"]>([["owner"], ["admin"]])("allows the %s to invite", async (role) => {
     const actors = makeClub();
-    const inviteSpy = spyOn(clubService, "inviteUserToClub").mockResolvedValue();
+    const inviteSpy = spyOn(clubService, "inviteUserToClub").mockResolvedValue(undefined);
 
     await call(
       clubRouter.invite,

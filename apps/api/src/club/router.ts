@@ -108,21 +108,14 @@ export const clubRouter = os.prefix("/clubs").router({
         throw errors.FORBIDDEN({ message: "You don't have permission to invite users to this club" });
       }
 
-      try {
-        await clubService.inviteUserToClub(input.clubId, context.payload.sub, input.username);
-      } catch (error) {
-        if (error instanceof Error) {
-          if (error.message === "User not found") {
-            throw errors.USER_NOT_FOUND({ message: "User not found" });
-          }
-          if (error.message === "User is already a member of this club") {
-            throw errors.ALREADY_MEMBER({ message: "User is already a member of this club" });
-          }
-          if (error.message === "User has a pending invite for this club") {
-            throw errors.ALREADY_INVITED({ message: "User has a pending invite for this club" });
-          }
-        }
-        throw error;
+      const failure = await clubService.inviteUserToClub(input.clubId, context.payload.sub, input.username);
+      if (failure) {
+        const messages = {
+          USER_NOT_FOUND: "User not found",
+          ALREADY_MEMBER: "User is already a member of this club",
+          ALREADY_INVITED: "User has a pending invite for this club",
+        };
+        throw errors[failure]({ message: messages[failure] });
       }
     }),
 
@@ -139,13 +132,8 @@ export const clubRouter = os.prefix("/clubs").router({
       },
     })
     .handler(async ({ context, errors, input }) => {
-      try {
-        await clubService.acceptInvite(input.clubId, context.payload.sub);
-      } catch (error) {
-        if (error instanceof Error && error.message === "Invite not found") {
-          throw errors.NOT_FOUND({ message: "Invite not found" });
-        }
-        throw error;
+      if (!(await clubService.acceptInvite(input.clubId, context.payload.sub))) {
+        throw errors.NOT_FOUND({ message: "Invite not found" });
       }
     }),
 
