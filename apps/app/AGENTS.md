@@ -32,11 +32,14 @@ src/
 ├── lib/
 │   ├── webrtc/           # WebRTC guest connection logic
 │   └── utils/            # Utility functions (error, try-catch)
-├── routes/               # TanStack file-based routes
+├── routes/               # TanStack file-based routes, guards, loaders and search validation
+├── screens/              # Default-exported screen for each route, at the same relative path
 └── stores/               # Reactive stores (connection)
 ```
 
 ### Route layout groups
+
+Keep route modules thin so screen edits hot-reload independently. Screens use `getRouteApi("/path")` for typed search and params, never an import from `routes/`. Layouts that only render an outlet can use `component: Outlet` directly.
 
 Routes use TanStack Router layout prefixes:
 
@@ -136,7 +139,7 @@ Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it be
 ```bash
 rg -n "export default function\|export function" src/components/   # find components
 rg -n "createFileRoute\|createRoute" src/routes/                   # find routes
-rg -n "client\." src/routes/                                        # find API calls in routes
+rg -n "client\." src/routes/ src/screens/                           # find API calls in guards and screens
 rg -n "t\(" src/                                                    # find i18n usage
 rg -n "export const use" src/hooks/                                # find hooks
 ```
