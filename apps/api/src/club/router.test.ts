@@ -8,7 +8,10 @@ import type { User } from "../types";
 import { clubRouter } from "./router";
 import { clubService } from "./service";
 
+// The preload already mocks transaction. Spying on that mock would replace its implementation across files.
+const transaction = db.transaction;
 afterEach(() => {
+  db.transaction = transaction;
   mock.restore();
 });
 
@@ -173,7 +176,7 @@ function setupMembership() {
       return query;
     },
   };
-  spyOn(db, "transaction").mockImplementation(async (run) => run(tx as never));
+  db.transaction = async (run) => run(tx as never);
   return { ...actors, writes };
 }
 
