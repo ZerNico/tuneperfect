@@ -26,6 +26,7 @@
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",
+    "@orpc/standard-server-peer": "catalog:",
     "@orpc/tanstack-query": "catalog:",
     "@solid-primitives/event-listener": "catalog:",
     "@solid-primitives/i18n": "catalog:",

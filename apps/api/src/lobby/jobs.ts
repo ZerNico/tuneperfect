@@ -27,7 +27,7 @@ export function setupLobbyCleanupJob() {
     }
   });
 
-  logger.info(`Lobby cleanup job scheduled: ${job.nextRun()}`);
+  logger.info(`Lobby cleanup job scheduled: ${String(job.nextRun())}`);
 
   return job;
 }

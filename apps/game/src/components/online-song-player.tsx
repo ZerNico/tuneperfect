@@ -165,7 +165,7 @@ class RemoteYTPlayer {
               player.reportFailure(data.code as number);
             } else {
               cleanup();
-              reject(new Error(`YouTube player error ${data.code} for video ${videoId}`));
+              reject(new Error(`YouTube player error ${String(data.code)} for video ${videoId}`));
             }
             break;
           }

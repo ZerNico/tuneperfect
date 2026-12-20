@@ -13,7 +13,7 @@ export default defineConfig({
   env: cloudflare.env,
   options: { typeAware: true, typeCheck: false }, // tsc runs separately, with the native addon's declarations
   plugins: ["eslint", "typescript", "unicorn", "oxc", "jsx-a11y", "import", "promise", "vitest"],
-  categories: cloudflare.categories,
+  categories: { correctness: "warn", suspicious: "warn" },
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
     ".claude/**",
@@ -53,6 +53,22 @@ export default defineConfig({
     "prefer-const": ["error", { ignoreReadBeforeAssign: true }],
     "no-promise-executor-return": "off",
     "array-callback-return": ["error", { allowImplicit: true }],
+
+    // Keep the previous correctness and suspicious checks. The new plugins otherwise impose
+    // conventions on Vite imports, test mocks and callbacks that aren't part of the preset.
+    "import/default": "off",
+    "import/no-unassigned-import": "off",
+    "import/no-named-as-default": "off",
+    "import/no-named-as-default-member": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "promise/always-return": "off",
+    "promise/no-callback-in-promise": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-meaningless-void-operator": "off", // explicit tracked reads in Solid
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/no-unnecessary-type-arguments": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
 
     // The native and RPC boundaries still need a separate unsafe-assertion pass.
     "typescript/no-non-null-assertion": "off",

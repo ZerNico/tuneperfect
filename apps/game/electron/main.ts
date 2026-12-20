@@ -164,6 +164,7 @@ async function start() {
   });
   listenForRpc(rpc, appOrigin, (id) => {
     const contents = webContents.fromId(id);
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- Electron returns its own BrowserWindow instance.
     return contents ? BrowserWindow.fromWebContents(contents) : null;
   });
 

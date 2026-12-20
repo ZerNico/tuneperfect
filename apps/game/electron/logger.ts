@@ -6,10 +6,8 @@ import { PRODUCT_NAME } from "./identity";
 /** Once the log grows past this, it moves to `<name>.log.old` and a new one starts. */
 const MAX_FILE_SIZE = 1_000_000;
 
-export type LogLevel = "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE";
-
 export interface Logger {
-  write(level: LogLevel | string, target: string, message: string): void;
+  write(level: string, target: string, message: string): void;
   /** Resolves once everything written so far has reached the file. */
   flush(): Promise<void>;
 }

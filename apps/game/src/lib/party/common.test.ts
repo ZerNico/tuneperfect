@@ -53,6 +53,7 @@ describe("USDB duels", () => {
     const scores = [1, 0].map((normal) => ({ normal, golden: 0, bonus: 0 }));
     const result = readDuelResult({ song: { song, players, mode: "single", length: "full" }, scores, stats: [] });
     expect(result).toMatchObject({ kind: "scored", song, players: [local, online] });
-    if (result.kind === "scored") expect(result.scores[0]).toBeGreaterThan(result.scores[1]);
+    if (result.kind !== "scored") throw new Error("Expected a scored duel");
+    expect(result.scores[0]).toBeGreaterThan(result.scores[1]);
   });
 });

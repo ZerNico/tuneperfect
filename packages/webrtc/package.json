@@ -20,7 +20,7 @@
     "@orpc/server": "catalog:",
     "@orpc/shared": "^1.17.3",
     "@orpc/standard-server": "^1.17.3",
-    "@orpc/standard-server-peer": "^1.17.3",
+    "@orpc/standard-server-peer": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {

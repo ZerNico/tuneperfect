@@ -45,7 +45,7 @@ export function setupClubCleanupJob() {
     }
   });
 
-  logger.info(`Club cleanup job scheduled: ${job.nextRun()}`);
+  logger.info(`Club cleanup job scheduled: ${String(job.nextRun())}`);
 
   return job;
 }

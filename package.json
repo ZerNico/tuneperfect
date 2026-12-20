@@ -12,6 +12,7 @@
       "@orpc/client": "^1.17.3",
       "@orpc/contract": "^1.17.3",
       "@orpc/server": "^1.17.3",
+      "@orpc/standard-server-peer": "^1.17.3",
       "@orpc/tanstack-query": "^1.17.3",
       "@solid-primitives/event-listener": "^3.0.0",
       "@solid-primitives/i18n": "^3.0.1",

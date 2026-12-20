@@ -42,7 +42,7 @@ export function setupTokenCleanupJob() {
     }
   });
 
-  logger.info(`Token cleanup job scheduled: ${job.nextRun()}`);
+  logger.info(`Token cleanup job scheduled: ${String(job.nextRun())}`);
 
   return job;
 }
