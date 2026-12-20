@@ -474,42 +474,6 @@ fn next_catalog_page(start: u32, limit: u32, rows: u32) -> Result<Option<(u32, u
     Ok((start == 0 || rows == limit).then_some((start + rows, rows)))
 }
 
-#[cfg(test)]
-mod catalog_tests {
-    use super::*;
-
-    #[test]
-    fn full_sync_follows_actual_offsets_with_and_without_a_server_cap() {
-        for (cap, expected_requests) in [(500, 55), (100, 271), (250, 109)] {
-            let mut page = Some((0, FULL_PAGE_SIZE));
-            let mut fetched = 0;
-            let mut requests = 0;
-            while let Some((start, limit)) = page {
-                assert_eq!(start, fetched);
-                let rows = limit.min(cap).min(27_000 - start);
-                page = next_catalog_page(start, limit, rows).unwrap();
-                fetched += rows;
-                requests += 1;
-            }
-            assert_eq!(fetched, 27_000);
-            assert_eq!(requests, expected_requests);
-        }
-    }
-
-    #[test]
-    fn unsupported_limit_falls_back_once_and_never_accepts_an_empty_catalog() {
-        for rows in [0, 10, 50] {
-            assert_eq!(
-                next_catalog_page(0, FULL_PAGE_SIZE, rows).unwrap(),
-                Some((0, 100))
-            );
-        }
-        assert!(next_catalog_page(0, 100, 0).is_err());
-        assert_eq!(next_catalog_page(500, FULL_PAGE_SIZE, 37).unwrap(), None);
-        assert!(next_catalog_page(MAX_SONG_ID, 100, 1).is_err());
-    }
-}
-
 fn session_expired() -> AppError {
     AppError::UsdbError("Session expired, please log in again".to_string())
 }
@@ -584,4 +548,40 @@ fn parse_ultrastar_txt_relaxed(content: &str) -> Result<crate::ultrastar::song::
     }
 
     parse_ultrastar_txt(&modified_content)
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn full_sync_follows_actual_offsets_with_and_without_a_server_cap() {
+        for (cap, expected_requests) in [(500, 55), (100, 271), (250, 109)] {
+            let mut page = Some((0, FULL_PAGE_SIZE));
+            let mut fetched = 0;
+            let mut requests = 0;
+            while let Some((start, limit)) = page {
+                assert_eq!(start, fetched);
+                let rows = limit.min(cap).min(27_000 - start);
+                page = next_catalog_page(start, limit, rows).unwrap();
+                fetched += rows;
+                requests += 1;
+            }
+            assert_eq!(fetched, 27_000);
+            assert_eq!(requests, expected_requests);
+        }
+    }
+
+    #[test]
+    fn unsupported_limit_falls_back_once_and_never_accepts_an_empty_catalog() {
+        for rows in [0, 10, 50] {
+            assert_eq!(
+                next_catalog_page(0, FULL_PAGE_SIZE, rows).unwrap(),
+                Some((0, 100))
+            );
+        }
+        assert!(next_catalog_page(0, 100, 0).is_err());
+        assert_eq!(next_catalog_page(500, FULL_PAGE_SIZE, 37).unwrap(), None);
+        assert!(next_catalog_page(MAX_SONG_ID, 100, 1).is_err());
+    }
 }

@@ -16,7 +16,7 @@ static YT_URL_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
         (?:youtube\.com/|youtube-nocookie\.com/|youtu\.be/)
         \S*(?:/|%3D|v=|vi=)
         ([0-9A-Za-z_-]{11})
-        (?:[%#?&]|$)
+        (?:[%\#?&]|$)
     ",
     )
     .unwrap()
@@ -211,4 +211,27 @@ fn decode_meta_tag_value(value: &str) -> String {
 
 fn get_td_text(element: &scraper::ElementRef) -> String {
     element.text().collect::<String>().trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::video_resource_to_youtube_id;
+
+    #[test]
+    fn reads_youtube_ids_from_video_resources() {
+        for resource in [
+            "Abc_123-xyz",
+            "https://youtu.be/Abc_123-xyz?t=15",
+            "www.youtube.com/watch?v=Abc_123-xyz#t=15",
+            "https://youtube.com/watch?v=Abc_123-xyz&list=123",
+            "https://www.youtube-nocookie.com/embed/Abc_123-xyz",
+        ] {
+            assert_eq!(
+                video_resource_to_youtube_id(resource).as_deref(),
+                Some("Abc_123-xyz"),
+                "{resource}"
+            );
+        }
+        assert_eq!(video_resource_to_youtube_id("https://youtu.be/short"), None);
+    }
 }
