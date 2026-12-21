@@ -1,0 +1,22 @@
+{
+  "name": "@tuneperfect/solid",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./crop": "./src/crop.ts",
+    "./virtual": "./src/virtual.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/virtual-core": "catalog:",
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "@tuneperfect/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

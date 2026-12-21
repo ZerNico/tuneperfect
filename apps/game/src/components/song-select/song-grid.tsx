@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
+import { createElementVirtualizer } from "@tuneperfect/solid/virtual";
 import { type Accessor, createEffect, createMemo, createSignal, For, onCleanup, onSettled, untrack } from "solid-js";
 
 import { useNavigation } from "~/hooks/navigation";
 import { type ClassValue, cn } from "~/lib/cn";
-import { createElementVirtualizer } from "~/lib/virtual";
 
 import { pageIndex } from "./selection";
 

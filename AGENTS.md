@@ -60,6 +60,7 @@ Local dev uses Caddy as reverse proxy with mkcert TLS:
 | Package           | Purpose                                      | AGENTS.md                                              |
 | ----------------- | -------------------------------------------- | ------------------------------------------------------ |
 | `packages/webrtc` | WebRTC connection utilities & oRPC contracts | [packages/webrtc/AGENTS.md](packages/webrtc/AGENTS.md) |
+| `packages/solid`  | Shared Solid 2 crop and virtualizer helpers  | [packages/solid/AGENTS.md](packages/solid/AGENTS.md)   |
 | `packages/email`  | React Email templates                        | [packages/email/AGENTS.md](packages/email/AGENTS.md)   |
 | `packages/pitch`  | Pitch analysis (Rust, native + WebAssembly)  | [packages/pitch/AGENTS.md](packages/pitch/AGENTS.md)   |
 | `packages/cli`    | Dev CLI (Clerc) — starts Caddy + turbo       | [packages/cli/AGENTS.md](packages/cli/AGENTS.md)       |

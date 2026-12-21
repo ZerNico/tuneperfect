@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createCrop, createDecodedImage } from "@tuneperfect/solid/crop";
 import IconMinus from "~icons/ph/minus-bold";
 import IconPlus from "~icons/ph/plus-bold";
 
@@ -15,12 +15,6 @@ interface ImageCropProps {
   class?: string;
 }
 
-interface CropState {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-}
-
 /** The gesture in progress. Not reactive: only the crop it produces is drawn. */
 type Gesture =
   | { type: "none" }
@@ -35,29 +29,8 @@ export default function ImageCrop(props: ImageCropProps) {
   const canvasSize = () => props.resolution ?? 1024;
   let canvasRef: HTMLCanvasElement | undefined;
 
-  /** The decoded picture: everything below waits for it. */
-  const image = createMemo(async () => {
-    const img = new Image();
-    img.src = props.imageUrl;
-    await img.decode();
-    return img;
-  });
-
-  const getMinimumScale = () => {
-    const img = image();
-    return Math.max(canvasSize() / img.naturalWidth, canvasSize() / img.naturalHeight);
-  };
-
-  /** Starts centred and filling the square, and again for every new picture; then follows zoom and drag. */
-  const [cropState, setCropState] = createSignal<CropState>(() => {
-    const img = image();
-    const scale = getMinimumScale();
-    return {
-      scale,
-      offsetX: (canvasSize() - img.naturalWidth * scale) / 2,
-      offsetY: (canvasSize() - img.naturalHeight * scale) / 2,
-    };
-  });
+  const image = createDecodedImage(() => props.imageUrl);
+  const crop = createCrop(image, canvasSize, () => canvasRef);
   let gesture: Gesture = { type: "none" };
 
   const getDisplayRatio = () => {
@@ -65,52 +38,9 @@ export default function ImageCrop(props: ImageCropProps) {
     return canvasSize() / canvasRef.getBoundingClientRect().width;
   };
 
-  const constrainMovement = (offsetX: number, offsetY: number, scale: number) => {
-    const imageWidth = image().naturalWidth * scale;
-    const imageHeight = image().naturalHeight * scale;
-    const minX = canvasSize() - imageWidth;
-    const maxX = 0;
-    const minY = canvasSize() - imageHeight;
-    const maxY = 0;
-
-    return {
-      offsetX: Math.max(minX, Math.min(maxX, offsetX)),
-      offsetY: Math.max(minY, Math.min(maxY, offsetY)),
-    };
-  };
-
-  const applyZoom = (newScale: number, centerX?: number, centerY?: number) => {
-    setCropState((prev) => {
-      const constrainedScale = Math.max(getMinimumScale(), Math.min(5, newScale));
-
-      let newOffsetX = prev.offsetX;
-      let newOffsetY = prev.offsetY;
-
-      if (centerX !== undefined && centerY !== undefined) {
-        const ratio = getDisplayRatio();
-        const canvasCenterX = centerX * ratio;
-        const canvasCenterY = centerY * ratio;
-
-        const imagePointX = (canvasCenterX - prev.offsetX) / prev.scale;
-        const imagePointY = (canvasCenterY - prev.offsetY) / prev.scale;
-
-        newOffsetX = canvasCenterX - imagePointX * constrainedScale;
-        newOffsetY = canvasCenterY - imagePointY * constrainedScale;
-      }
-
-      const constrained = constrainMovement(newOffsetX, newOffsetY, constrainedScale);
-      return { ...prev, scale: constrainedScale, ...constrained };
-    });
-  };
-
-  const applyDrag = (deltaX: number, deltaY: number) => {
-    setCropState((prev) => {
-      const ratio = getDisplayRatio();
-      const newOffsetX = prev.offsetX + deltaX * ratio;
-      const newOffsetY = prev.offsetY + deltaY * ratio;
-      const constrained = constrainMovement(newOffsetX, newOffsetY, prev.scale);
-      return { ...prev, ...constrained };
-    });
+  const applyZoom = (factor: number, x: number, y: number) => {
+    const ratio = getDisplayRatio();
+    crop.zoom(factor, x * ratio, y * ratio);
   };
 
   const getPointerPos = (event: PointerEvent | MouseEvent) => {
@@ -148,7 +78,8 @@ export default function ImageCrop(props: ImageCropProps) {
 
     event.preventDefault();
     const pointer = getPointerPos(event);
-    applyDrag(pointer.x - gesture.lastPointer.x, pointer.y - gesture.lastPointer.y);
+    const ratio = getDisplayRatio();
+    crop.pan((pointer.x - gesture.lastPointer.x) * ratio, (pointer.y - gesture.lastPointer.y) * ratio);
     gesture.lastPointer = pointer;
   };
 
@@ -174,7 +105,7 @@ export default function ImageCrop(props: ImageCropProps) {
 
     event.preventDefault();
     const scaleChange = gesture.lastPinch.distance ? pinchInfo.distance / gesture.lastPinch.distance : 1;
-    applyZoom(cropState().scale * scaleChange, pinchInfo.center.x, pinchInfo.center.y);
+    applyZoom(scaleChange, pinchInfo.center.x, pinchInfo.center.y);
     gesture.lastPinch = pinchInfo;
   };
 
@@ -189,67 +120,15 @@ export default function ImageCrop(props: ImageCropProps) {
     const rect = canvasRef.getBoundingClientRect();
     const mouseX = event.clientX - rect.left;
     const mouseY = event.clientY - rect.top;
-    handleZoom(event.deltaY < 0 ? 1 : -1, mouseX, mouseY);
+    applyZoom(Math.exp(event.deltaY < 0 ? 0.1 : -0.1), mouseX, mouseY);
   };
 
-  const handleZoomButtonClick = (direction: "in" | "out") => {
-    if (!canvasRef) return;
-    const currentScale = cropState().scale;
-    const newScale = direction === "in" ? currentScale * 1.25 : currentScale * 0.8;
-    const rect = canvasRef.getBoundingClientRect();
-    applyZoom(newScale, rect.width / 2, rect.height / 2);
-  };
+  const handleZoomButtonClick = (direction: "in" | "out") => crop.zoom(direction === "in" ? 1.25 : 0.8);
 
-  const drawImage = (img: HTMLImageElement, state: CropState) => {
-    const ctx = canvasRef?.getContext("2d");
-    if (!ctx) return;
-    const size = canvasSize();
-    ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(img, state.offsetX, state.offsetY, img.naturalWidth * state.scale, img.naturalHeight * state.scale);
-  };
-
-  const handleZoom = (direction: "in" | "out" | number, centerX?: number, centerY?: number) => {
-    const currentScale = cropState().scale;
-    let newScale: number;
-
-    if (typeof direction === "number") {
-      const zoom = Math.exp(direction * 0.1);
-      newScale = currentScale * zoom;
-    } else {
-      newScale = direction === "in" ? currentScale * 1.25 : currentScale * 0.8;
-    }
-
-    applyZoom(newScale, centerX, centerY);
-  };
-
-  const exportCroppedImage = async () => {
-    const cropCanvas = document.createElement("canvas");
-    cropCanvas.width = cropCanvas.height = 512;
-    const cropCtx = cropCanvas.getContext("2d");
-    if (!cropCtx) return;
-
-    const state = cropState();
-    const scaleRatio = 1 / state.scale;
-    const sourceX = -state.offsetX * scaleRatio;
-    const sourceY = -state.offsetY * scaleRatio;
-    const sourceSize = canvasSize() * scaleRatio;
-
-    cropCtx.drawImage(image(), sourceX, sourceY, sourceSize, sourceSize, 0, 0, 512, 512);
-
+  const exportCroppedImage = () => {
     const onCrop = props.onCrop;
-    cropCanvas.toBlob((blob) => blob && onCrop(blob), "image/webp", 1.0);
+    crop.exportCanvas(512)?.toBlob((blob) => blob && onCrop(blob), "image/webp", 1.0);
   };
-
-  // Every change to the crop shows right away: zoom, drag and the initial fit of a new picture.
-  createEffect(
-    () => ({ img: image(), state: cropState() }),
-    ({ img, state }) => {
-      drawImage(img, state);
-    },
-  );
-
-  const currentScale = createMemo(() => cropState().scale);
-  const minScale = createMemo(() => getMinimumScale());
 
   return (
     <div class={cn("flex flex-col gap-4", props.class)}>
@@ -284,7 +163,7 @@ export default function ImageCrop(props: ImageCropProps) {
               aria-label={t("imageCrop.zoomIn")}
               class="flex size-10 cursor-pointer items-center justify-center rounded-[10px] bg-black/60 text-lg backdrop-blur-sm transition-[scale,background-color,opacity] hover:bg-black/70 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               onClick={() => handleZoomButtonClick("in")}
-              disabled={currentScale() >= 5}
+              disabled={crop.scale() >= 5}
             >
               <IconPlus />
             </button>
@@ -293,7 +172,7 @@ export default function ImageCrop(props: ImageCropProps) {
               aria-label={t("imageCrop.zoomOut")}
               class="flex size-10 cursor-pointer items-center justify-center rounded-[10px] bg-black/60 text-lg backdrop-blur-sm transition-[scale,background-color,opacity] hover:bg-black/70 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               onClick={() => handleZoomButtonClick("out")}
-              disabled={currentScale() <= minScale()}
+              disabled={crop.scale() <= crop.minScale()}
             >
               <IconMinus />
             </button>

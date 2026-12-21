@@ -115,9 +115,8 @@ jobs:
         working-directory: packages/pitch
         run: (cd rust && cargo test) && bun run build && bun test
 
-      - name: Run companion microphone tests
-        working-directory: apps/app
-        run: bun run test
+      - name: Run companion and shared Solid tests
+        run: bun run test --filter=@tuneperfect/app --filter=@tuneperfect/solid
 
       - name: Check generated TypeScript types are up to date
         run: git diff --exit-code -- apps/game/src/lib/native/types.gen.ts

@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { createElementVirtualizer } from "@tuneperfect/solid/virtual";
 import { type Accessor, createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import IconCloud from "~icons/ph/cloud-fill";
 import IconMusic from "~icons/ph/music-notes-fill";
@@ -7,7 +8,6 @@ import { cn } from "~/lib/cn";
 import { effectsEnabled } from "~/lib/fx";
 import { t } from "~/lib/i18n";
 import type { LibraryEntry, SongRef } from "~/lib/library/types";
-import { createElementVirtualizer } from "~/lib/virtual";
 import { libraryStore } from "~/stores/library";
 
 /** Covers shown before load at once. Others wait a moment, so scrolling past doesn't request every one. */

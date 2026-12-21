@@ -443,6 +443,7 @@ const de = {
         changeAvatar: "Avatar ändern",
         removeAvatar: "Avatar entfernen",
         cropAvatar: "Avatar zuschneiden",
+        invalidImage: "Dieses Bild konnte nicht geöffnet werden.",
       },
       volume: {
         title: "Lautstärke",

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
+import { createWindowVirtualizer } from "@tuneperfect/solid/virtual";
 import type { GameClient, SongSummary } from "@tuneperfect/webrtc/contracts/game";
 import { createMemo, createSignal, For, Loading, onSettled, Show, snapshot, useContext } from "solid-js";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
@@ -15,7 +16,6 @@ import { useSongSearch } from "~/hooks/use-song-search";
 import { songsQueryOptions } from "~/lib/game-query";
 import { t } from "~/lib/i18n";
 import { LibraryContext } from "~/lib/library";
-import { createWindowVirtualizer } from "~/lib/virtual";
 
 type SortOption = "artist" | "title" | "year" | "newest";
 const SORT_OPTIONS: SortOption[] = ["artist", "title", "year", "newest"];
