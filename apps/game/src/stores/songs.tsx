@@ -9,7 +9,7 @@ import { applyFolderChanges, uniqueSongs, unpackGroups } from "~/lib/ultrastar/l
 import { createRescanScheduler } from "~/lib/ultrastar/rescan-scheduler";
 import type { LocalSong } from "~/lib/ultrastar/song";
 
-import { settings, updateSettings } from "./settings";
+import { settingsStore } from "./settings";
 
 const collator = new Intl.Collator();
 
@@ -39,7 +39,7 @@ function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
 }
 
 function createSongsStore() {
-  const paths = () => settings().songs.paths;
+  const paths = settingsStore.songPaths;
 
   // The songs of each loaded folder: a plain map, so imperative code always sees the latest state, plus a version
   // that tells reactive readers it changed. The song arrays are immutable, never proxied (it can be a huge library).
@@ -68,12 +68,8 @@ function createSongsStore() {
   const unloaded = (roots: Iterable<string>) =>
     [...roots].filter((root) => !library.has(root) && !parsingRoots.has(root));
 
-  const addSongPath = (path: string) => {
-    updateSettings("songs", "paths", (prev: string[]) => (prev.includes(path) ? prev : [...prev, path]));
-  };
-
   const removeSongPath = (path: string) => {
-    updateSettings("songs", "paths", (prev: string[]) => prev.filter((p: string) => p !== path));
+    settingsStore.removeSongPath(path);
     wantedRoots.delete(path);
     if (library.delete(path)) changed();
   };
@@ -219,7 +215,7 @@ function createSongsStore() {
       return wantedRoots.size > 0 || paths().length > 0;
     },
     localSongs,
-    addSongPath,
+    addSongPath: settingsStore.addSongPath,
     removeSongPath,
     updateLocalSongs,
     rescan,

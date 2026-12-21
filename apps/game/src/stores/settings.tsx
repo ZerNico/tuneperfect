@@ -1,6 +1,6 @@
 import { MIC_COLORS } from "~/lib/utils/color";
+import { createPersistentStore } from "~/lib/utils/store";
 
-import { createPersistentStore } from "../lib/utils/store";
 import { type SettingsStore, settingsStoreSchema } from "./settings-schema";
 
 export type { SettingsStore } from "./settings-schema";
@@ -39,12 +39,6 @@ const settingsStoreInstance = createPersistentStore({
   defaults: defaultSettings,
 });
 
-/** The settings (a reactive store). */
-export const settings = () => settingsStoreInstance.state;
-/** Replaces all settings. */
-export const setSettings = settingsStoreInstance.replace;
-/** @deprecated Path setter, use the `settingsStore` methods (or `settingsStore.update`) instead. */
-export const updateSettings = settingsStoreInstance.update;
 export const initializeSettings = settingsStoreInstance.initialize;
 
 export type Microphone = SettingsStore["microphones"][number];
@@ -115,8 +109,10 @@ function createSettingsStore() {
 
   const removeSongPath = (path: string) => {
     setState((draft) => {
-      const index = draft.songs.paths.indexOf(path);
-      if (index !== -1) draft.songs.paths.splice(index, 1);
+      const paths = draft.songs.paths;
+      for (let i = paths.length - 1; i >= 0; i--) {
+        if (paths[i] === path) paths.splice(i, 1);
+      }
     });
   };
 
