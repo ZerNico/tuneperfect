@@ -11,7 +11,7 @@ import {
   type FormState,
   functionalUpdate,
 } from "@tanstack/form-core";
-import { type Accessor, createRenderEffect, createSignal, type Element, onCleanup, onSettled, untrack } from "solid-js";
+import { type Accessor, createMemo, createRenderEffect, type Element, from, onSettled, untrack } from "solid-js";
 
 export { revalidateLogic } from "@tanstack/form-core";
 
@@ -21,12 +21,15 @@ type Source<T> = {
 };
 
 function useSelector<T, TSelected>(source: Source<T>, selector: (state: T) => TSelected): Accessor<TSelected> {
-  // Store listeners can fire while Solid is updating (e.g. `api.update` below), so this bridge signal opts into owned writes.
-  // Boxed, so a selected function isn't mistaken for a derived signal or an updater.
-  const [value, setValue] = createSignal({ current: selector(source.get()) }, { ownedWrite: true });
-  const { unsubscribe } = source.subscribe((state) => setValue({ current: selector(state) }));
-  onCleanup(unsubscribe);
-  return () => value().current;
+  return createMemo<TSelected>(
+    () =>
+      from<TSelected>((next) => {
+        next(selector(source.get()));
+        return source.subscribe((state) => next(selector(state)));
+      }),
+    // FieldApi keeps its identity when its underlying value or validation state changes.
+    { equals: false },
+  );
 }
 
 type AnyFormState<TFormData> = FormState<TFormData, any, any, any, any, any, any, any, any, any, any>;
@@ -61,9 +64,7 @@ export type SolidFieldApi<TFormData, TName extends DeepKeys<TFormData>> = FieldA
 
 function createField<TFormData, TName extends DeepKeys<TFormData>>(form: AnyFormApi<TFormData>, name: TName) {
   const api = new FieldApi({ form, name }) as SolidFieldApi<TFormData, TName>;
-  const [field, setField] = createSignal(api, { equals: false, ownedWrite: true });
-  const { unsubscribe } = api.store.subscribe(() => setField(api));
-  onCleanup(unsubscribe);
+  const field = useSelector(api.store, () => api);
   onSettled(() => api.mount());
   return field;
 }
