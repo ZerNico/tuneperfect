@@ -5,6 +5,9 @@ import { expect } from "@playwright/test";
 import { test, title } from "./game";
 
 test("sign in, restore the session, join the TV, queue a song and leave", async ({ page, game }) => {
+  // Include errors from the old document during reload and subscription teardown on leave.
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   // Only the Compose service created for this invocation. Authentication still goes through the real API.
   const email = "singer@example.invalid";
   execFileSync(
@@ -71,6 +74,72 @@ test("sign in, restore the session, join the TV, queue a song and leave", async 
   await page.getByRole("button", { name: "Leave lobby" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Leave lobby" }).click();
   await expect(lobbyCode).toBeVisible();
+
+  // A background session check may be refreshing cookies when the user signs out.
+  await page.goto("/edit-profile");
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+  await expect(signOut).toBeVisible();
+  await page.context().clearCookies({ name: "access_token" });
+  const release = Promise.withResolvers<void>();
+  const refresh = "**/rpc/auth/refreshToken";
+  await page.route(
+    refresh,
+    async (route) => {
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const [pending] = await Promise.all([
+    page.waitForRequest(refresh),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  try {
+    await signOut.click();
+  } finally {
+    release.resolve();
+  }
+  // Check only after both responses have had the chance to write their cookies.
+  expect((await pending.response())?.ok()).toBe(true);
+  await expect(page).toHaveURL(/\/sign-in/);
+  const cookies = await page.context().cookies();
+  expect(cookies.filter(({ name }) => name === "access_token" || name === "refresh_token")).toHaveLength(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test.describe("settings", () => {
+  test.use({ mode: "settings" });
+  test("discards unsaved edits, saves a draft and recovers from a broken avatar", async ({ game }) => {
+    const button = (name: string) => game.getByRole("button", { name, exact: true });
+    const master = game.getByRole("slider", { name: "Master Volume" });
+    await button("Settings").click();
+    await button("Volume").click();
+    await master.fill("35");
+    await game.keyboard.press("Escape");
+    await button("Volume").click();
+    await expect(master).toHaveValue("100");
+    await master.fill("65");
+    await button("Save").click();
+    await button("Volume").click();
+    await expect(master).toHaveValue("65");
+    await game.keyboard.press("Escape");
+
+    await button("Local Players").click();
+    await game.getByRole("button", { name: /Rehearsal Singer/ }).click();
+    await button("Change Avatar").click();
+    const error = game.getByText("This image could not be opened.");
+    await expect(error).toBeVisible();
+    await game.keyboard.press("Escape");
+    await expect(error).toBeHidden();
+    await button("Change Avatar").click();
+    await expect(game.getByLabel("Crop Avatar")).toBeVisible();
+    await game.keyboard.press("F7");
+    await game.keyboard.press("Enter");
+    await expect(button("Remove Avatar")).toBeVisible();
+    await expect(game.getByAltText("Rehearsal Singer")).toHaveJSProperty("naturalWidth", 256);
+  });
 });
 
 test.describe("saved scores", () => {

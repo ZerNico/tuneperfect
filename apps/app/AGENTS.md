@@ -76,7 +76,7 @@ Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it be
   `Key` → `<For keyed={(item) => item.id}>`, HTML attributes are lowercase (`maxlength`, `tabindex`) and `aria-*`
   take strings
 - **Dev diagnostics**: Solid 2 logs `[CODE]` warnings with repair guides in the console
-- `@tanstack/solid-virtual` has no Solid 2 version either: use `~/lib/virtual`
+- `@tanstack/solid-virtual` has no Solid 2 version either: use `@tuneperfect/solid/virtual`
 
 ### ui-sdk
 
@@ -105,7 +105,7 @@ Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it be
 ### Auth
 
 - Cookie-based JWT auth (httpOnly cookies set by API)
-- Auto token refresh on 401 via `ClientRetryPlugin` in `src/lib/orpc.ts`
+- `src/lib/session-client.ts` shares a refresh on `UNAUTHORIZED` via `ClientRetryPlugin`. Sign-in and sign-out wait for pending cookie writes and cancel previous requests. Temporary failures must not clear the session.
 - Session expiry dispatches `session:expired` custom event
 - Protected routes check session in layout route loaders
 

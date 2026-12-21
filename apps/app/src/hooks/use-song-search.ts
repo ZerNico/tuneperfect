@@ -1,6 +1,11 @@
-import type { SongSummary } from "@tuneperfect/webrtc/contracts/game";
+import {
+  type GameClient,
+  type QueueSong,
+  SEARCH_MAX_LENGTH,
+  type SongSummary,
+} from "@tuneperfect/webrtc/contracts/game";
 import MiniSearch from "minisearch";
-import { type Accessor, createEffect, createMemo, createSignal } from "solid-js";
+import { type Accessor, createMemo, from } from "solid-js";
 
 const SEARCH_FIELDS = ["title", "artist"] as const;
 
@@ -23,20 +28,18 @@ interface UseSongSearchOptions {
 
 /** The songs matching the search, best match first; `null` while there's nothing to search for. */
 export function useSongSearch(options: UseSongSearchOptions): Accessor<SongSummary[] | null> {
-  const [query, setQuery] = createSignal("");
-
-  // A newer query (or a library small enough not to wait) cancels the pending one.
-  createEffect(
-    () => ({ query: options.searchQuery().trim(), debounce: options.songs().length > DEBOUNCE_FROM }),
-    (next) => {
-      if (!next.debounce || !next.query) {
-        setQuery(next.query);
-        return;
-      }
-      const timer = setTimeout(() => setQuery(next.query), DEBOUNCE_MS);
+  const text = createMemo(() => options.searchQuery().trim());
+  const large = createMemo(() => options.songs().length > DEBOUNCE_FROM);
+  const query = createMemo<string>((previous) => {
+    const term = text();
+    if (!term || !large()) return term;
+    // Keep the last matches while typing. A newer term or smaller library closes this timer.
+    return from<string>((next) => {
+      next(previous ?? "");
+      const timer = setTimeout(() => next(term), DEBOUNCE_MS);
       return () => clearTimeout(timer);
-    },
-  );
+    });
+  });
 
   const index = createMemo(() => {
     const search = new MiniSearch<SongSummary>({
@@ -55,5 +58,25 @@ export function useSongSearch(options: UseSongSearchOptions): Accessor<SongSumma
     if (!current) return null;
     const ranked = index().search(current, { fuzzy: 0.2, prefix: true, combineWith: "AND" });
     return ranked.flatMap((result) => byHash().get(result.id) ?? []);
+  });
+}
+
+/** Legacy online search. Never display results from an old query or connection. */
+export function useOnlineSearch(client: Accessor<GameClient>, search: Accessor<string>) {
+  const text = createMemo(() => search().slice(0, SEARCH_MAX_LENGTH));
+  return createMemo<QueueSong[] | undefined>(() => {
+    const game = client();
+    const query = text();
+    return from<QueueSong[] | undefined>((next) => {
+      next(undefined);
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        void game.queue.search({ query }, { signal: controller.signal }).then(next, () => next([]));
+      }, 250);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    });
   });
 }

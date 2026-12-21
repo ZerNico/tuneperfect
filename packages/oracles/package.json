@@ -1,0 +1,19 @@
+{
+  "name": "@tuneperfect/oracles",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run packages/oracles",
+    "typecheck": "tsc --noEmit",
+    "gaps": "bun gaps.ts"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "0.0.7",
+    "@tuneperfect/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "fast-check": "4.11.1",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

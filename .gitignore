@@ -1,5 +1,6 @@
 .turbo
 .tmp
+/.oracle-gaps-*/
 .pnpm-store
 .DS_Store
 node_modules

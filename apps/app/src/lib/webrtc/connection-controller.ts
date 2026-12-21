@@ -163,6 +163,9 @@ export function createConnectionController(options: ConnectionOptions) {
     if (signal.aborted || !current.connection) return;
     // Older games answer a second offer with a brand-new connection, which this one can't use.
     if (!current.hostCanRestartIce) return fail(current, "Connection lost");
+    // The same peer can recover and disconnect again while this restart is in flight.
+    // Only the outage that started it may act on its result.
+    const outage = state;
     try {
       startTimeout(current, "ICE restart timed out");
       if (!current.listening) {
@@ -171,11 +174,11 @@ export function createConnectionController(options: ConnectionOptions) {
         void listen(current, stream);
       }
       const servers = await options.iceServers();
-      if (signal.aborted || state.phase === "connected") return;
+      if (state !== outage) return;
       current.connection.setIceServers(servers);
       await offer(current, true);
     } catch (error) {
-      fail(current, error instanceof Error ? error.message : "ICE restart failed");
+      if (state === outage) fail(current, error instanceof Error ? error.message : "ICE restart failed");
     }
   }
 

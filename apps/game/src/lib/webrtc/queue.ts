@@ -171,7 +171,7 @@ export function dispatchQueue(userId: string, action: QueueAction): ActResult {
     return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode, lineup));
   }
   if (action.type === "withdraw") return result(queueStore.review(action.id, false, userId));
-  const next = queueStore.next();
+  const next = queueStore.nextNow();
   if (action.type === "volunteer")
     return result(!!next && action.id === next.id && queueStore.volunteer(next, user, action.sing, action.voice));
   if (!canControl(userId)) return NOT_ALLOWED;
@@ -185,7 +185,7 @@ export function dispatchQueue(userId: string, action: QueueAction): ActResult {
     case "assign": {
       const item = queueStore.state().upcoming.find((row) => row.id === action.id);
       // A medley's songs are only ever next.
-      if (!item || (item.medley && item !== next)) return STALE;
+      if (!item || (item.medley && item.id !== next?.id)) return STALE;
       const player = queueStore.users().find((user) => singerId(user) === action.player);
       if (action.player !== null && !player) return STALE;
       return result(queueStore.assign(item, action.spot, player ? { player, voice: action.voice } : null, "phone"));

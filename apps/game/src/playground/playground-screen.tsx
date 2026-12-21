@@ -7,7 +7,7 @@ import { voiceCount } from "~/lib/ultrastar/song";
 import { isDuet } from "~/lib/utils/song";
 import { tryCatch } from "~/lib/utils/try-catch";
 import { type PlayerSelection, useRoundActions } from "~/stores/round";
-import { type Microphone, settingsStore, updateSettings } from "~/stores/settings";
+import { type Microphone, settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
 
 /** The playground's own memory of its singer input; only the playground reads it. */
@@ -52,7 +52,7 @@ export default function PlaygroundScreen() {
   });
 
   const view = () => settingsStore.general().singingView;
-  const updateView = (value: "classic" | "scrolling") => updateSettings("general", "singingView", value);
+  const updateView = (value: "classic" | "scrolling") => settingsStore.setGeneral("singingView", value);
   const updateSinger = (value: string) => {
     if (value) localStorage.setItem(SINGER_KEY, value);
     else localStorage.removeItem(SINGER_KEY);

@@ -26,8 +26,10 @@ interface BeatInfo {
 function beatInfos(voice: Voice | undefined) {
   const beats = new Map<number, BeatInfo>();
   for (const phrase of voice?.phrases ?? []) {
+    // A trailing zero-length syllable has no beat on which to finish the phrase.
+    const lastNote = phrase.notes.findLastIndex((note) => note.length > 0);
     for (const [noteIndex, note] of phrase.notes.entries()) {
-      const isLastNoteInPhrase = noteIndex === phrase.notes.length - 1;
+      const isLastNoteInPhrase = noteIndex === lastNote;
       for (let i = 0; i < note.length; i++) {
         const isLastInNote = i === note.length - 1;
         beats.set(note.startBeat + i, {

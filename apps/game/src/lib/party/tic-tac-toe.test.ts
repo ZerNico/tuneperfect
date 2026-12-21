@@ -115,6 +115,13 @@ describe("tic tac toe rules", () => {
     expect(refillBoard(failed, { source: "local", songs: [song("new")] }).replacedUnavailable).toBe(true);
   });
 
+  it("releases a contested cell on microphone failure without rerolling or changing the turn", () => {
+    const before = game();
+    const after = resolveDuel(contestCell(before, 4), { kind: "aborted" });
+    expect(after).toEqual(before);
+    expect(resolveDuel(after, scored(100, 0))).toBe(after);
+  });
+
   it("ignores a result without a contested cell", () => {
     const state = game();
     expect(resolveDuel(state, scored(1, 0))).toBe(state);

@@ -1,75 +1,18 @@
 import { WEBRTC_CONFIG } from "@tuneperfect/webrtc/utils";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { stream } from "~/test/stream";
-
-import { type ConnectionOptions, createConnectionController } from "./connection-controller";
-import type { GuestConnectionCallbacks } from "./guest-connection";
+import { setupConnection, tick } from "../../test/connection";
 
 const { connectionTimeout, reconnect } = WEBRTC_CONFIG;
-const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-function peer(callbacks: GuestConnectionCallbacks) {
-  const pc = { connectionState: "new" as RTCPeerConnectionState };
-  return {
-    callbacks,
-    change(status: RTCPeerConnectionState) {
-      pc.connectionState = status;
-      callbacks.onConnectionStateChange(status);
-    },
-    pc: pc as RTCPeerConnection,
-    gameRpcChannel: {} as RTCDataChannel,
-    gameControlChannel: {} as RTCDataChannel,
-    gameMicChannel: {} as RTCDataChannel,
-    createOffer: vi.fn(async () => "offer"),
-    setAnswer: vi.fn(async () => {}),
-    addIceCandidate: vi.fn(async () => {}),
-    setIceServers: vi.fn(),
-    close: vi.fn(callbacks.onChannelClose), // even a synchronous close must not trigger another reconnect
-  };
-}
-
 function setup() {
   vi.useFakeTimers();
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  const signals = stream<Parameters<ConnectionOptions["send"]>[0]>();
-  const send = vi.fn<ConnectionOptions["send"]>().mockResolvedValue(undefined);
-  const iceServers = Object.assign(
-    vi.fn(async (): Promise<RTCIceServer[]> => []),
-    { invalidate: vi.fn() },
-  );
-  const visible = vi.fn(() => true);
-  const onTrouble = vi.fn();
-  const onChange = vi.fn();
-  const peers: ReturnType<typeof peer>[] = [];
-  const controller = createConnectionController({
-    createPeer: (_, callbacks) => {
-      const next = peer(callbacks);
-      peers.push(next);
-      return next;
-    },
-    iceServers,
-    send,
-    subscribe: signals.open,
-    onChange,
-    visible,
-    onTrouble,
-  });
-  const connect = async () => {
-    controller.startConnection("alice");
-    await tick();
-    return peers.at(-1)!;
-  };
-  const answer = async (session?: string) => {
-    signals.push({ type: "answer", from: "game", to: "alice", sdp: "answer", session });
-    await tick();
-  };
-  return { controller, peers, signals, send, iceServers, visible, onTrouble, onChange, connect, answer };
+  return setupConnection();
 }
 
 it.each([true, false])("waits for both the peer and channel (channel first: %s)", async (channelFirst) => {
@@ -133,6 +76,25 @@ it("reopens signaling and restarts ICE on the same connection after a network ch
   first.change("connected");
   await tick(connectionTimeout);
   expect(controller.view().status).toBe("connected");
+});
+
+it("ignores a late restart failure after the same peer recovers", async () => {
+  const { controller, connect, answer, send, peers } = setup();
+  const first = await connect();
+  await answer(send.mock.calls[0]![0].session);
+  first.change("connected");
+  first.callbacks.onChannelOpen();
+  const restart = Promise.withResolvers<void>();
+  send.mockReturnValueOnce(restart.promise);
+  first.change("disconnected");
+  await tick(reconnect.disconnectedGrace);
+  expect(send).toHaveBeenCalledTimes(2);
+  first.change("connected");
+  restart.reject(new Error("Signaling went offline"));
+  await tick(connectionTimeout);
+  expect(controller.view().status).toBe("connected");
+  expect(peers).toHaveLength(1);
+  expect(first.close).not.toHaveBeenCalled();
 });
 
 it("gives legacy games time to recover, then reconnects instead of restarting ICE", async () => {

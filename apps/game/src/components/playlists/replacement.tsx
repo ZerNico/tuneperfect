@@ -1,4 +1,4 @@
-import { createSignal, onSettled, Show } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import IconSpinner from "~icons/ph/spinner-gap-bold";
 
 import Plate from "~/components/ui/plate";
@@ -42,27 +42,22 @@ function CheckVersion(props: {
   layer: number;
   resolve: (ref: SongRef | null) => void;
 }) {
-  const [state, setState] = createSignal<"checking" | "ready" | "failed">("checking");
   const back = () => props.resolve(null);
-  onSettled(() => {
-    let cancelled = false;
-    // load checks the returned chart ID, voices and playback source. No prefetch while searching.
-    void libraryStore.load(props.entry).then(
-      () => {
-        if (!cancelled) setState("ready");
-      },
-      () => {
-        if (!cancelled) setState("failed");
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  });
+  // Check only the chosen version. The shared download can outlive this dialog.
+  const checked = createMemo<boolean | null>(
+    () => {
+      const entry = props.entry;
+      return untrack(() => libraryStore.load(entry)).then(
+        () => true,
+        () => false,
+      );
+    },
+    { loadingValue: null },
+  );
   const valid = () => {
     const current = libraryStore.resolve(props.entry.ref);
     return (
-      state() === "ready" &&
+      checked() &&
       current &&
       libraryStore.playable(current) &&
       current.online?.usdbMtime === props.entry.online?.usdbMtime
@@ -91,10 +86,7 @@ function CheckVersion(props: {
         <SongLabel song={props.entry.ref} entry={props.entry} />
       </div>
       <div class="flex items-center gap-3 text-xl font-bold">
-        <Show
-          when={state() === "checking"}
-          fallback={valid() ? t("playlists.onlyHere") : t("playlists.invalidVersion")}
-        >
+        <Show when={checked() === null} fallback={valid() ? t("playlists.onlyHere") : t("playlists.invalidVersion")}>
           <IconSpinner class="animate-spin" />
           {t("playlists.checking")}
         </Show>

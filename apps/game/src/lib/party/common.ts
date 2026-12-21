@@ -70,6 +70,8 @@ export function buildDuelPlayers(a: User, b: User, mode: PartyMode): PlayerSelec
 type RoundResult = ReturnType<typeof roundStore.results>[number];
 
 export type DuelResult =
+  /** The round never started (e.g. the microphones failed). No scores or broken song. */
+  | { kind: "aborted" }
   /** The song couldn't be played (or the result is unusable): no winner, the song should be replaced. */
   | { kind: "failed"; song: Song | null }
   | { kind: "scored"; song: Song; players: [User, User]; scores: [number, number] };
@@ -101,7 +103,7 @@ export function takeDuelResult(returnTo: "/party/versus" | "/party/tic-tac-toe")
 
   const result = results.at(-1);
   roundStore.reset();
-  return result ? readDuelResult(result) : null;
+  return result ? readDuelResult(result) : { kind: "aborted" };
 }
 
 let takenResults: unknown;

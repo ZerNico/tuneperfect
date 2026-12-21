@@ -1,6 +1,6 @@
 import { Dynamic, type JSX } from "@solidjs/web";
 import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Repeat, onSettled, Show, untrack } from "solid-js";
 import IconOpen from "~icons/ph/caret-right-bold";
 import IconCheck from "~icons/ph/check-bold";
 import IconSource from "~icons/ph/playlist-fill";
@@ -240,13 +240,12 @@ export function PartySetupHints(props: { picking: boolean }) {
 
 /** A Tic Tac Toe board in the chosen size, dealt from the source's covers. */
 function BoardPreview(props: { size: number; songs: SongRef[] }) {
-  const cells = () => Array.from({ length: props.size * props.size }, (_, i) => i);
   return (
     <div
       class="grid aspect-square w-[24cqw] gap-[0.5cqw]"
       style={{ "grid-template-columns": `repeat(${props.size}, minmax(0, 1fr))` }}
     >
-      <For each={cells()}>
+      <Repeat count={props.size * props.size}>
         {(cell) => (
           <span class="aspect-square overflow-hidden rounded-[0.6cqw] bg-white/10 shadow-lg">
             <Show when={props.songs.length ? props.songs[cell % props.songs.length] : undefined}>
@@ -254,7 +253,7 @@ function BoardPreview(props: { size: number; songs: SongRef[] }) {
             </Show>
           </span>
         )}
-      </For>
+      </Repeat>
     </div>
   );
 }

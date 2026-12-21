@@ -438,6 +438,7 @@ const en = {
         changeAvatar: "Change Avatar",
         removeAvatar: "Remove Avatar",
         cropAvatar: "Crop Avatar",
+        invalidImage: "This image could not be opened.",
       },
       volume: {
         title: "Volume",

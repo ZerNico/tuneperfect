@@ -6,6 +6,7 @@ import {
   experimental_ClientPeerWithoutCodec as ClientPeerWithoutCodec,
   decodeResponseMessage,
   deserializeResponseMessage,
+  MessageType,
   serializeRequestMessage,
 } from "@orpc/standard-server-peer";
 
@@ -29,6 +30,9 @@ export class LinkDataChannelClient<T extends ClientContext> implements StandardL
 
     this.peer = new ClientPeerWithoutCodec(async (message) => {
       const [id, type, payload] = message;
+      // Teardown can abort a subscription between channel.close() and its close event.
+      // The peer is already disconnecting. Only the best-effort cancellation can be skipped.
+      if (type === MessageType.ABORT_SIGNAL && options.channel.readyState !== "open") return;
       const serialized = serializeRequestMessage(id, type, payload);
       postDataChannelMessage(options.channel, JSON.stringify(serialized));
     });

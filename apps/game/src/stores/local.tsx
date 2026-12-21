@@ -1,8 +1,7 @@
 import * as v from "valibot";
 
 import type { LocalUser } from "~/lib/types";
-
-import { createPersistentStore } from "../lib/utils/store";
+import { createPersistentStore } from "~/lib/utils/store";
 
 const difficultySchema = v.picklist(["easy", "medium", "hard"]);
 
@@ -79,10 +78,6 @@ const localStoreInstance = createPersistentStore({
 
 /** The local players and scores (a reactive store). */
 export const localSettings = () => localStoreInstance.state;
-/** Replaces the whole local store. */
-export const setLocalSettings = localStoreInstance.replace;
-/** @deprecated Path setter, use the `localStore` methods instead. */
-export const updateLocalSettings = localStoreInstance.update;
 export const initializeLocalSettings = localStoreInstance.initialize;
 
 function createLocalStore() {

@@ -11,17 +11,21 @@ export const singerId = (user: User) =>
 
 export function resolveLineup(lineup: Lineup, spots: Spot[], users: User[], voices: number) {
   const roster = new Map(users.map((user) => [singerId(user), user]));
-  const count = lineup.filter(Boolean).length;
+  // Resolve vacancies first. A departed player or a removed mic must not take a duet part.
+  const seated = lineup.map((slot, position) => {
+    if (!slot || spots[position]?.kind !== slot.kind || (slot.voice ?? 0) >= voices) return;
+    const player = roster.get(slot.id);
+    if (!player || (slot.kind === "phone" && !isApiUser(player))) return;
+    if (!isGuestUser(player)) roster.delete(slot.id);
+    return player;
+  });
+  const count = seated.filter(Boolean).length;
   let index = 0;
-  return lineup.map((slot, position): Singer | undefined => {
-    if (!slot) return;
-    const user = roster.get(slot.id);
-    const voice = slot.voice ?? defaultVoice(index, count, voices);
+  return seated.map((player, position): Singer | undefined => {
+    if (!player) return;
+    const voice = lineup[position]?.voice ?? defaultVoice(index, count, voices);
     index++;
-    if (!user || spots[position]?.kind !== slot.kind || (slot.kind === "phone" && !isApiUser(user)) || voice >= voices)
-      return;
-    if (!isGuestUser(user)) roster.delete(slot.id);
-    return { player: user, voice };
+    return { player, voice };
   });
 }
 

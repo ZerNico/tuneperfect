@@ -1,0 +1,5 @@
+{
+  "extends": "@tuneperfect/typescript-config/base.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": [] },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

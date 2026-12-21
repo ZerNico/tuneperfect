@@ -56,6 +56,7 @@ export function markSongFailed(state: State, song: Song): State {
  * is marked failed and a round nobody sang leaves the matchup in place, both get another song (no joker spent).
  */
 export function resolveDuel(state: State, result: DuelResult): State {
+  if (result.kind === "aborted") return state;
   if (result.kind === "failed") return result.song ? markSongFailed(state, result.song) : state;
 
   const { song, players, scores } = result;
@@ -75,4 +76,47 @@ export function resolveDuel(state: State, result: DuelResult): State {
   }
 
   return { ...played, rounds, spentJokers: [0, 0], matchups: state.matchups.slice(1) };
+}
+
+/** Unplayed songs first. A re-roll should change the song whenever possible. */
+export function songChoices(available: Song[], playedSongs: Song[], exclude?: Song | null): Song[] {
+  const played = new Set(playedSongs.map((song) => song.hash));
+  // Between rounds avoid an immediate repeat, even after the pool has cycled.
+  const previous = exclude ?? playedSongs.at(-1);
+  const others = available.filter((song) => song.hash !== previous?.hash);
+  const unplayed = others.filter((song) => !played.has(song.hash));
+  return unplayed.length > 0 ? unplayed : others.length > 0 ? others : available;
+}
+
+export interface Standing {
+  user: User;
+  wins: number;
+  played: number;
+  totalScore: number;
+  form: Round["result"][];
+  rank: number;
+}
+
+/** Players ranked by wins (a draw counts as a win), then total score; equal players share a rank. */
+export function calculateStandings(players: User[], rounds: Record<string, Round[]>): Standing[] {
+  const sorted = players
+    .map((user) => {
+      const played = rounds[user.id] ?? [];
+      return {
+        user,
+        wins: played.filter((round) => round.result !== "lose").length,
+        played: played.length,
+        totalScore: played.reduce((sum, round) => sum + round.score, 0),
+        form: played.map((round) => round.result),
+      };
+    })
+    .toSorted((a, b) => b.wins - a.wins || b.totalScore - a.totalScore);
+
+  let rank = 0;
+  return sorted.map((standing, index) => {
+    const previous = sorted[index - 1];
+    const tied = previous?.wins === standing.wins && previous.totalScore === standing.totalScore;
+    if (!tied) rank = index + 1;
+    return { ...standing, rank };
+  });
 }

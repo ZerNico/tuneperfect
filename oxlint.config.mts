@@ -1,6 +1,8 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+import { targets } from "./packages/oracles/gaps.ts";
+
 // Take Cloudflare's native correctness, TypeScript and promise rules, not React's model of JSX
 // or the preset's JS style plugins. Keep our own Unicorn defaults and Solid 2 checks.
 const rules = Object.fromEntries(
@@ -13,6 +15,7 @@ export default defineConfig({
   env: cloudflare.env,
   options: { typeAware: true, typeCheck: false }, // tsc runs separately, with the native addon's declarations
   plugins: ["eslint", "typescript", "unicorn", "oxc", "jsx-a11y", "import", "promise", "vitest"],
+  jsPlugins: [{ name: "oracle", specifier: "@tanstack/eslint-plugin-oracles" }],
   categories: { correctness: "warn", suspicious: "warn" },
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
@@ -82,6 +85,21 @@ export default defineConfig({
   },
   overrides: [
     ...(cloudflare.overrides ?? []),
+    // TanStack's oracle rules, except no-oracle-disable (needs ESLint's getInlineConfigNodes API).
+    {
+      files: ["packages/oracles/*.oracle.test.ts"],
+      rules: {
+        "oracle/no-disabled": "error",
+        "oracle/no-unit-test": "error",
+        "oracle/oracle-property-only": "error",
+        "oracle/pure-model": "error",
+        "oracle/replayable-seed": "error",
+      },
+    },
+    {
+      files: Object.values(targets).flat(),
+      rules: { "oracle/probe-form": "error" },
+    },
     {
       // The form adapter erases the unused validator slots of TanStack's generic form API.
       files: ["apps/app/src/lib/form.tsx"],

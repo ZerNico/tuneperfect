@@ -56,6 +56,8 @@ bun run lint .
 bun run format:check .
 ```
 
+`bun run test` includes [TanStack Oracles](packages/oracles/README.md). Independent models check library rescans, the queue, singer assignments, scoring, round lifecycle, live pitch timing, party modes, WebRTC recovery and session refresh. Mutation testing is opt-in.
+
 Oxlint uses the native TypeScript and promise rules from Cloudflare’s preset, with Solid-specific JSX checks instead of React rules. TypeScript compilation stays separate.
 
 Shared dependency versions live in the root Bun catalog. Use `catalog:` for those packages and `workspace:*` for local ones. The TypeScript defaults are in `packages/typescript-config`, with a separate Solid preset for the three frontends.

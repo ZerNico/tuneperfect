@@ -11,7 +11,7 @@ import { RPCLink } from "./rpc-link";
 
 /** Two ends of a data channel: what one sends, the other receives (on a later task, like the real one). */
 function channelPair() {
-  const end = () => new EventTarget() as EventTarget & { send: (data: unknown) => void };
+  const end = () => Object.assign(new EventTarget(), { readyState: "open", send: (_data: unknown) => {} });
   const a = end();
   const b = end();
   const wire = (from: typeof a, to: typeof b) => {
@@ -51,7 +51,7 @@ function setup() {
   const [phone, game] = channelPair();
   new RPCHandler(router).upgrade(game);
   const client = createORPCClient(new RPCLink({ channel: phone })) as ContractRouterClient<typeof contract>;
-  return { client, stopped };
+  return { client, stopped, phone, game };
 }
 
 describe("oRPC over a data channel", () => {
@@ -74,6 +74,31 @@ describe("oRPC over a data channel", () => {
     expect(first.value).toBe(0);
     expect(await client.echo("still here")).toBe("still here");
     await stream.return(undefined);
+  });
+
+  it("still rejects a new call when a closing channel cannot send it", async () => {
+    const { client, phone } = setup();
+    Object.assign(phone, {
+      readyState: "closing",
+      send: () => {
+        throw new DOMException("Channel closing", "InvalidStateError");
+      },
+    });
+    await expect(client.echo("hi")).rejects.toThrow("Channel closing");
+  });
+
+  it("does not send an abort after channel shutdown begins but before the close event", async () => {
+    const { client, phone, game } = setup();
+    const controller = new AbortController();
+    const stream = await client.forever(undefined, { signal: controller.signal });
+    await stream.next();
+    let sends = 0;
+    Object.assign(phone, { readyState: "closing", send: () => sends++ });
+    controller.abort();
+    await Promise.resolve();
+    phone.dispatchEvent(new Event("close"));
+    game.dispatchEvent(new Event("close"));
+    expect(sends).toBe(0);
   });
 
   it("stops the game's iterator when the phone stops listening", async () => {

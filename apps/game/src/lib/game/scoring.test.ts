@@ -133,6 +133,21 @@ describe("ScoringSession", () => {
     });
   });
 
+  it("finishes a phrase before a zero-length last syllable instead of carrying it into the next phrase", () => {
+    const { scoring, log } = session({
+      phrases: [
+        { disappearBeat: 2, notes: [note(0, 1), note(1, 0)] },
+        { disappearBeat: 4, notes: [note(2, 1)] },
+      ],
+    });
+    scoring.scoreBeat(0, hz(60));
+    expect(log.phrases).toEqual([{ rating: "perfect", bonus: true }]);
+    expect(log.score.bonus).toBe(1);
+    scoring.scoreBeat(2, -1);
+    expect(log.phrases[1]).toEqual({ rating: "boo", bonus: false });
+    expect(scoring.stats()).toMatchObject({ notesTotal: 2, phrasesTotal: 2, perfectPhrases: 1 });
+  });
+
   it("starts each note's count fresh when a seek skipped the last beat", () => {
     const { scoring, log } = session({ phrases: [{ disappearBeat: 8, notes: [note(0, 3), note(3, 1)] }] });
     scoring.scoreBeat(0, -1);

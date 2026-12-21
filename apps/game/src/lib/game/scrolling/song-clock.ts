@@ -15,40 +15,40 @@ export class SongClock {
   private playing = false;
   /** The span of `performance.now()` times the mapping holds for. */
   private from = Number.POSITIVE_INFINITY;
-  private until = Number.POSITIVE_INFINITY;
+  // A phone batch captured before a pause may arrive after playback has already resumed.
+  private readonly past: { from: number; until: number; offset: number }[] = [];
   /** Increases on every seek, and when playback first starts. */
   epoch = 0;
 
   /** The game loop's latest frame: song time `songMs` at `perfMs`. */
   frame(perfMs: number, songMs: number, playing: boolean) {
     if (!playing) {
-      if (this.playing) this.until = perfMs;
+      if (this.playing) this.past.push({ from: this.from, until: perfMs, offset: this.song - this.perf });
       this.playing = false;
       return;
     }
 
-    if (!this.playing) {
-      // Starting, or resuming: the song picks up where it paused unless it was moved meanwhile.
-      if (this.from === Number.POSITIVE_INFINITY || Math.abs(songMs - this.song) > SEEK_MS) this.epoch++;
-      this.from = perfMs;
-      this.until = Number.POSITIVE_INFINITY;
-    } else if (songMs === this.song) {
-      // A song time that didn't move (a stalled frame, or the song has ended) says nothing new:
-      // the song keeps running at real time from the last one that did.
-      return;
-    } else if (Math.abs(songMs - (this.song + (perfMs - this.perf))) > SEEK_MS) {
+    // A stalled frame (including at the song's end) leaves the last running clock in force.
+    if (this.playing && songMs === this.song) return;
+
+    // Wall time spent paused doesn't advance the song. Only a seek invalidates earlier spans.
+    const expected = this.playing ? this.song + (perfMs - this.perf) : this.song;
+    const seek = this.from === Number.POSITIVE_INFINITY || Math.abs(songMs - expected) > SEEK_MS;
+    if (seek) {
       this.epoch++;
-      this.from = perfMs;
+      this.past.length = 0;
     }
+    if (!this.playing || seek) this.from = perfMs;
 
     this.perf = perfMs;
     this.song = songMs;
     this.playing = true;
   }
 
-  /** Song time at `perfMs`, or `undefined` outside the span the song played continuously. */
+  /** Use the mapping at capture time. Nothing maps from a pause or from before a seek. */
   songAt(perfMs: number): number | undefined {
-    if (perfMs < this.from || perfMs > this.until) return undefined;
-    return this.song + (perfMs - this.perf);
+    if (this.playing && perfMs >= this.from) return this.song + (perfMs - this.perf);
+    const span = this.past.findLast(({ from }) => perfMs >= from);
+    return span && perfMs <= span.until ? perfMs + span.offset : undefined;
   }
 }

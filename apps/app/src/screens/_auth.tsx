@@ -1,15 +1,15 @@
 import { createEventListener } from "@solid-primitives/event-listener";
-import { useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useQueryClient } from "@tanstack/solid-query";
 import { Outlet, useNavigate } from "@tanstack/solid-router";
 import { createEffect, createMemo, onCleanup } from "solid-js";
 
-import { sessionQueryOptions } from "~/lib/auth";
+import { sessionQueryOptions, useSessionQuery } from "~/lib/auth";
 import { startConnection, stopConnection } from "~/stores/connection";
 
 export default function AuthLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const session = useQuery(() => sessionQueryOptions());
+  const session = useSessionQuery();
 
   createEventListener(window, "session:expired", () => {
     // Otherwise sign-in finds the cached session and sends us straight back

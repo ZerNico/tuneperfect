@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import type { QueueEntry, QueueSong, QueueState } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createSignal, For, Show, useContext } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import IconReset from "~icons/ph/arrow-counter-clockwise-bold";
 import IconDown from "~icons/ph/arrow-down-bold";
 import IconUp from "~icons/ph/arrow-up-bold";
@@ -20,6 +20,7 @@ import IconButton from "~/components/ui/icon-button";
 import RowPlaceholders from "~/components/ui/row-placeholders";
 import SectionHeading from "~/components/ui/section-heading";
 import { useGameClient } from "~/contexts/game-client";
+import { useOnlineSearch } from "~/hooks/use-song-search";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { QueueContext } from "~/lib/queue";
@@ -207,30 +208,7 @@ export function Label(props: {
 
 /** The online search never sends the whole catalog to the phone. */
 export function OnlineRequests(props: { query: string; actions?: (song: QueueSong) => JSX.Element }) {
-  const client = useGameClient();
-  const [results, setResults] = createSignal<QueueSong[]>();
-  createEffect(
-    () => ({ game: client(), query: props.query.slice(0, 120) }),
-    ({ game, query }) => {
-      setResults(undefined);
-      const controller = new AbortController();
-      const { signal } = controller;
-      const timer = setTimeout(() => {
-        void game.queue.search({ query }, { signal }).then(
-          (rows) => {
-            if (!signal.aborted) setResults(rows);
-          },
-          () => {
-            if (!signal.aborted) setResults([]);
-          },
-        );
-      }, 250);
-      return () => {
-        clearTimeout(timer);
-        controller.abort();
-      };
-    },
-  );
+  const results = useOnlineSearch(useGameClient(), () => props.query);
   return (
     <div class="flex flex-col gap-1">
       <For

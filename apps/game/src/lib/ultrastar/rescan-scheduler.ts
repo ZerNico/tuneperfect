@@ -31,7 +31,7 @@ export interface RescanScheduler {
 export function createRescanScheduler<R>(options: RescanSchedulerOptions<R>): RescanScheduler {
   let holds = 0;
   let running: Promise<void> | null = null;
-  let again = false;
+  // Requests that arrive while held or scanning all share one follow-up.
   let wanted = false;
   let held: R[] = [];
   let started = false;
@@ -47,20 +47,21 @@ export function createRescanScheduler<R>(options: RescanSchedulerOptions<R>): Re
   const loop = async () => {
     let pending = false;
     try {
-      do {
-        again = false;
-        if (holds > 0) {
-          wanted = true;
-          return;
+      while (wanted) {
+        if (holds > 0) return; // A hold acquired during the last scan defers the follow-up.
+        wanted = false;
+        try {
+          const result = await options.run();
+          lastRun = performance.now();
+          pending = options.isPending(result);
+          if (holds > 0) held.push(result);
+          else options.apply([result]);
+        } catch (error) {
+          // A failure ends this scan, not any newer request that arrived during it.
+          pending = false;
+          options.onError(error);
         }
-        const result = await options.run();
-        lastRun = performance.now();
-        pending = options.isPending(result);
-        if (holds > 0) held.push(result);
-        else options.apply([result]);
-      } while (again);
-    } catch (error) {
-      options.onError(error);
+      }
     } finally {
       running = null;
       if (pending) {
@@ -77,15 +78,9 @@ export function createRescanScheduler<R>(options: RescanSchedulerOptions<R>): Re
     if (requestOptions?.throttle && performance.now() - lastRun < options.minGap) {
       return running ?? Promise.resolve();
     }
-    if (holds > 0) {
-      wanted = true;
-      return Promise.resolve();
-    }
-    if (running) {
-      again = true;
-      return running;
-    }
-    running = loop();
+    wanted = true;
+    if (holds > 0) return Promise.resolve();
+    running ??= loop();
     return running;
   };
 
@@ -102,10 +97,7 @@ export function createRescanScheduler<R>(options: RescanSchedulerOptions<R>): Re
         held = [];
         options.apply(results);
       }
-      if (wanted) {
-        wanted = false;
-        void request();
-      }
+      if (wanted && !running) void request();
     };
   };
 

@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { queryOptions, useQuery } from "@tanstack/solid-query";
+import { createContext, useContext } from "solid-js";
 import { joinURL, withQuery } from "ufo";
 
 import { tryCatch } from "~/lib/utils/try-catch";
@@ -26,12 +27,17 @@ export function sessionQueryOptions() {
   });
 }
 
+/** One observer for the whole app. Mounting another screen or nav bar must not refetch the session. */
+export const createSessionQuery = () => useQuery(sessionQueryOptions);
+export const SessionContext = createContext<ReturnType<typeof createSessionQuery>>();
+export const useSessionQuery = () => useContext(SessionContext);
+
 /**
  * The session for what sits outside the pages' loading boundaries (header, footer): `null` until it's known, when
  * signed out, and when the check failed, instead of waiting or throwing like reading the query's data would.
  */
 export function useSessionIfKnown() {
-  const query = useQuery(() => sessionQueryOptions());
+  const query = useSessionQuery();
   return () => (!query.isPending && !query.isLoadingError ? query.data : null);
 }
 

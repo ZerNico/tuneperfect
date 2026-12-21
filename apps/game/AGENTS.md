@@ -89,7 +89,7 @@ console free of Solid's `[CODE]` diagnostics (each links a repair guide).
 - **The round** is a plain `RoundSession` (`lib/game/round-session.ts`, per-player `player-session.ts`); `createGame` only adapts it to Solid. `finish()` resolves with the final result, the UI only draws
 - **Playback**: plain modules in `lib/media/` (controller, audio graph, fades, video sync); `SongPlayer` only adapts them
 - **Search** stays on the main thread: measured 6 ms per query (13 ms worst) and 0.2 s to index at 50k songs
-- **Helpers**: `~/lib/presence` (exit animations), `~/lib/virtual` (element virtualizer), `~/lib/frame-loop`,
+- **Helpers**: `~/lib/presence` (exit animations), `@tuneperfect/solid/virtual` (element virtualizer), `~/lib/frame-loop`,
   `~/lib/utils/watch-state` (Solid state → stream for phones), `~/lib/audio/recorder` leases for native recording
 - **Queries**: reading `query.data` while pending suspends; guard secondary data or give it its own `<Loading>`.
   Queries and mutations that must work offline use `networkMode: "always"`; local saves never go through Query

@@ -5,17 +5,21 @@ import { Loading } from "solid-js";
 import Footer from "~/components/footer";
 import Header from "~/components/header";
 import { ToastRegion } from "~/components/ui/toast";
+import { createSessionQuery, SessionContext } from "~/lib/auth";
 import { ConfirmDialog } from "~/lib/dialog";
 
 export default function RootScreen() {
+  const session = createSessionQuery();
   return (
     <div class="gradient-bg-primary relative isolate flex min-h-[100dvh] flex-col overflow-x-clip pb-24 text-white md:pb-0">
       <Aurora />
-      <Header />
-      <Loading>
-        <Outlet />
-      </Loading>
-      <Footer />
+      <SessionContext value={session}>
+        <Header />
+        <Loading>
+          <Outlet />
+        </Loading>
+        <Footer />
+      </SessionContext>
       <TanStackRouterDevtools />
       <ToastRegion />
       <ConfirmDialog />

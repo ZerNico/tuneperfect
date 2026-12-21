@@ -65,9 +65,12 @@ async function load(item: QueueItem): Promise<Song[]> {
 export function useQueueHost(hasConnections: () => boolean) {
   const lobby = createMemo(() => lobbyStore.lobby()?.lobby.id);
   const needsRoster = createMemo(() => !!lobby() && (hasConnections() || session.count() > 0));
-  const query = useQuery(() => ({ ...lobbyQueryOptions(), enabled: needsRoster() }));
+  // Own the observer only while the roster is needed. Changing its enabled option in
+  // place relays connection changes through the query cache a flush later.
+  const rosterQuery = createMemo(() => (needsRoster() ? useQuery(lobbyQueryOptions) : undefined));
   const members = createMemo(() => {
-    if (!needsRoster()) return [];
+    const query = rosterQuery();
+    if (!query) return [];
     void query.dataUpdatedAt;
     return snapshot(queryDataOr(query, null)?.users ?? []);
   });
@@ -110,7 +113,7 @@ function knownVoices(item: QueueItem, song = chart(item)) {
 }
 /** Without a chart, parts picked while it was known (then moved down the queue) stay until it's known again. */
 const voiceLimit = (lineup: Lineup, voices: number | undefined) =>
-  voices ?? Math.max(1, ...lineup.map((slot) => (slot?.voice ?? 0) + 1));
+  voices ?? lineup.reduce((limit, slot) => Math.max(limit, (slot?.voice ?? 0) + 1), 1);
 
 function lineupFor(item: QueueItem, song = chart(item)) {
   const lineup = session.lineupOf(item, session.state().carry);

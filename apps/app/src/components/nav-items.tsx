@@ -1,12 +1,11 @@
 import { dynamic, type JSX } from "@solidjs/web";
-import { useQuery } from "@tanstack/solid-query";
 import { Link, type LinkProps, useLocation } from "@tanstack/solid-router";
 import { type Component, For } from "solid-js";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
 import IconUserCircle from "~icons/ph/user-circle-fill";
 import IconUsersThree from "~icons/ph/users-three-fill";
 
-import { sessionQueryOptions } from "~/lib/auth";
+import { useSessionQuery } from "~/lib/auth";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
@@ -23,7 +22,7 @@ interface Tab {
 }
 
 export default function NavItems(props: NavItemsProps) {
-  const sessionQuery = useQuery(() => sessionQueryOptions());
+  const sessionQuery = useSessionQuery();
   const location = useLocation();
 
   const tabs = (): Tab[] => [

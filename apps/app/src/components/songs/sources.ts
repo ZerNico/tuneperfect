@@ -1,5 +1,5 @@
 import type { LibraryFilterId, LibraryPageFilters } from "@tuneperfect/webrtc/contracts/game";
-import { createMemo, createSignal, useContext } from "solid-js";
+import { createMemo, createSignal, createStore, deep, markRaw, useContext } from "solid-js";
 
 import type { SourceOption } from "~/components/source-sheet";
 import { t } from "~/lib/i18n";
@@ -9,14 +9,6 @@ import { QueueContext } from "~/lib/queue";
 
 /** A filter-free source, the same object every time, so the list doesn't load again for a new empty one. */
 const NO_FILTERS: LibraryPageFilters = {};
-
-/** `filters` with filter `id` set to `value`, or without it for null. */
-const withFilter = (filters: LibraryPageFilters, id: LibraryFilterId, value: string | null): LibraryPageFilters => {
-  const next: Record<string, string> = { ...filters };
-  if (value === null) delete next[id];
-  else next[id] = value;
-  return next as LibraryPageFilters;
-};
 
 interface Source extends SourceOption {
   playlist?: boolean;
@@ -42,17 +34,19 @@ export function createSongSources(options: {
   const queue = useContext(QueueContext);
   const library = useContext(LibraryContext);
   const [source, setSource] = createSignal("local");
-  const [paged, setPaged] = createSignal<Record<string, PagedState>>({});
-  const stateOf = (id: string): PagedState => paged()[id] ?? {};
-  const update = (id: string, change: (state: PagedState) => PagedState) =>
-    setPaged((all) => ({ ...all, [id]: change(all[id] ?? {}) }));
+  const [paged, setPaged] = createStore<Record<string, PagedState>>({});
+  const update = (id: string, change: (state: PagedState) => void) =>
+    setPaged((draft) => {
+      draft[id] ??= {};
+      change(draft[id]);
+    });
 
   const usdbAvailable = () => !!queue.state()?.online;
-  const localCount = () => (library.supported() ? stateOf("local").count : options.legacyCount());
+  const localCount = () => (library.supported() ? paged.local?.count : options.legacyCount());
 
   const sources = createMemo((): Source[] => [
     { value: "local", label: t("queue.local"), count: localCount() },
-    ...(usdbAvailable() ? [{ value: "usdb", label: "USDB", count: stateOf("usdb").count }] : []),
+    ...(usdbAvailable() ? [{ value: "usdb", label: "USDB", count: paged.usdb?.count }] : []),
     ...(library.state()?.sources ?? []).map((item) => ({
       value: item.id,
       label: item.kind === "playlist" ? item.name : t(`library.${item.kind}`),
@@ -73,7 +67,7 @@ export function createSongSources(options: {
   const pagedSource = () => (library.supported() ? active() : null);
   const pagedState = () => {
     const id = pagedSource();
-    return id ? stateOf(id) : undefined;
+    return id ? paged[id] : undefined;
   };
 
   return {
@@ -92,21 +86,33 @@ export function createSongSources(options: {
     /** The paged source's first page: its sorts and filters. */
     info: () => pagedState()?.info,
     /** The sort picked here for a paged source, none for its default. */
-    sortOf: (id: string) => stateOf(id).sort,
-    filters: () => pagedState()?.filters ?? NO_FILTERS,
+    sortOf: (id: string) => paged[id]?.sort,
+    // Query keys and RPC inputs must remain plain snapshots, not live store proxies.
+    filters: () => deep(pagedState()?.filters ?? NO_FILTERS),
     /** What a paged source's first page said, each time it loads. Only a page of the whole source tells its size. */
     onInfo: (id: string) => (info: PageInfo, search: { query: string; filtered: boolean }) =>
-      update(id, (state) => ({ ...state, info, ...(!search.query && !search.filtered ? { count: info.total } : {}) })),
+      update(id, (state) => {
+        // The game's page metadata is an immutable snapshot. Only the user's filter choices are editable.
+        state.info = markRaw(info);
+        if (!search.query && !search.filtered) state.count = info.total;
+      }),
     pickSort: (value: string) => {
       const id = pagedSource();
       if (!id) return;
-      update(id, (state) => ({ ...state, sort: value }));
+      update(id, (state) => {
+        state.sort = value;
+      });
       window.scrollTo(0, 0);
     },
     setFilter: (filter: LibraryFilterId, value: string | null) => {
       const id = pagedSource();
       if (!id) return;
-      update(id, (state) => ({ ...state, filters: withFilter(state.filters ?? NO_FILTERS, filter, value) }));
+      update(id, (state) => {
+        state.filters ??= {};
+        if (value === null) delete state.filters[filter];
+        else if (filter !== "type") state.filters[filter] = value;
+        else if (value === "solo" || value === "duet") state.filters.type = value;
+      });
       window.scrollTo(0, 0);
     },
     /** Older games only send counts. Keep those too: recently played can shrink when a drive disappears. */
