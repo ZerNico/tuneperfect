@@ -23,7 +23,7 @@ import EmptyState from "~/components/ui/empty-state";
 import SectionHeading from "~/components/ui/section-heading";
 import Tag from "~/components/ui/tag";
 import { useGameConnection } from "~/contexts/game-client";
-import { sessionQueryOptions } from "~/lib/auth";
+import { sessionQueryOptions, useSessionQuery } from "~/lib/auth";
 import { cn } from "~/lib/cn";
 import { confirm } from "~/lib/dialog";
 import { songsQueryOptions } from "~/lib/game-query";
@@ -36,7 +36,7 @@ import { connectionStore } from "~/stores/connection";
 export default function LobbyScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const session = useQuery(() => sessionQueryOptions());
+  const session = useSessionQuery();
 
   const leaveLobby = useMutation(() =>
     client.lobby.leaveLobby.mutationOptions({
@@ -273,7 +273,7 @@ function PlayersPlaceholder() {
 
 function Players() {
   const queryClient = useQueryClient();
-  const session = useQuery(() => sessionQueryOptions());
+  const session = useSessionQuery();
   const lobbyQuery = useQuery(() => client.lobby.currentLobby.queryOptions());
   const clubsQuery = useQuery(() => client.club.getUserClubs.queryOptions());
 

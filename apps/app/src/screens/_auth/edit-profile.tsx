@@ -1,5 +1,5 @@
 import { safe } from "@orpc/client";
-import { useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, Errored, Loading, onCleanup, Show } from "solid-js";
 import * as v from "valibot";
@@ -19,7 +19,7 @@ import ImageCrop from "~/components/ui/image-crop";
 import Input from "~/components/ui/input";
 import SectionHeading from "~/components/ui/section-heading";
 import { useSignOut } from "~/hooks/use-sign-out";
-import { sessionQueryOptions } from "~/lib/auth";
+import { sessionQueryOptions, useSessionQuery } from "~/lib/auth";
 import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
@@ -33,7 +33,7 @@ export default function EditProfileScreen() {
   /** A picture picked to crop: the crop dialog is open while there is one. */
   const [sourceFile, setSourceFile] = createSignal<File | null>(null);
   const [timingOpen, setTimingOpen] = createSignal(false);
-  const sessionQuery = useQuery(() => sessionQueryOptions());
+  const sessionQuery = useSessionQuery();
   const signOut = useSignOut();
 
   const form = createForm(() => ({

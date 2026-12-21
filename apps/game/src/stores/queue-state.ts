@@ -65,9 +65,12 @@ async function load(item: QueueItem): Promise<Song[]> {
 export function useQueueHost(hasConnections: () => boolean) {
   const lobby = createMemo(() => lobbyStore.lobby()?.lobby.id);
   const needsRoster = createMemo(() => !!lobby() && (hasConnections() || session.count() > 0));
-  const query = useQuery(() => ({ ...lobbyQueryOptions(), enabled: needsRoster() }));
+  // Own the observer only while the roster is needed. Changing its enabled option in
+  // place relays connection changes through the query cache a flush later.
+  const rosterQuery = createMemo(() => (needsRoster() ? useQuery(lobbyQueryOptions) : undefined));
   const members = createMemo(() => {
-    if (!needsRoster()) return [];
+    const query = rosterQuery();
+    if (!query) return [];
     void query.dataUpdatedAt;
     return snapshot(queryDataOr(query, null)?.users ?? []);
   });

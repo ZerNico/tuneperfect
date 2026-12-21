@@ -25,7 +25,7 @@ import { iconButtonVariants } from "~/components/ui/icon-button";
 import Input from "~/components/ui/input";
 import SectionHeading from "~/components/ui/section-heading";
 import Tag from "~/components/ui/tag";
-import { sessionQueryOptions } from "~/lib/auth";
+import { useSessionQuery } from "~/lib/auth";
 import { confirm } from "~/lib/dialog";
 import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
@@ -157,7 +157,7 @@ export default function ClubDetailScreen() {
 function ClubDetail(props: { clubId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const session = useQuery(() => sessionQueryOptions());
+  const session = useSessionQuery();
 
   const clubQuery = useQuery(() => client.club.getClub.queryOptions({ input: { clubId: props.clubId } }));
   /** The name, already the new one while a rename is on its way (back to the old one if it failed). */
