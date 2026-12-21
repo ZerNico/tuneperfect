@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { useNavigate } from "@tanstack/solid-router";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, Repeat, Show, untrack } from "solid-js";
 import IconCrown from "~icons/ph/crown-simple-fill";
 import IconDice from "~icons/ph/dice-five-fill";
 import IconMusic from "~icons/ph/music-notes-fill";
@@ -465,7 +465,7 @@ function Jokers(props: { count: number; max: number; hint: JSX.Element; mirrored
         }
       >
         <span class={cn("flex gap-1", { "flex-row-reverse": props.mirrored })}>
-          <For each={Array.from({ length: props.max }, (_, i) => i)}>
+          <Repeat count={props.max}>
             {(i) => (
               <IconDice
                 class={cn("text-2xl transition-[color,scale,filter] duration-300", {
@@ -474,7 +474,7 @@ function Jokers(props: { count: number; max: number; hint: JSX.Element; mirrored
                 })}
               />
             )}
-          </For>
+          </Repeat>
         </span>
       </Show>
     </button>

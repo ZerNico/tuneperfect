@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { Repeat, Show } from "solid-js";
 
 /**
  * Pulsing stand-ins for song rows while they load. Bare rows for a list that has its own column; `list` wraps them in
@@ -6,9 +6,7 @@ import { For, Show } from "solid-js";
  */
 export default function RowPlaceholders(props: { count: number; list?: boolean }) {
   const rows = () => (
-    <For each={Array.from({ length: props.count })}>
-      {() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}
-    </For>
+    <Repeat count={props.count}>{() => <div class="h-16 animate-pulse rounded-[12px] bg-white/6" />}</Repeat>
   );
   return (
     <Show when={props.list} fallback={rows()}>

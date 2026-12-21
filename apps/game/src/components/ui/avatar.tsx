@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { joinURL } from "ufo";
 
 import { type ClassValue, cn } from "~/lib/cn";
@@ -16,15 +16,11 @@ interface AvatarProps {
 const AVATAR_COLORS = ["sky", "red", "blue", "green", "pink", "purple", "yellow", "orange"];
 
 export default function Avatar(props: AvatarProps) {
-  const [error, setError] = createSignal(false);
-
   // A new picture gets a new chance to load.
-  createEffect(
-    () => props.user?.image,
-    () => {
-      setError(false);
-    },
-  );
+  const [error, setError] = createSignal(() => {
+    void props.user?.image;
+    return false;
+  });
 
   const fallback = () => props.user?.username?.at(0) || "?";
 

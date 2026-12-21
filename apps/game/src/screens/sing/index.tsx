@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { playlistIdOf } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Repeat, onCleanup, onSettled, Show } from "solid-js";
 import IconCheck from "~icons/ph/check-bold";
 import IconCloud from "~icons/ph/cloud-fill";
 import IconHeart from "~icons/ph/heart-bold";
@@ -399,13 +399,11 @@ function RatingStars(props: { rating: number }) {
   const half = () => props.rating % 1 >= 0.25;
   return (
     <span class={[CHIP, "gap-[0.15cqw] bg-black/30 text-yellow-300"]}>
-      <For each={Array.from({ length: full() })}>{() => <IconStar />}</For>
+      <Repeat count={full()}>{() => <IconStar />}</Repeat>
       <Show when={half()}>
         <IconStarHalf />
       </Show>
-      <For each={Array.from({ length: Math.max(0, 5 - full() - (half() ? 1 : 0)) })}>
-        {() => <IconStar class="text-white/25" />}
-      </For>
+      <Repeat count={Math.max(0, 5 - full() - (half() ? 1 : 0))}>{() => <IconStar class="text-white/25" />}</Repeat>
     </span>
   );
 }

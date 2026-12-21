@@ -1,4 +1,4 @@
-import { createSignal, For } from "solid-js";
+import { createSignal, Repeat } from "solid-js";
 
 import { cn } from "~/lib/cn";
 
@@ -34,7 +34,7 @@ export default function CodeInput(props: CodeInputProps) {
   return (
     <div class={cn("relative", { "opacity-50": props.disabled })}>
       <div class="grid grid-cols-8 gap-1.5" aria-hidden="true">
-        <For each={Array.from({ length: LOBBY_CODE_LENGTH }, (_, index) => index)}>
+        <Repeat count={LOBBY_CODE_LENGTH}>
           {(index) => {
             const char = () => props.value[index] ?? "";
             const active = () =>
@@ -55,7 +55,7 @@ export default function CodeInput(props: CodeInputProps) {
               </span>
             );
           }}
-        </For>
+        </Repeat>
       </div>
       <input
         aria-label={props.label}

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, type Ref, Show } from "solid-js";
+import { createMemo, createSignal, type Ref, Show } from "solid-js";
 import IconSpinner from "~icons/ph/spinner-gap-bold";
 
 import { useNavigation } from "~/hooks/navigation";
@@ -22,20 +22,18 @@ interface ButtonProps {
 }
 
 export default function Button(props: ButtonProps) {
-  const [pressed, setPressed] = createSignal(false);
-  // Its confirm stops listening when deselected, so the release won't reach it.
-  createEffect(
-    () => !!props.selected,
-    (selected) => {
-      if (!selected) setPressed(false);
-    },
-  );
+  // A deselected button won't receive the release. Reset only on a real focus change.
+  const selected = createMemo(() => !!props.selected);
+  const [pressed, setPressed] = createSignal(() => {
+    selected();
+    return false;
+  });
 
   useNavigation(() => ({
     layer: props.layer,
     // Only the selected button takes confirm.
     actions: {
-      confirm: props.selected
+      confirm: selected()
         ? {
             down: () => setPressed(true),
             up: () => {

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import type { Panel } from "@tuneperfect/webrtc/contracts/game";
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, For, Repeat, Match, Show, Switch } from "solid-js";
 import IconDice from "~icons/ph/dice-five-fill";
 import IconMonitor from "~icons/ph/monitor-bold";
 import IconMusicNotes from "~icons/ph/music-notes-fill";
@@ -13,6 +13,8 @@ import { useGameConnection } from "~/contexts/game-client";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 import { useRemote } from "~/lib/remote";
+
+import { createCursor } from "./cursor";
 
 /** A colour name from the game (a mic's colour, e.g. "sky"); unknown ones fall back to sky. */
 const colorVar = (color: string, shade: 300 | 400 | 500 | 600 | 800) =>
@@ -163,7 +165,7 @@ function VersusPanel(props: { panel: PanelOf<"versus"> }) {
           }
         >
           <span class="flex gap-1">
-            <For each={Array.from({ length: props.panel.maxJokers }, (_, i) => i)}>
+            <Repeat count={props.panel.maxJokers}>
               {(i) => (
                 <IconDice
                   class={cn("text-2xl transition-[color,scale] duration-300", {
@@ -172,7 +174,7 @@ function VersusPanel(props: { panel: PanelOf<"versus"> }) {
                   })}
                 />
               )}
-            </For>
+            </Repeat>
           </span>
         </Show>
       </div>
@@ -201,33 +203,6 @@ function VersusWatchPanel(props: { panel: PanelOf<"versus.watch"> }) {
 }
 
 const markLabel = (mark: "x" | "o") => mark.toUpperCase();
-
-/**
- * The game's cursor, or the one just tapped until the game's answer arrives: confirming right
- * after a tap picks what was tapped, not what the game showed a moment ago.
- */
-/**
- * The highlighted entry: the one just tapped, until the game's cursor follows. If the game turns the
- * tap down, its cursor stays where it was, so the highlight goes back there.
- */
-function createCursor(fromGame: () => number, act: (index: number) => Promise<boolean>) {
-  const [tapped, setTapped] = createSignal<number | null>(null);
-  // Only when the game's cursor moved: every game update brings a new state object, and effects don't compare.
-  const gameCursor = createMemo(fromGame);
-  createEffect(
-    gameCursor,
-    () => {
-      setTapped(null);
-    },
-    { defer: true },
-  );
-  const cursor = () => tapped() ?? gameCursor();
-  const tap = async (index: number) => {
-    setTapped(index);
-    if (!(await act(index)) && tapped() === index) setTapped(null);
-  };
-  return [cursor, tap] as const;
-}
 
 function BoardPanel(props: { panel: PanelOf<"ticTacToe.board">; titled: boolean }) {
   const remote = useRemote();
