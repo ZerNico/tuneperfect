@@ -41,14 +41,14 @@ E
   );
 }
 
-export const test = base.extend<{ game: Page; mode: "online" | "offline" | "playground" }>({
+export const test = base.extend<{ game: Page; mode: "online" | "offline" | "playground" | "settings" }>({
   mode: ["online", { option: true }],
   game: async ({ mode }, use, info) => {
     const dir = await mkdtemp(join(process.env.E2E_DIR!, "game-"));
     const songs = join(dir, "songs");
     await writeSong(songs);
     // An existing settings file also prevents first-run migration from a developer's old Tauri profile.
-    const offline = mode === "offline";
+    const offline = mode === "offline" || mode === "settings";
     await writeFile(
       join(dir, "settings.json"),
       JSON.stringify({
@@ -90,6 +90,20 @@ export const test = base.extend<{ game: Page; mode: "online" | "offline" | "play
     try {
       const window = await app.firstWindow();
       window.on("pageerror", (error) => console.error("Game:", error.message));
+      if (mode === "settings") {
+        // Stub only the OS picker. The Electron handler still reads the files and Chromium decodes them.
+        const invalid = join(dir, "broken.png");
+        const valid = join(dir, "avatar.png");
+        await writeFile(invalid, "not an image");
+        const png = await window.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1]!);
+        await writeFile(valid, Buffer.from(png, "base64"));
+        await app.evaluate(
+          ({ dialog }, files) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files.splice(0, 1) });
+          },
+          [invalid, valid],
+        );
+      }
       await use(window);
       if (info.status !== info.expectedStatus && !window.isClosed()) {
         console.error("Game at failure:", await window.locator("body").innerText({ timeout: 1000 }));
