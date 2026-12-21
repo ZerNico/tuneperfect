@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createStore, snapshot } from "solid-js";
 
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
@@ -15,10 +15,10 @@ export default function VolumeScreen() {
   };
 
   // An editable copy of the volumes, saved as a whole.
-  const [volume, setVolume] = createSignal(() => ({ ...settingsStore.volume() }));
+  const [volume, setVolume] = createStore(() => ({ ...settingsStore.volume() }));
 
   const saveVolume = () => {
-    settingsStore.saveVolume(volume());
+    settingsStore.saveVolume(snapshot(volume));
     onBack();
   };
 
@@ -36,12 +36,14 @@ export default function VolumeScreen() {
     ...sliders().map(({ key, label }): MenuItem => ({
       type: "slider",
       label,
-      value: () => Math.round(volume()[key] * 100),
+      value: () => Math.round(volume[key] * 100),
       min: 0,
       max: 100,
       step: 1,
       onInput: (value: number) => {
-        setVolume((prev) => ({ ...prev, [key]: Math.round(value) / 100 }));
+        setVolume((draft) => {
+          draft[key] = Math.round(value) / 100;
+        });
       },
     })),
     {

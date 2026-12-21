@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/solid-router";
-import { affects, createMemo, createSignal, Errored, isPending, Loading, refresh, untrack } from "solid-js";
+import { affects, createMemo, createStore, Errored, isPending, Loading, refresh, untrack } from "solid-js";
 import IconLoaderCircle from "~icons/ph/spinner-gap-bold";
 
 import Layout from "~/components/layout";
@@ -108,7 +108,7 @@ interface MicrophoneEditorProps {
 
 function MicrophoneEditor(props: MicrophoneEditorProps) {
   // Taken from the settings once per slot: reloading the devices (or saving elsewhere) never overwrites edits.
-  const [draft, setDraft] = createSignal<Draft>(() => {
+  const [draft, setDraft] = createStore<Draft>(() => {
     const index = props.index;
     return untrack(() => initialDraft(index));
   });
@@ -120,15 +120,14 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
   const deviceByKey = (key: string) => props.devices.find((device) => deviceKey(device) === key);
   const deviceLabel = (key: string) => {
     const device = deviceByKey(key);
-    if (!device) return draft().name ?? "?";
+    if (!device) return draft.name ?? "?";
     const twins = props.devices.filter((other) => other.name === device.name);
     return twins.length > 1 ? `${device.name} (${twins.indexOf(device) + 1})` : device.name;
   };
   /** The draft's device among the connected ones; a new microphone shows the first one. */
   const selectedDevice = () => {
-    const mic = draft();
-    if (mic.deviceId) return deviceByKey(mic.deviceId);
-    if (mic.name !== null) return props.devices.find((device) => device.name === mic.name);
+    if (draft.deviceId) return deviceByKey(draft.deviceId);
+    if (draft.name !== null) return props.devices.find((device) => device.name === draft.name);
     return props.devices[0];
   };
 
@@ -138,7 +137,7 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
    */
   const channel = () => {
     const device = selectedDevice();
-    const wanted = draft().channel;
+    const wanted = draft.channel;
     return device ? Math.min(wanted, Math.max(device.channels, 1) - 1) : wanted;
   };
 
@@ -147,11 +146,10 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
    * the id of the device with their name, so saving without changing the mic still stores it.
    */
   const toMicrophone = (): WiredMicrophone | null => {
-    const mic = draft();
     const device = selectedDevice();
-    const name = mic.name ?? device?.name ?? null;
+    const name = draft.name ?? device?.name ?? null;
     if (name === null) return null;
-    return { ...mic, name, channel: channel(), deviceId: mic.deviceId ?? device?.id ?? undefined };
+    return { ...draft, name, channel: channel(), deviceId: draft.deviceId ?? device?.id ?? undefined };
   };
 
   const deleteMicrophone = () => {
@@ -181,12 +179,11 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
         if (!device) return;
         // Persist the stable device id alongside the name so the mic can
         // still be matched if its name changes or collides.
-        setDraft((prev) => ({
-          ...prev,
-          name: device.name,
-          deviceId: device.id ?? undefined,
-          channel: Math.min(prev.channel, Math.max(device.channels, 1) - 1),
-        }));
+        setDraft((mic) => {
+          mic.name = device.name;
+          mic.deviceId = device.id ?? undefined;
+          mic.channel = Math.min(mic.channel, Math.max(device.channels, 1) - 1);
+        });
       },
       options: () => props.devices.map(deviceKey),
       renderValue: (key: string | null) => <span>{key !== null ? deviceLabel(key) : "?"}</span>,
@@ -205,7 +202,9 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
       label: t("settings.sections.microphones.channel"),
       value: channel,
       onChange: (channel: number) => {
-        setDraft((prev) => ({ ...prev, channel }));
+        setDraft((mic) => {
+          mic.channel = channel;
+        });
       },
       renderValue: (channel: number | null) => <span>{channel !== null ? `${channel + 1}` : "?"}</span>,
       // The device's own inputs; 8 when it's unknown (e.g. the saved device is unplugged).
@@ -213,9 +212,11 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
     }),
     select({
       label: t("settings.sections.microphones.color"),
-      value: () => draft().color,
+      value: () => draft.color,
       onChange: (color: string) => {
-        setDraft((prev) => ({ ...prev, color }));
+        setDraft((mic) => {
+          mic.color = color;
+        });
       },
       options: [...MIC_COLORS],
       renderValue: (color: string | null) => (
@@ -228,34 +229,40 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
     {
       type: "slider",
       label: t("settings.sections.microphones.delay"),
-      value: () => draft().delay,
+      value: () => draft.delay,
       min: 0,
       max: 500,
       step: 10,
       onInput: (delay: number) => {
-        setDraft((prev) => ({ ...prev, delay }));
+        setDraft((mic) => {
+          mic.delay = delay;
+        });
       },
     },
     {
       type: "slider",
       label: t("settings.sections.microphones.gain"),
-      value: () => draft().gain,
+      value: () => draft.gain,
       min: 0,
       max: 3,
       step: 0.1,
       onInput: (gain: number) => {
-        setDraft((prev) => ({ ...prev, gain }));
+        setDraft((mic) => {
+          mic.gain = gain;
+        });
       },
     },
     {
       type: "slider",
       label: t("settings.sections.microphones.threshold"),
-      value: () => draft().threshold,
+      value: () => draft.threshold,
       min: 0,
       max: 5,
       step: 0.1,
       onInput: (threshold: number) => {
-        setDraft((prev) => ({ ...prev, threshold }));
+        setDraft((mic) => {
+          mic.threshold = threshold;
+        });
       },
     },
     {
@@ -266,8 +273,8 @@ function MicrophoneEditor(props: MicrophoneEditorProps) {
           deviceId={() => toMicrophone()?.deviceId}
           name={() => toMicrophone()?.name ?? null}
           channel={channel}
-          gain={() => draft().gain}
-          threshold={() => draft().threshold}
+          gain={() => draft.gain}
+          threshold={() => draft.threshold}
         />
       ),
     },

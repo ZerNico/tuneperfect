@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { useNavigate } from "@tanstack/solid-router";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, createStore, For, Show, untrack } from "solid-js";
 import IconTriangleLeft from "~icons/ph/caret-left-fill";
 import IconTriangleRight from "~icons/ph/caret-right-fill";
 
@@ -63,7 +63,7 @@ export default function TicTacToeSettingsScreen() {
 
   // Start from the last game's options and teams (defaults when there is none), so Restart keeps them.
   const last = untrack(() => ticTacToeStore.state());
-  const [assignments, setAssignments] = createSignal<Record<User["id"], Assignment>>(
+  const [assignments, setAssignments] = createStore<Record<User["id"], Assignment>>(
     Object.fromEntries(last.teams.flatMap((team) => team.players.map((player) => [player.id, team.mark]))),
   );
   const [gridSize, setGridSize] = createSignal(last.gridSize);
@@ -76,10 +76,12 @@ export default function TicTacToeSettingsScreen() {
   const pool = usePartySource(last.playing ? last.pool.source : undefined, () => gridSize() ** 2);
   const { draw, Loading } = usePartyDraw();
 
-  const getAssignment = (user: User): Assignment => assignments()[user.id] ?? "none";
+  const getAssignment = (user: User): Assignment => assignments[user.id] ?? "none";
 
   const setAssignment = (user: User, assignment: Assignment) => {
-    setAssignments((prev) => ({ ...prev, [user.id]: assignment }));
+    setAssignments((draft) => {
+      draft[user.id] = assignment;
+    });
   };
 
   const cycleAssignment = (user: User, direction: "left" | "right") => {
