@@ -9,7 +9,7 @@ import { cookieMaxAge, defaultCookieOptions } from "../../utils/cookie";
 import { isValidRedirectUrl } from "../../utils/security";
 import { tryCatch } from "../../utils/try-catch";
 import { authService } from "../service";
-import { UnverifiedEmailExistsError } from "./google";
+import { UnverifiedEmailExistsError } from "./client";
 import { oauthService } from "./service";
 
 export const oauthRouter = os.prefix("/providers").router({
@@ -26,7 +26,7 @@ export const oauthRouter = os.prefix("/providers").router({
       }),
     )
     .handler(async ({ context, errors, input }) => {
-      const [error, result] = await tryCatch(oauthService.createAuthorizationURL(input.provider));
+      const [error, result] = await tryCatch(() => oauthService.createAuthorizationURL(input.provider));
 
       if (error) {
         throw errors.INTERNAL_SERVER_ERROR();

@@ -7,8 +7,8 @@ class OAuthService {
     discord: discordOAuthClient,
   };
 
-  async createAuthorizationURL(provider: keyof typeof this.oauthClients) {
-    return await this.oauthClients[provider].getAuthorizationURL();
+  createAuthorizationURL(provider: keyof typeof this.oauthClients) {
+    return this.oauthClients[provider].getAuthorizationURL();
   }
 
   async exchangeCodeForAccessToken(provider: keyof typeof this.oauthClients, code: string, codeVerifier: string) {
