@@ -12,7 +12,7 @@ bun run db:studio
 ```
 
 - Migrations in `drizzle/` run by themselves when the server starts. Never edit one that was released
-- `*.integration.test.ts` only run with `TEST_POSTGRES_URL` set to a throwaway database, like in CI
+- `*.integration.test.ts` only run with `TEST_POSTGRES_URL` set to a throwaway database, like in CI. The Redis outage test also needs `TEST_REDIS_URL`
 
 ## Structure
 
@@ -30,7 +30,7 @@ export const thingRouter = os.prefix("/things").router({
 
 - Start routes from `base` (`src/base.ts`): it brings the rate limit, error reporting and `context.db`
 - Declare expected failures with `.errors()` and throw them typed. Anything else is a 500 and gets reported
-- Rate limits are per route, through `.meta({ rateLimit })`. Without Redis requests pass unlimited, right away
+- Rate limits are per route, through `.meta({ rateLimit })`. Without Redis requests pass unlimited, right away. That holds for starting, a stopped Redis and one that doesn't answer: await nothing from Redis without a timeout
 - Tables are in `src/lib/db/schema.ts`, relations in `relations.ts`. Use `timestampColumns` for every table
 - Let the database decide races (unique constraints, `returning`, `for("update")`), not a check followed by a write
 - A new environment variable goes in `src/config/env.ts`, `.env.example` and `test/setup.ts`

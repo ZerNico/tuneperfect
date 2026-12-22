@@ -59,7 +59,7 @@ Needs Rust and `.env`, on Linux also `libasound2-dev`.
 
 - A folder must be granted before Rust reads it or `media://` serves from it: picked in the dialog, given with `--songpath`, or in the settings at startup (`electron/song-folders.ts`, `path_allowlist.rs`)
 - A bad optional tag doesn't cost the song. Songs that can't be read are listed in the settings with the parser's error, so that must read well on screen
-- Scores are keyed by a song's hash, made from its notes, title and artist. **Changing how it's computed loses everyone's scores.** The library and its search identify local songs by `txtPath` instead, which survives edits
+- Scores are keyed by a song's hash, made from its notes, title and artist. **Changing how it's computed loses everyone's scores.** `native/fixtures/songs` pins the hashes of odd files (old encodings, spacing, duets): add one for every new kind of file the parser learns to read. The library and its search identify local songs by `txtPath` instead, which survives edits
 - Notes stay packed in one binary buffer, as JSON a big library doesn't fit in a message. `withVoices(song)` unpacks one song. The format is in `packed_notes.rs` and `packed-notes.ts`, change both together
 - `songs.rescan` only parses folders that changed, once they look the same twice in a row (they may still be copying). A screen that mustn't see the list change calls `onCleanup(songsStore.hold())`
 - Folders that are gone, like an unplugged drive, hide their songs until they're back

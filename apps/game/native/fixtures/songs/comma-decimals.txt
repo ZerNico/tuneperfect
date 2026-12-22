@@ -1,0 +1,7 @@
+#TITLE:Paper Boats
+#ARTIST:The Testers
+#MP3:song.mp3
+#BPM:287,55
+#GAP:1234,5
+: 0 4 0 Boat
+E

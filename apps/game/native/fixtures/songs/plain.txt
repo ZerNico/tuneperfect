@@ -1,0 +1,13 @@
+#TITLE:Paper Boats
+#ARTIST:The Testers
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+: 0 4 0 Pa
+: 4 4 2 per
+* 10 6 4  boats
+- 18
+F 20 4 0 float
+R 26 4 0  a
+G 32 4 0 way
+E

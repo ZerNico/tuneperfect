@@ -1,0 +1,10 @@
+#VERSION:2.0.0
+#TITLE:Paper Boats
+#ARTIST:The Testers
+#AUDIO:song.mp3
+#BPM:300
+#GAP:1000
+#LANGUAGE:English,German
+#START:1500
+: 0 4 0 Boat
+E

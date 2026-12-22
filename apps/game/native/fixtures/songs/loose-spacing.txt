@@ -1,0 +1,15 @@
+
+  #title : Paper Boats 
+#Artist:  The Testers
+#MP3:song.mp3
+#BPM:300
+
+  : 0 4 0 Pa
+: +4 04 2 per
+: 10 4 4 
+-18
+- 20 24 
+: 26 4 0  ~  
+E
+: 99 4 0 after the end
+#TITLE:Too late

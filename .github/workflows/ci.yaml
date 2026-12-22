@@ -47,6 +47,11 @@ jobs:
         ports:
           - 5432/tcp
         options: --health-cmd "pg_isready -U postgres -d tuneperfect_test" --health-interval 2s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379/tcp
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -63,6 +68,7 @@ jobs:
         working-directory: apps/api
         env:
           TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/tuneperfect_test
+          TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
         run: bun test
 
       - name: Typecheck
