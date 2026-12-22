@@ -18,7 +18,8 @@ use std::{
 pub struct InputStreamManager;
 
 impl InputStreamManager {
-    /// Set up input streams for the given devices and microphone options
+    /// Opens an input stream per device. One that fails is logged and left out, its microphones
+    /// without a processor like ones that aren't connected. Fails when none could be opened.
     pub fn setup_input_streams(
         devices: Vec<(Device, StreamConfig, Vec<usize>)>,
         options: &[MicrophoneOptions],
@@ -27,6 +28,7 @@ impl InputStreamManager {
         playback_enabled: Arc<AtomicBool>,
     ) -> Result<Vec<Stream>, AppError> {
         let mut streams = Vec::new();
+        let mut failure: Option<AppError> = None;
         let playback_enabled_clone = playback_enabled.clone();
 
         for (device, config, mic_indices) in devices {
@@ -50,16 +52,6 @@ impl InputStreamManager {
                 inputs.insert(index, input);
             }
 
-            match processor_map.write() {
-                Ok(mut processors_state) => {
-                    processors_state.extend(processors.clone());
-                }
-                Err(poisoned) => {
-                    let mut processors_state = poisoned.into_inner();
-                    processors_state.extend(processors.clone());
-                }
-            }
-
             // Move (not clone) each producer to the single input callback that
             // writes to it; the ring buffer is lock-free SPSC.
             let device_output_producers: HashMap<usize, HeapProd<f32>> = mic_indices
@@ -80,17 +72,34 @@ impl InputStreamManager {
                 playback_enabled_clone.clone(),
             );
 
-            let stream = device.build_input_stream(
-                config,
-                input_callback,
-                |err| log::error!("Input stream error: {}", err),
-                None,
-            )?;
-
-            stream.play()?;
-            streams.push(stream);
+            let stream = device
+                .build_input_stream(
+                    config,
+                    input_callback,
+                    |err| log::error!("Input stream error: {}", err),
+                    None,
+                )
+                .and_then(|stream| stream.play().map(|()| stream));
+            match stream {
+                Ok(stream) => {
+                    streams.push(stream);
+                    processor_map
+                        .write()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .extend(processors);
+                }
+                Err(error) => {
+                    log::error!("Microphone input failed: {error}");
+                    failure = Some(error.into());
+                }
+            }
         }
 
+        if streams.is_empty() {
+            return Err(failure.unwrap_or_else(|| {
+                AppError::RecorderError("No microphone is connected".to_string())
+            }));
+        }
         Ok(streams)
     }
 

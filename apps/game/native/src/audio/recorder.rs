@@ -9,18 +9,19 @@ use crate::{
 use cpal::Stream;
 use std::{
     collections::HashMap,
-    sync::{mpsc, Arc},
+    sync::{atomic::AtomicBool, mpsc, Arc},
     thread,
 };
 
 /// Manages audio recording and playback
 pub struct Recorder {
     stop_tx: mpsc::Sender<()>,
-    thread_handle: Option<thread::JoinHandle<Result<(), AppError>>>,
+    thread_handle: Option<thread::JoinHandle<()>>,
 }
 
 impl Recorder {
-    /// Create a new recorder and start the recording loop
+    /// Starts recording and returns once at least one microphone runs, or why none does. A
+    /// microphone or playback output that can't be opened doesn't keep the others from recording.
     pub fn new(
         processors: ProcessorMap,
         options: Vec<MicrophoneOptions>,
@@ -28,37 +29,48 @@ impl Recorder {
         playback_volume: f32,
     ) -> Result<Self, AppError> {
         let (stop_tx, stop_rx) = mpsc::channel();
+        let (started_tx, started_rx) = mpsc::channel();
 
+        // The streams live and die on this thread: cpal's can't be moved to another one.
         let thread_handle = thread::spawn(move || {
-            let result = Self::run_recording_loop(
-                processors,
+            let streams = Self::open_streams(
+                processors.clone(),
                 options,
-                stop_rx,
                 playback_enabled,
                 playback_volume,
             );
-            // Nothing else sees this until the recorder is dropped, and then it's discarded:
-            // without the log, a failed start just looks like silent microphones.
-            if let Err(error) = &result {
-                log::error!("Recording failed: {error}");
-            }
-            result
+            let _streams = match streams {
+                Ok(streams) => streams,
+                Err(error) => {
+                    log::error!("Recording failed: {error}");
+                    let _ = started_tx.send(Err(error));
+                    return;
+                }
+            };
+            // Drains the microphones continuously (so their queues never overflow) and streams pitch.
+            let _analysis = AnalysisWorker::start(processors, &state().pitch_sinks);
+            let _ = started_tx.send(Ok(()));
+            // Until the recorder is dropped.
+            let _ = stop_rx.recv();
         });
 
-        Ok(Self {
+        let recorder = Self {
             stop_tx,
             thread_handle: Some(thread_handle),
-        })
+        };
+        started_rx
+            .recv()
+            .map_err(|_| AppError::RecorderError("The recording thread crashed".to_string()))??;
+        Ok(recorder)
     }
 
-    /// Main recording loop that sets up and manages all audio streams
-    fn run_recording_loop(
+    /// Opens the microphones, and the output they're played back on if that's enabled.
+    fn open_streams(
         processors: ProcessorMap,
         options: Vec<MicrophoneOptions>,
-        stop_rx: mpsc::Receiver<()>,
         playback_enabled: bool,
         playback_volume: f32,
-    ) -> Result<(), AppError> {
+    ) -> Result<Vec<Stream>, AppError> {
         let device_manager = DeviceManager::new()?;
         let input_devices = device_manager.find_input_devices(&options)?;
 
@@ -81,17 +93,22 @@ impl Recorder {
         // output stream) so the mixer's resampler targets the exact rate the
         // output stream runs at. Prefer matching the input rate to skip resampling.
         let desired_output_rate = input_sample_rates.iter().copied().find(|&rate| rate != 0);
-        let output_config = if playback_enabled {
-            Some(device_manager.get_output_config(desired_output_rate)?)
-        } else {
-            None
-        };
-
-        let mut output_mixer: Option<OutputMixer> = if let Some((_, config)) = &output_config {
-            let mixer = OutputMixer::new(options.len(), &input_sample_rates, config.sample_rate)?;
-            Some(mixer)
-        } else {
-            None
+        // Without a working output the microphones still count: only hearing yourself is lost.
+        let output = playback_enabled
+            .then(|| {
+                let (device, config) = device_manager.get_output_config(desired_output_rate)?;
+                let mixer =
+                    OutputMixer::new(options.len(), &input_sample_rates, config.sample_rate)?;
+                Ok::<_, AppError>((mixer, device, config))
+            })
+            .transpose()
+            .unwrap_or_else(|error| {
+                log::warn!("Microphone playback is off: {error}");
+                None
+            });
+        let (mut output_mixer, output_config) = match output {
+            Some((mixer, device, config)) => (Some(mixer), Some((device, config))),
+            None => (None, None),
         };
 
         // Move each producer out of the mixer to the input side. The matching
@@ -104,34 +121,23 @@ impl Recorder {
             HashMap::new()
         };
 
-        let playback_enabled_atomic = if playback_enabled {
-            Arc::new(std::sync::atomic::AtomicBool::new(true))
-        } else {
-            Arc::new(std::sync::atomic::AtomicBool::new(false))
-        };
-
-        let mut streams: Vec<Stream> = InputStreamManager::setup_input_streams(
+        let playback = Arc::new(AtomicBool::new(output_mixer.is_some()));
+        let mut streams = InputStreamManager::setup_input_streams(
             input_devices,
             &options,
-            processors.clone(),
+            processors,
             output_producers,
-            playback_enabled_atomic,
+            playback,
         )?;
 
-        if let (Some(mixer), Some((output_device, output_config))) = (output_mixer, output_config) {
-            let output_stream =
-                mixer.create_output_stream(output_device, output_config, playback_volume)?;
-            streams.push(output_stream);
+        if let (Some(mixer), Some((device, config))) = (output_mixer, output_config) {
+            match mixer.create_output_stream(device, config, playback_volume) {
+                Ok(stream) => streams.push(stream),
+                Err(error) => log::warn!("Microphone playback is off: {error}"),
+            }
         }
 
-        // Drains the microphones continuously (so their queues never overflow) and streams pitch.
-        let _analysis = AnalysisWorker::start(processors, &state().pitch_sinks);
-
-        stop_rx
-            .recv()
-            .map_err(|_| AppError::RecorderError("Stop channel closed".to_string()))?;
-
-        Ok(())
+        Ok(streams)
     }
 }
 
@@ -141,5 +147,25 @@ impl Drop for Recorder {
         if let Some(handle) = self.thread_handle.take() {
             let _ = handle.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_without_any_connected_microphone_fails() {
+        let missing = MicrophoneOptions {
+            device_id: Some("nowhere:0".into()),
+            name: "Not a microphone".into(),
+            channel: 0,
+            gain: 1.0,
+            threshold: 1.0,
+            delay: 0.0,
+        };
+        let processors = ProcessorMap::default();
+        assert!(Recorder::new(processors.clone(), vec![missing], false, 0.0).is_err());
+        assert!(processors.read().unwrap().is_empty());
     }
 }
