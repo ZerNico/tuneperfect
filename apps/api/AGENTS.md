@@ -1,123 +1,58 @@
-# API — Agent Guide
+# API: Agent Guide
 
-## Package Identity
+Bun server with oRPC, Drizzle (PostgreSQL), Redis and Valibot. It serves the same router twice: `/rpc` for our own typed clients and `/v1.0` as OpenAPI (OAuth callbacks, email links, updates, images). `apps/app` and `apps/game` import its `Client` type.
 
-- **`@tuneperfect/api`** — Backend HTTP API serving both oRPC (typed client) and OpenAPI (REST) endpoints
-- **Runtime**: Bun, **ORM**: Drizzle (PostgreSQL), **Validation**: Valibot, **RPC**: oRPC
-- Exports typed `Client` type consumed by `apps/app` and `apps/game`
-
-## Setup & Run
+## Commands
 
 ```bash
-bun --watch src/index.ts          # dev server (port 3002)
-bun build.ts                       # production build
-bun test                           # run unit tests (bun:test)
-bun run db:generate                # generate Drizzle migrations
-bun run db:studio                  # open Drizzle Studio GUI
-bun run db:up                      # apply pending migrations
+bun run dev                # port 3002, needs PostgreSQL and Redis (docker-compose.dev.yml) and .env
+bun test                   # unit tests, no services needed
+bun run db:generate        # writes a migration after a change to schema.ts
+bun run db:studio
 ```
 
-Requires: PostgreSQL, Redis, `.env` (run `bun run tuneperfect setup` from the repository root to generate it with a unique JWT secret)
+- Migrations in `drizzle/` run by themselves when the server starts. Never edit one that was released
+- `*.integration.test.ts` only run with `TEST_POSTGRES_URL` set to a throwaway database, like in CI
 
-## Patterns & Conventions
+## Structure
 
-### Domain module structure
-
-Each domain lives in `src/<domain>/` with these files:
-
-```
-src/user/
-├── router.ts      # oRPC route definitions (handlers)
-├── service.ts     # business logic (class + singleton export)
-├── models.ts      # Valibot schemas for this domain
-├── middleware.ts   # domain-specific middleware (optional)
-└── jobs.ts        # scheduled/background jobs (optional)
-```
-
-- ✅ **DO**: Follow the router/service/models pattern — see `src/user/` for a complete example
-- ✅ **DO**: Define route handlers in `router.ts` using `base` from `src/base.ts`
-- ✅ **DO**: Use Valibot for input validation in `.input()` chains
-- ✅ **DO**: Export services as singletons: `export const userService = new UserService()`
-- ✅ **DO**: Define typed errors per-route using `.errors({})` — see `src/user/router.ts`
-- ❌ **DON'T**: Import `db` directly in routers — it's injected via middleware in `base.ts`
-- ❌ **DON'T**: Use Express/Hono/etc. — this is a raw Bun.serve + oRPC setup
-
-### oRPC chain pattern
+Each domain is a folder in `src/`: `router.ts` (routes), `service.ts` (logic, a class exported as a singleton), `models.ts` (Valibot schemas), and where needed `middleware.ts` and `jobs.ts`. `src/user/` is a good example.
 
 ```ts
-export const myRouter = os.prefix("/things").router({
-  getOne: base
+export const thingRouter = os.prefix("/things").router({
+  get: base
     .errors({ NOT_FOUND: { status: 404 } })
-    .input(v.object({ id: v.string() }))
-    .use(requireUser)               // auth middleware
+    .use(requireUser)
+    .input(v.object({ id: v.pipe(v.string(), v.uuid()) }))
     .handler(async ({ context, errors, input }) => { ... }),
 });
 ```
 
-### Database
+- Start routes from `base` (`src/base.ts`): it brings the rate limit, error reporting and `context.db`
+- Declare expected failures with `.errors()` and throw them typed. Anything else is a 500 and gets reported
+- Rate limits are per route, through `.meta({ rateLimit })`. Without Redis requests pass unlimited, right away
+- Tables are in `src/lib/db/schema.ts`, relations in `relations.ts`. Use `timestampColumns` for every table
+- Let the database decide races (unique constraints, `returning`, `for("update")`), not a check followed by a write
+- A new environment variable goes in `src/config/env.ts`, `.env.example` and `test/setup.ts`
+- A new client origin goes in `allowedOrigins` (`src/index.ts`): it's used for CORS and CSRF protection
 
-- **ORM**: Drizzle with PostgreSQL
-- **Schema**: `src/lib/db/schema.ts` — all tables defined here
-- **Relations**: `src/lib/db/relations.ts`
-- **Migrations**: `drizzle/` directory, generated via `bun run db:generate`
-- Always use `timestampColumns` helper for `createdAt`/`updatedAt`
+## Auth
 
-### Auth flow
+- The access token is a 5 minute JWT, the refresh token rotates. Both are HTTP-only cookies
+- A `refresh_tokens` row is one login (device). Its `id` names it on the Devices page, `updatedAt` is when it was last used. It ends after 30 idle days, one year at most
+- A replaced refresh token works for 30 more seconds, for other tabs refreshing at the same time: they only get an access token. Presenting it later ends that login
+- Emailed tokens are stored hashed like refresh tokens. A new password ends every open reset link
+- Send email with `sendEmailInBackground`: waiting for the mail server would tell whether an address has an account
+- OAuth: `OAuthClient` (`src/auth/oauth/client.ts`) does everything shared, including the guard against taking over an unverified account. A provider only adds its endpoints and how to read a profile
+- Responses that contain other users select `publicUserColumns`, never email or account fields
 
-- JWT access tokens stored in HTTP-only cookies
-- Refresh token rotation via `src/auth/service.ts`: a login ends after 30 idle days (one year at most). The replaced token keeps working for 30s (concurrent refreshes from other tabs get an access token only); presenting it later ends that login
-- A refresh token row is one login (device). Its `id` names it for the Devices page (`auth.sessions`, `auth.revokeSession`, `auth.revokeOtherSessions`); `updatedAt` is when it was last used
-- Responses that embed other users select `publicUserColumns` (`src/user/models.ts`), never email or account fields
-- Emailed tokens (verification, password reset) are stored hashed like refresh tokens. A new password ends every open reset link
-- Email goes out with `sendEmailInBackground`: waiting for the mail server would tell whether an address has an account
-- OAuth: Google + Discord (`src/auth/oauth/`). `OAuthClient` holds everything shared (linking, takeover guard), a provider only its endpoints and how to read a profile
-- Protect routes with `requireUser` middleware from `src/auth/middleware.ts`
+## Lobbies and WebRTC
 
-### Environment
+- A game authenticates with its lobby token (`Authorization` header), a phone with its session. `requireLobbyOrUser` takes both
+- Signaling is in memory, so the API can only run as one instance
+- `webrtc.getIceServers` must keep returning an array: released games read it that way. TURN is only included once a game and a phone share a lobby, because creating a lobby needs no account
+- TURN credentials are signed with `TURN_SECRET` and expire. Never hand out a static password. Helm generates the secret in production (`helm/tuneperfect/README.md`), locally it matches `docker-compose.dev.yml`
 
-- All env vars validated with Valibot in `src/config/env.ts`
-- Add new vars to both `src/config/env.ts` schema AND `.env.example`
+## Tests
 
-### WebRTC / TURN
-
-- `webrtc.getIceServers` (`src/webrtc/`) needs a lobby token (game) or a session (phone), and only includes TURN once they're in a lobby together (a game's lobby has a signed-in member, a phone is in a lobby): creating a lobby needs no account. Its output must stay an array: released games read it that way
-- TURN credentials are time-limited and signed with `TURN_SECRET` (coturn's `--use-auth-secret`, see `src/webrtc/service.ts`): nothing is stored per user, coturn recomputes the signature. Never hand out a static TURN password
-- Env: `TURN_URLS` (comma-separated, e.g. UDP and TCP), `TURN_SECRET`, `TURN_CREDENTIAL_TTL`. In production Helm generates the secret (`helm/tuneperfect/README.md`); locally it matches `docker-compose.dev.yml`
-
-### Testing
-
-- **Runner**: `bun:test` (Vitest-compatible API) — run with `bun test`
-- Tests are **colocated**: `src/**/*.test.ts` next to the code under test
-- `test/setup.ts` (preloaded via `bunfig.toml`) sets test env vars and replaces side-effectful modules (`src/lib/db`, `src/lib/redis`, `src/lib/email`, `src/lib/posthog`) with stubs — never import these for real in unit tests
-- Override db behavior per-test: `(db.query.users.findFirst as Mock).mockResolvedValue(user)` — the stub returns stable, overridable mocks
-- New env vars must also be added to `test/setup.ts`
-
-## Key Files
-
-| File                      | Purpose                                                    |
-| ------------------------- | ---------------------------------------------------------- |
-| `src/index.ts`            | Server entry, router composition, CORS, plugins            |
-| `src/base.ts`             | Base oRPC chain (DB injection, rate limit, error handling) |
-| `src/lib/orpc/index.tsx`  | oRPC init with context/metadata types                      |
-| `src/lib/db/schema.ts`    | All Drizzle table definitions                              |
-| `src/lib/db/relations.ts` | Drizzle relation declarations                              |
-| `src/config/env.ts`       | Validated env config                                       |
-| `src/auth/middleware.ts`  | `requireUser` auth middleware                              |
-| `src/auth/service.ts`     | JWT signing/verification, password hashing                 |
-| `src/lib/logger.ts`       | Pino logger instance                                       |
-| `src/lib/redis.ts`        | Redis client singleton                                     |
-| `src/types.ts`            | Shared TypeScript types                                    |
-
-## Common Gotchas
-
-- The API exposes **two** handler paths: `/rpc` (typed oRPC) and `/v1.0` (OpenAPI REST)
-- CORS is restricted to `APP_URL` + the game's origins (Vite dev server, Electron `app://tuneperfect`, and the Tauri origins of older installs) — update `allowedOrigins` in `src/index.ts` if adding new clients
-- Without Redis requests pass unlimited, right away (`disableOfflineQueue`)
-- Rate limiting is configured per-route via `$meta` — see `src/lib/orpc/rate-limit.ts`
-- File uploads (user images) are stored on disk at `UPLOADS_PATH`, resized to 256x256 webp via Sharp
-
-## Pre-PR Checks
-
-```bash
-bun run lint apps/api && bun run format:check apps/api && cd apps/api && bun test && bun build.ts
-```
+`test/setup.ts` is preloaded and replaces `src/lib/db`, `redis`, `email` and `posthog` with stubs. Call routes directly with `call(router.route, input, { context })` and the helpers in `test/helpers.ts`. Set what the database returns per test: `(db.query.users.findFirst as Mock).mockResolvedValue(user)`.

@@ -1,4 +1,4 @@
-# Pitch Package — Agent Guide
+# Pitch: Agent Guide
 
 - **`@tuneperfect/pitch`**: the game's continuous pitch analysis, shared by the game (native, per mic) and phones singing into the game (WebAssembly in an AudioWorklet)
 - `rust/`: the `tuneperfect_pitch` crate (`Analyzer`: a frame every 10 ms with Hz and level). `apps/game/native` uses it as a path dependency; `rust/src/wasm.rs` is the phone's plain C ABI (no wasm-bindgen)
