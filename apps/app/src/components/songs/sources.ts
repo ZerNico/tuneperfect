@@ -63,6 +63,9 @@ export function createSongSources(options: {
     (previous?: Source) =>
       sources().find((item) => item.value === active()) ?? (previous?.value === active() ? previous : sources()[0]!),
   );
+  // The game checks its lobby every few seconds. Until it noticed this phone it answers every page with no songs, and
+  // it lists no sources (members have at least the favorites). Stays true: a reconnect must keep the list on screen.
+  const known = createMemo((previous: boolean = false) => previous || !!library.state()?.sources.length);
   /** The source the game pages, or null for older games (their local list and USDB search). */
   const pagedSource = () => (library.supported() ? active() : null);
   const pagedState = () => {
@@ -76,6 +79,7 @@ export function createSongSources(options: {
     current,
     pagedSource,
     usdbAvailable,
+    joining: () => library.supported() && !known(),
     online: () => active() === "usdb",
     local: () => active() === "local",
     pick: (value: string) => {
