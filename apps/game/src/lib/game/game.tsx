@@ -114,13 +114,15 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       difficulty: round.difficulty,
       livePitch: ({ sources, delays, onPhoneDelay }) =>
         singer ? createSimulatedLivePitch(singer, [...delays]) : createLivePitch(sources, { delay: onPhoneDelay }),
-      // Read when the round starts, like the settings were before.
-      record: (microphones) =>
-        recorder.acquire({
-          microphones,
-          playbackEnabled: settingsStore.general().micPlaybackEnabled,
-          playbackVolume: settingsStore.volume().micPlayback,
-        }),
+      // The settings are read when the round starts. A simulated singer needs no microphone.
+      record: singer
+        ? undefined
+        : (microphones) =>
+            recorder.acquire({
+              microphones,
+              playbackEnabled: settingsStore.general().micPlaybackEnabled,
+              playbackVolume: settingsStore.volume().micPlayback,
+            }),
       singOnPhones: (phones) => phoneMics.setSinging(phones, { title: song.title, artist: song.artist }),
       presenter: {
         score: (player, score) =>
