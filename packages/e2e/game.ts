@@ -1,9 +1,18 @@
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { _electron, test as base, type Page } from "@playwright/test";
+import { _electron, expect, test as base, type Page } from "@playwright/test";
 
 export const title = "Evening Rehearsal";
+
+/** Collects Solid's development diagnostics (`[SOME_CODE] …`) from now on. Each one is a mistake in reactive code. */
+export function solidDiagnostics(page: Page) {
+  const diagnostics: string[] = [];
+  page.on("console", (message) => {
+    if (/^\[[A-Z]+(_[A-Z]+)+\]/.test(message.text())) diagnostics.push(message.text());
+  });
+  return diagnostics;
+}
 
 /** A short silent PCM track. Pitch input comes from the playground, never the sound card. */
 async function writeSong(dir: string) {
@@ -90,6 +99,7 @@ export const test = base.extend<{ game: Page; mode: "online" | "offline" | "play
     try {
       const window = await app.firstWindow();
       window.on("pageerror", (error) => console.error("Game:", error.message));
+      const diagnostics = solidDiagnostics(window);
       if (mode === "settings") {
         // Stub only the OS picker. The Electron handler still reads the files and Chromium decodes them.
         const invalid = join(dir, "broken.png");
@@ -108,6 +118,8 @@ export const test = base.extend<{ game: Page; mode: "online" | "offline" | "play
       if (info.status !== info.expectedStatus && !window.isClosed()) {
         console.error("Game at failure:", await window.locator("body").innerText({ timeout: 1000 }));
       }
+      // Last: a failed journey's screen says more than the diagnostics.
+      expect(diagnostics).toEqual([]);
     } finally {
       await app.close();
     }

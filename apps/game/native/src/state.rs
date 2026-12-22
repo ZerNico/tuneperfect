@@ -6,7 +6,9 @@ use std::{
 use tokio::sync::Mutex as TokioMutex;
 
 use crate::{
-    audio::{processor::Processor, recorder::Recorder, worker::PitchSinks},
+    audio::{
+        processor::Processor, recorder::Recorder, supervisor::MissingMics, worker::PitchSinks,
+    },
     commands::songs::KnownSongDirs,
     path_allowlist::PathAllowlist,
     usdb::client::UsdbClient,
@@ -24,6 +26,8 @@ pub struct AppState {
     pub allowlist: PathAllowlist,
     /// Subscribers to the live pitch stream (`subscribePitchFrames`).
     pub pitch_sinks: PitchSinks,
+    /// Microphones of the current recording that are missing right now, and their subscribers.
+    pub missing_mics: MissingMics,
     /// What the last song parse or rescan found, and the lock that runs them one at a time.
     pub song_dirs: TokioMutex<KnownSongDirs>,
 }
@@ -37,6 +41,7 @@ static STATE: LazyLock<AppState> = LazyLock::new(|| {
         usdb_client: TokioMutex::new(None),
         allowlist: PathAllowlist::default(),
         pitch_sinks: PitchSinks::default(),
+        missing_mics: MissingMics::default(),
         song_dirs: TokioMutex::new(KnownSongDirs::default()),
     }
 });

@@ -2,7 +2,7 @@
 name = "tuneperfect_pitch"
 version = "0.1.0"
 description = "Tune Perfect's pitch analysis, shared by the game's native addon and the phone app (WebAssembly)"
-edition = "2021"
+edition = "2024"
 publish = false
 
 [lib]

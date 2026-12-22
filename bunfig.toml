@@ -1,0 +1,5 @@
+[install]
+# Three days: a compromised release is usually found and pulled before then.
+minimumReleaseAge = 259200
+# One shared node_modules: Electron packaging and the Docker images rely on it.
+linker = "hoisted"

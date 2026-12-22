@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process";
 
 import { expect } from "@playwright/test";
 
-import { test, title } from "./game";
+import { solidDiagnostics, test, title } from "./game";
 
 test("sign in, restore the session, join the TV, queue a song and leave", async ({ page, game }) => {
   // Include errors from the old document during reload and subscription teardown on leave.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const diagnostics = solidDiagnostics(page);
   // Only the Compose service created for this invocation. Authentication still goes through the real API.
   const email = "singer@example.invalid";
   execFileSync(
@@ -107,6 +108,7 @@ test("sign in, restore the session, join the TV, queue a song and leave", async 
   await page.reload();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
+  expect(diagnostics).toEqual([]);
 });
 
 test.describe("settings", () => {
@@ -165,6 +167,22 @@ test.describe("saved scores", () => {
     await sing.click();
     await expect(game.getByText("Rehearsal Singer", { exact: true })).toBeVisible();
     await expect(game.getByText(/^100[,.\s]?000$/)).toBeVisible();
+  });
+});
+
+test.describe("microphones", () => {
+  test.use({ mode: "offline" });
+  test("a song goes on without its microphone and says so", async ({ game }) => {
+    // The profile's "Test input" doesn't exist, like a microphone that was unplugged.
+    await game.getByRole("button", { name: "Sing", exact: true }).click();
+    await expect(game.getByText(title, { exact: true }).first()).toBeVisible();
+    await game.keyboard.press("Enter");
+    await game.getByRole("button", { name: /Add Player/ }).click();
+    await game.getByRole("button", { name: /Rehearsal Singer/ }).click();
+    await game.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(game.getByText("“Test input” is disconnected.", { exact: false }).first()).toBeVisible();
+    await expect(game.getByText("Mic disconnected", { exact: true })).toBeVisible();
+    await expect(game.getByText("Score", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
   });
 });
 

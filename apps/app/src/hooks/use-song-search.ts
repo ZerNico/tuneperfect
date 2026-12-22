@@ -14,11 +14,7 @@ const DEBOUNCE_FROM = 500;
 const DEBOUNCE_MS = 300;
 
 // Remove diacritics for accent-insensitive search (é -> e, ö -> o)
-const normalizeText = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+const normalizeText = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 interface UseSongSearchOptions {
   /** The library in any order: the index only depends on what's in it, so sorting doesn't rebuild it. */

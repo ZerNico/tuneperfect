@@ -4,6 +4,7 @@ import { createMemo } from "solid-js";
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
 import SettingsFooter from "~/components/settings-footer";
+import { UnreadableSongList } from "~/components/settings/unreadable-songs";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { songsStore } from "~/stores/songs";
@@ -30,6 +31,7 @@ export default function SongsScreen() {
       label: t("settings.remove"),
       action: removePath,
     },
+    { type: "custom", interactive: false, render: () => <UnreadableSongList path={path()} /> },
   ]);
 
   return (

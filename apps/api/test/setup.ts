@@ -120,6 +120,8 @@ await mock.module("../src/lib/redis", () => ({
 await mock.module("../src/lib/email", () => ({
   mailer: {},
   sendEmail: mock(async () => undefined),
+  sendEmailInBackground: mock(() => undefined),
+  flushEmails: mock(async () => undefined),
 }));
 
 await mock.module("../src/lib/posthog", () => ({

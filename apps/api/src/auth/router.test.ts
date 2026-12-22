@@ -182,3 +182,24 @@ describe("sessions", () => {
     expect(revoke).not.toHaveBeenCalled();
   });
 });
+
+describe("resetPassword", () => {
+  it("ends every login and every other reset link", async () => {
+    const userId = makeUser().id;
+    spyOn(authService, "verifyAndDeleteVerificationToken").mockResolvedValue({
+      token: "stored",
+      userId,
+      type: "password_reset",
+      expires: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const endLogins = spyOn(authService, "deleteAllRefreshTokensForUser").mockResolvedValue();
+    const endLinks = spyOn(authService, "deleteVerificationTokens").mockResolvedValue();
+
+    await call(authRouter.resetPassword, { token: "t", password: "new-password" }, cookieContext());
+
+    expect(endLogins).toHaveBeenCalledWith(userId);
+    expect(endLinks).toHaveBeenCalledWith(userId, "password_reset");
+  });
+});

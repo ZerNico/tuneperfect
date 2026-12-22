@@ -25,10 +25,7 @@ fn tag_to_note_type(tag: &str) -> NoteType {
 
 fn parse_us_int(value: &str, property: &str) -> Result<i32, AppError> {
     value.replace(",", ".").parse::<i32>().map_err(|_| {
-        AppError::UltrastarError(format!(
-            "Failed to parse integer for {}: {}",
-            property, value
-        ))
+        AppError::UltrastarError(format!("{property} isn't a whole number: '{value}'"))
     })
 }
 
@@ -45,21 +42,37 @@ fn phrase_end(note: &Note) -> Result<i32, AppError> {
 }
 
 fn parse_us_float(value: &str, property: &str) -> Result<f64, AppError> {
-    value.replace(",", ".").parse::<f64>().map_err(|_| {
-        AppError::UltrastarError(format!("Failed to parse float for {}: {}", property, value))
-    })
+    // Rust also reads "nan" and "inf", which no time or tempo can be.
+    let parsed = value.replace(',', ".").parse::<f64>().ok();
+    parsed
+        .filter(|number| number.is_finite())
+        .ok_or_else(|| AppError::UltrastarError(format!("{property} isn't a number: '{value}'")))
 }
 
 fn parse_us_bool(value: &str) -> bool {
     matches!(value.to_lowercase().as_str(), "yes" | "true" | "1")
 }
 
-fn parse_version(value: &str) -> Result<String, AppError> {
-    let version_str = value.trim().trim_start_matches('v').trim_start_matches('V');
-    // Validate it's a valid semver version
-    Version::parse(version_str)
-        .map_err(|_| AppError::UltrastarError(format!("Invalid version format: {}", value)))?;
-    Ok(version_str.to_string())
+/// `1`, `1.1` and `v1.1.0` all occur in the wild; the format itself only counts full versions.
+fn parse_version(value: &str) -> Option<Version> {
+    let value = value.trim().trim_start_matches(['v', 'V']);
+    let missing = 2usize.saturating_sub(value.matches('.').count());
+    Version::parse(&format!("{value}{}", ".0".repeat(missing))).ok()
+}
+
+/// The value of a tag the song can be sung without: an empty one counts as not given, and one that
+/// can't be read is left out instead of costing the player the whole song.
+fn optional<T>(
+    value: &str,
+    property: &str,
+    parse: impl FnOnce(&str, &str) -> Result<T, AppError>,
+) -> Option<T> {
+    if value.is_empty() {
+        return None;
+    }
+    parse(value, property)
+        .inspect_err(|error| log::warn!("Ignoring song tag: {error}"))
+        .ok()
 }
 
 fn parse_comma_separated_values(value: &str) -> Vec<String> {
@@ -168,29 +181,18 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
     // the game only knows absolute beats, so they're added up here (per voice).
     let mut line_offset: i32 = 0;
 
-    // First pass: find version to determine parsing behavior
-    let mut file_version: Option<String> = None;
-    for line in content.lines() {
-        let line = line.trim_start();
-        if line.starts_with('#') {
-            let line = line.trim();
-            if let Some((property, value)) = line[1..].split_once(':') {
-                let property = property.trim().to_lowercase();
-                if property == "version" {
-                    file_version = Some(parse_version(value.trim())?);
-                    break;
-                }
-            }
-        }
-    }
-
-    // Default to 1.0.0 if no version specified
-    let version_str = file_version.as_deref().unwrap_or("1.0.0");
-    song.version = Some(version_str.to_string());
-    let version = Version::parse(version_str)
-        .map_err(|_| AppError::UltrastarError(format!("Invalid version: {}", version_str)))?;
-    let supports_multi_value = version >= Version::parse("1.1.0").unwrap();
-    let uses_milliseconds = version >= Version::parse("2.0.0").unwrap();
+    // First pass: the version decides how the other tags are read, wherever it stands.
+    let version = content
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix('#')?.split_once(':'))
+        .find(|(property, _)| property.trim().eq_ignore_ascii_case("version"))
+        .and_then(|(_, value)| parse_version(value))
+        .unwrap_or(Version::new(1, 0, 0));
+    song.version = Some(version.to_string());
+    let supports_multi_value = version >= Version::new(1, 1, 0);
+    let uses_milliseconds = version >= Version::new(2, 0, 0);
+    let parse_time =
+        |value: &str, property: &str| parse_time_value(value, property, uses_milliseconds);
 
     for line in content.lines() {
         let line = line.trim_start();
@@ -214,19 +216,16 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                         song.edition = parse_multi_value_field(value, supports_multi_value)
                     }
                     "genre" => song.genre = parse_multi_value_field(value, supports_multi_value),
-                    "year" => {
-                        song.year = if value.is_empty() {
-                            None
-                        } else {
-                            Some(parse_us_int(value, &property)?)
-                        }
-                    }
+                    "year" => song.year = optional(value, &property, parse_us_int),
                     "bpm" => song.bpm = parse_us_float(value, &property)?,
+                    // Unlike the other times, a wrong gap would leave every note out of step.
+                    "gap" if value.is_empty() => song.gap = 0.0,
                     "gap" => song.gap = parse_us_float(value, &property)?,
-                    "start" => {
-                        song.start = Some(parse_time_value(value, &property, uses_milliseconds)?)
+                    "start" => song.start = optional(value, &property, parse_time),
+                    "end" => {
+                        song.end =
+                            optional(value, &property, parse_us_float).map(|end| end.round() as i32)
                     }
-                    "end" => song.end = Some(parse_us_int(value, &property)?),
                     "mp3" | "audio" => song.audio = Some(value.to_string()),
                     "instrumental" => song.instrumental = Some(value.to_string()),
                     "cover" => song.cover = Some(value.to_string()),
@@ -234,7 +233,7 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                     "background" => song.background = Some(value.to_string()),
                     "relative" => song.relative = Some(parse_us_bool(value)),
                     "videogap" => {
-                        song.video_gap = parse_time_value(value, &property, uses_milliseconds)?
+                        song.video_gap = optional(value, &property, parse_time).unwrap_or(0.0)
                     }
                     "author" | "creator" => {
                         song.creator = parse_multi_value_field(value, supports_multi_value)
@@ -242,39 +241,17 @@ pub fn parse_ultrastar_txt(content: &str) -> Result<Song, AppError> {
                     "duetsingerp1" | "p1" => song.p1 = Some(value.to_string()),
                     "duetsingerp2" | "p2" => song.p2 = Some(value.to_string()),
                     "preview" | "previewstart" => {
-                        song.preview_start =
-                            Some(parse_time_value(value, &property, uses_milliseconds)?)
+                        song.preview_start = optional(value, &property, parse_time)
                     }
                     "tags" => song.tags = parse_multi_value_field(value, supports_multi_value),
-                    "version" => song.version = Some(parse_version(value)?),
                     "medleystartbeat" => {
-                        song.medley_start_beat = if value.is_empty() {
-                            None
-                        } else {
-                            Some(parse_us_int(value, &property)?)
-                        }
+                        song.medley_start_beat = optional(value, &property, parse_us_int)
                     }
                     "medleyendbeat" => {
-                        song.medley_end_beat = if value.is_empty() {
-                            None
-                        } else {
-                            Some(parse_us_int(value, &property)?)
-                        }
+                        song.medley_end_beat = optional(value, &property, parse_us_int)
                     }
-                    "medleystart" => {
-                        song.medley_start = if value.is_empty() {
-                            None
-                        } else {
-                            Some(parse_time_value(value, &property, uses_milliseconds)?)
-                        }
-                    }
-                    "medleyend" => {
-                        song.medley_end = if value.is_empty() {
-                            None
-                        } else {
-                            Some(parse_time_value(value, &property, uses_milliseconds)?)
-                        }
-                    }
+                    "medleystart" => song.medley_start = optional(value, &property, parse_time),
+                    "medleyend" => song.medley_end = optional(value, &property, parse_time),
                     _ => (),
                 }
             }
@@ -410,6 +387,16 @@ fn read_txt(txt: &str) -> Result<String, AppError> {
     let encoding = detector.guess(None, Utf8Detection::Allow);
     let (content, _, _) = encoding.decode(&bytes);
     Ok(content.into_owned())
+}
+
+/// Whether a text file means to be a song: folders also hold readmes and lyrics.
+pub fn is_song_file(txt: &str) -> bool {
+    read_txt(txt).is_ok_and(|content| {
+        content
+            .lines()
+            .filter_map(|line| line.trim_start().split_once(':'))
+            .any(|(tag, _)| tag.trim_end().eq_ignore_ascii_case("#title"))
+    })
 }
 
 pub fn parse_local_txt_file(
@@ -632,6 +619,51 @@ mod tests {
             .unwrap();
         assert_eq!(song.voices[1].phrases[0].notes[0].start_beat, 0);
         assert_eq!(song.voices[0].phrases[1].notes[0].start_beat, 8);
+    }
+
+    #[test]
+    fn a_bad_optional_tag_doesnt_cost_the_song() {
+        for tag in [
+            "#START:",
+            "#END:",
+            "#GAP:",
+            "#VIDEOGAP:",
+            "#PREVIEWSTART:",
+            "#MEDLEYSTARTBEAT:",
+            "#MEDLEYEND:soon",
+            "#YEAR:1999/2000",
+            "#START:nan",
+            "#VERSION:",
+            "#VERSION:latest",
+        ] {
+            let song = parse(&format!("{tag}\n: 0 4 0 One\nE\n"));
+            assert!(song.is_ok(), "{tag}: {song:?}");
+        }
+        let song = parse("#YEAR:1999/2000\n#START:nan\n#END:180000.5\n: 0 4 0 One\nE\n").unwrap();
+        assert_eq!(
+            (song.year, song.start, song.end),
+            (None, None, Some(180001))
+        );
+    }
+
+    #[test]
+    fn a_bad_gap_or_tempo_is_still_an_error() {
+        for tag in ["#GAP:soon", "#BPM:", "#BPM:nan"] {
+            assert!(parse(&format!("{tag}\n: 0 4 0 One\nE\n")).is_err(), "{tag}");
+        }
+    }
+
+    #[test]
+    fn short_versions_count_like_full_ones() {
+        for (written, version, start) in [
+            ("1", "1.0.0", 2000.0),
+            ("1.1", "1.1.0", 2000.0),
+            ("v2.0", "2.0.0", 2.0),
+        ] {
+            let song = parse(&format!("#START:2\n#VERSION:{written}\n: 0 4 0 One\nE\n")).unwrap();
+            assert_eq!(song.version.as_deref(), Some(version));
+            assert_eq!(song.start, Some(start));
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 name = "tuneperfect_native"
 version = "0.0.33"
 description = "Native audio, song parsing and media server for the Tune Perfect desktop app"
-edition = "2021"
+edition = "2024"
 
 [lib]
 crate-type = ["cdylib"]
@@ -30,13 +30,10 @@ log = "0.4"
 md5 = "0.8"
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
-walkdir = "2"
 dunce = "1.0.5"
 urlencoding = "2.1.3"
 unicode-normalization = "0.1"
-encoding_rs = "0.8"
 chardetng = "1.0"
-num_cpus = "1.17"
 semver = "1.0"
 reqwest = { version = "0.13", features = ["cookies", "form", "gzip"] }
 scraper = "0.27"

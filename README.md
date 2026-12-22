@@ -15,9 +15,8 @@ A modern karaoke game that brings the party to your living room. Perfect your pi
 
 ## Screenshots
 
-<img src="apps/web/public/images/home.webp" alt="Home Screen" width="800" style="max-width: 100%; height: auto;" />
-<img src="apps/web/public/images/game.webp" alt="Game Screen" width="800" style="max-width: 100%; height: auto;" />
-<img src="apps/web/public/images/list.webp" alt="Song List" width="800" style="max-width: 100%; height: auto;" />
+<img src="apps/web/public/images/shots/select.webp" alt="Choosing a song" width="800" />
+<img src="apps/web/public/images/shots/sing-group.webp" alt="Four players singing" width="800" />
 
 ## Download
 
@@ -52,6 +51,7 @@ bun run typecheck                    # all apps and packages, including the Elec
 bun run test                         # workspace tests, including the pitch WASM build
 bun run lint .
 bun run format:check .
+bun run check                        # all of the above
 ```
 
 `bun run test` includes [TanStack Oracles](packages/oracles/README.md). Independent models check library rescans, the queue, singer assignments, scoring, round lifecycle, live pitch timing, party modes, WebRTC recovery and session refresh. Mutation testing is opt-in.

@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import type { SongPlayerRef } from "~/components/song-player";
+import { watchMissingMics } from "~/lib/audio/missing-mics";
 import { recorder } from "~/lib/audio/recorder";
 import { createFrameLoop } from "~/lib/frame-loop";
 import { native } from "~/lib/native/client";
@@ -114,13 +115,15 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       difficulty: round.difficulty,
       livePitch: ({ sources, delays, onPhoneDelay }) =>
         singer ? createSimulatedLivePitch(singer, [...delays]) : createLivePitch(sources, { delay: onPhoneDelay }),
-      // Read when the round starts, like the settings were before.
-      record: (microphones) =>
-        recorder.acquire({
-          microphones,
-          playbackEnabled: settingsStore.general().micPlaybackEnabled,
-          playbackVolume: settingsStore.volume().micPlayback,
-        }),
+      // The settings are read when the round starts. A simulated singer needs no microphone.
+      record: singer
+        ? undefined
+        : (microphones) =>
+            recorder.acquire({
+              microphones,
+              playbackEnabled: settingsStore.general().micPlaybackEnabled,
+              playbackVolume: settingsStore.volume().micPlayback,
+            }),
       singOnPhones: (phones) => phoneMics.setSinging(phones, { title: song.title, artist: song.artist }),
       presenter: {
         score: (player, score) =>
@@ -160,9 +163,24 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     void session?.dispose().then(logPerfReport);
   });
 
+  // A microphone that drops out doesn't stop the song: it's said on screen, and its player sings on once it's back.
+  const [missingMics, setMissingMics] = createSignal<ReadonlySet<number>>(new Set());
+  let stopWatchingMics: (() => void) | undefined;
+  onCleanup(() => stopWatchingMics?.());
+  const watchMics = (sources: RoundSession["sources"]) => {
+    const names = sources.native.map((player) => {
+      const microphone = players[player]?.microphone;
+      return microphone?.kind === "wired" ? microphone.name : "";
+    });
+    stopWatchingMics = watchMissingMics(names, (missing) =>
+      setMissingMics(new Set(missing.flatMap((position) => sources.native[position] ?? []))),
+    );
+  };
+
   const start = async () => {
     if (!session) throw new Error("No song provided");
     if (!(await session.start())) return false;
+    if (round.simulatedAccuracy === undefined && session.sources.native.length > 0) watchMics(session.sources);
 
     // A silent singer scores zero. Only a playback failure should leave the round without scores.
     setScores(() => players.map(() => ({ ...ZERO_SCORE })));
@@ -279,6 +297,7 @@ export function createGame(options: Accessor<CreateGameOptions>) {
     preferInstrumental,
     setPreferInstrumental,
     playerCount,
+    micMissing: (index) => missingMics().has(index),
     micDelay: (index) => playerStates[index]?.micDelay() ?? 0,
     pitchTimeline: (mic) => session?.timeline(mic),
     streamTimeout: (mic) => session?.streamTimeout(mic) ?? 0,

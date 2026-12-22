@@ -338,6 +338,11 @@ const en = {
     changed: "The queue or players changed. Check the singers again.",
   },
   game: {
+    microphone: {
+      lost: "“{{name}}” is disconnected. Plug it back in to keep singing.",
+      back: "“{{name}}” is back.",
+      missing: "Mic disconnected",
+    },
     phone: {
       starting: "Starting mic",
       "needs-tap": "Tap your phone",
@@ -409,6 +414,9 @@ const en = {
       },
       songs: {
         title: "Song folders",
+        unreadableCount: "{{count}} not loaded",
+        unreadable: "Songs that couldn't be loaded: {{count}}",
+        unreadableMore: "And {{count}} more. The log file lists them all.",
       },
       microphones: {
         title: "Microphones",

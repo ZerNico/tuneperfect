@@ -233,6 +233,8 @@ export const authRouter = os.prefix("/auth").router({
       // The link reached their inbox, which proves the address as much as a verification link would
       await userService.updateUser(verificationToken.userId, { password: hashedPassword, emailVerified: true });
       await authService.deleteAllRefreshTokensForUser(verificationToken.userId);
+      // Links from earlier requests end with the password they were meant to replace
+      await authService.deleteVerificationTokens(verificationToken.userId, "password_reset");
     }),
 
   providers: oauthRouter,

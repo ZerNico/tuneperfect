@@ -1,13 +1,13 @@
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use dywapitchtrack::DywaPitchTracker;
 use ringbuf::{
-    traits::{Consumer, Producer, Split},
     HeapCons, HeapProd, HeapRb,
+    traits::{Consumer, Producer, Split},
 };
 
-use super::clock::{now_ns, SampleClock};
+use super::clock::{SampleClock, now_ns};
 use super::types::MicrophoneOptions;
 use tuneperfect_pitch::{Analyzer, Frame};
 

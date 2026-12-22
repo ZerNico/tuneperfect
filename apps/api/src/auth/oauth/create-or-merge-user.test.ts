@@ -14,8 +14,9 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { makeUser } from "../../../test/helpers";
 import type { UserWithPassword } from "../../types";
 import { userService } from "../../user/service";
+import { UnverifiedEmailExistsError } from "./client";
 import { discordOAuthClient } from "./discord";
-import { UnverifiedEmailExistsError, googleOAuthClient } from "./google";
+import { googleOAuthClient } from "./google";
 import type { DiscordProfile, GoogleProfile } from "./models";
 
 afterEach(() => {

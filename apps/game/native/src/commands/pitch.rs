@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    audio::{processor::Processor, recorder::Recorder, MicrophoneOptions},
+    audio::{MicrophoneOptions, processor::Processor, recorder::Recorder},
     error::AppError,
-    state::{state, ProcessorMap},
+    state::{ProcessorMap, state},
 };
 use futures::future::join_all;
 

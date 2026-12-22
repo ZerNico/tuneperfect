@@ -7,6 +7,9 @@ import { logger } from "./logger";
 // serving so that importing this module has no side effects.
 export const redis = createClient({
   url: env.REDIS_URL,
+  // While Redis is gone, fail right away (the rate limit then lets requests through) instead of
+  // holding every request until the command times out.
+  disableOfflineQueue: true,
 }).on("error", (err) => logger.error(err, "Redis Client Error"));
 
 export async function connectRedis() {

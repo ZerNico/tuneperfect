@@ -343,6 +343,11 @@ const de = {
     changed: "Die Warteschlange oder die Spieler haben sich geändert. Prüfe die Auswahl erneut.",
   },
   game: {
+    microphone: {
+      lost: "„{{name}}“ ist getrennt. Schließe es wieder an, um weiterzusingen.",
+      back: "„{{name}}“ ist wieder da.",
+      missing: "Mikro getrennt",
+    },
     phone: {
       starting: "Mikro startet",
       "needs-tap": "Aufs Handy tippen",
@@ -414,6 +419,9 @@ const de = {
       },
       songs: {
         title: "Liedordner",
+        unreadableCount: "{{count}} nicht geladen",
+        unreadable: "Lieder, die nicht geladen werden konnten: {{count}}",
+        unreadableMore: "Und {{count}} weitere. Die Logdatei listet alle auf.",
       },
       microphones: {
         title: "Mikrofone",

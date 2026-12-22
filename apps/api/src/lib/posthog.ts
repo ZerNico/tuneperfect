@@ -13,8 +13,8 @@ export const posthog = env.POSTHOG_TOKEN
 export const captureException = (error: unknown, distinctId: string | undefined, extra?: Record<string, unknown>) => {
   if (!posthog) return;
   const err = error instanceof Error ? error : new Error(String(error));
-  posthog.captureException(err, distinctId ?? "anonymous", {
-    app_name: "api",
-    ...extra,
+  posthog.captureException(err, {
+    distinctId: distinctId ?? "anonymous",
+    properties: { app_name: "api", ...extra },
   });
 };

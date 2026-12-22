@@ -1,6 +1,6 @@
 # Game and companion oracles
 
-The standard campaigns run in `bun run test` and the Game tests CI job. TanStack Oracles 0.0.7 needs fast-check 4, so this workspace pins that peer without changing the game's fast-check 5 tests.
+The standard campaigns run in `bun run test` and the Game tests CI job. TanStack Oracles 0.0.7 needs fast-check 4, so this workspace and the game both use that version until it supports 5.
 
 Run from the repository root after `bun install`:
 
