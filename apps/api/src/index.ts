@@ -45,7 +45,8 @@ const router = {
 };
 
 await runMigrations();
-await connectRedis();
+// Not awaited: it keeps trying until Redis is there, and requests are served without it.
+connectRedis().catch((error: unknown) => logger.error(error, "Redis connection gave up"));
 setupJobs();
 
 const allowedOrigins = [
@@ -151,7 +152,9 @@ const shutdown = async () => {
   // Stop accepting new connections and drain in-flight requests.
   await server.stop();
 
-  await Promise.allSettled([posthog?.shutdown(), redis.quit(), flushEmails()]);
+  await Promise.allSettled([posthog?.shutdown(), flushEmails()]);
+  // Not quit(): that waits for an answer, forever when Redis is gone.
+  if (redis.isOpen) redis.destroy();
 
   process.exit(0);
 };

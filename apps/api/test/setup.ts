@@ -112,7 +112,7 @@ await mock.module("../src/lib/redis", () => ({
     scriptLoad: mock(async () => "test-sha"),
     evalSha: mock(async () => [1, 1000]),
     eval: mock(async () => [1, 1000]),
-    quit: mock(async () => undefined),
+    destroy: mock(() => undefined),
   },
   connectRedis: mock(async () => undefined),
 }));
