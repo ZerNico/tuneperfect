@@ -11,6 +11,7 @@
 
 ```bash
 bun install                         # install all workspace deps
+bun run tuneperfect setup           # create missing app .env files and generate the API signing key
 bun run dev                         # turbo dev (all apps in parallel)
 bun run tuneperfect dev             # dev via CLI (starts Caddy + turbo)
 bun run tuneperfect dev --filter game --filter api  # subset

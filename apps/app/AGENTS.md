@@ -15,7 +15,7 @@ bun run --bun vite dev             # dev server (port 3001)
 bun run --bun vite build           # production build
 ```
 
-Requires `.env` (copy from `.env.example`): `VITE_API_URL`, `VITE_WEB_URL`
+Requires `.env` (run `bun run tuneperfect setup` from the repository root): `VITE_API_URL`, `VITE_WEB_URL`
 
 ## Patterns & Conventions
 
