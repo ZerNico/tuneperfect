@@ -14,6 +14,7 @@
     "**/.nitro/**",
     "**/.tanstack-start/**",
     "**/.output/**",
+    "packages/webrtc/released/**",
     "**/drizzle/meta/**",
     "**/drizzle/**/snapshot.json",
     "helm/tuneperfect/templates/**",

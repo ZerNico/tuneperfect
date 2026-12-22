@@ -19,4 +19,5 @@ What the game (host) and phones (guests) share: the oRPC contracts, oRPC over da
 - TURN credentials expire after 24 hours. `createIceServerSource` refetches them hourly, and both sides set fresh ones before an ICE restart
 - Messages over 16,000 characters are split and put back together in `src/orpc/data-channel.ts`, with limits on what a peer can make us keep in memory
 - Timeouts and retry rules are in `src/utils/config.ts`
+- `released/*.json` holds example messages of every released contract, and `released.test.ts` checks today's against them. When it fails, change the contract, never the file. **After each release** add its messages: `bun run record-release v1.2.3`
 - `bun test` covers the transport. Connecting is tested in `apps/app` and in `packages/e2e`
