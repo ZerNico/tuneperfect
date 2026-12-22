@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 import HighscoreList, { type Highscore } from "~/components/highscore-list";
 import { cn } from "~/lib/cn";
-import { highscoreQueryOptions } from "~/lib/queries";
+import { highscoreQueryOptions, queryDataOr } from "~/lib/queries";
 import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
 import { settingsStore } from "~/stores/settings";
@@ -23,28 +23,27 @@ interface DebouncedHighscoreListProps {
 export function DebouncedHighscoreList(props: DebouncedHighscoreListProps) {
   const difficulty = () => settingsStore.general().difficulty;
 
-  // The hash once it rested: the query only ever asks for a song that stayed selected.
-  const [settledHash, setSettledHash] = createSignal<string | null>(null);
+  // Starts over with every song, in the same update: no frame pairs the new song with the old one's answer.
+  const [rested, setRested] = createSignal(() => {
+    void props.songHash;
+    return false;
+  });
   createEffect(
     () => props.songHash,
-    (hash) => {
-      const timer = setTimeout(() => setSettledHash(hash), SETTLE_MS);
+    () => {
+      const timer = setTimeout(() => setRested(true), SETTLE_MS);
       return () => clearTimeout(timer);
     },
   );
-  const settled = createMemo(() => settledHash() === props.songHash);
+  /** The song to ask the server about. Stays `null` while scrolling, so the query isn't set up again for each song. */
+  const asked = createMemo(() => (rested() && lobbyStore.lobby() ? props.songHash : null));
 
   const online = useQuery(() => ({
-    ...highscoreQueryOptions(settledHash() ?? "", difficulty()),
-    enabled: settled() && !!lobbyStore.lobby(),
+    ...highscoreQueryOptions(asked() ?? "", difficulty()),
+    enabled: asked() !== null,
   }));
 
-  // Never another song's scores under this one: online ones only for the settled song, and only once they're
-  // there (a pending or disabled query would suspend the read).
-  const onlineScores = (): Highscore[] => {
-    if (!settled() || !lobbyStore.lobby() || online.isPending || online.isLoadingError) return [];
-    return online.data ?? [];
-  };
+  const onlineScores = (): Highscore[] => (asked() === null ? [] : (queryDataOr(online, null) ?? []));
 
   const highscores = createMemo((): Highscore[] => [
     ...onlineScores(),
