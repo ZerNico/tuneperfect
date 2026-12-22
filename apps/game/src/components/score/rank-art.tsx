@@ -121,7 +121,7 @@ export default function RankArt(props: RankArtProps) {
           <path d="M96 44 Q111 38 118 46 Q111 54 98 53 Z" {...shape("#fb923c")} />
           <path d="M98 56 Q109 58 113 66 Q103 72 94 64 Z" {...shape("#fb923c")} />
           <path d="M77 48 Q82 41 87 48" fill="none" {...line(INK, 4.5)} />
-          <path d="M62 42 Q65 35 72 33" fill="none" {...line("#fef9c3", 5)} />
+          <path d="M63.5 47.5 A15 15 0 0 1 71 39.4 M76.5 37.9 H76.6" fill="none" {...line("#fef9c3", 3.5)} />
           {/* A cloud of foam, and two bubbles that got away */}
           <path
             d="M15 114 Q5 113 6 104 A9.5 9.5 0 0 1 21 97 A11 11 0 0 1 40 96 A10.5 10.5 0 0 1 58 97 A12 12 0 0 1 80 95 A10.5 10.5 0 0 1 98 96 A9.5 9.5 0 0 1 114 104 Q115 113 105 114 Z"
