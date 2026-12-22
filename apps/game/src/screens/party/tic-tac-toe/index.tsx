@@ -369,7 +369,7 @@ export default function TicTacToeScreen() {
         ? setTimeout(() => playSound("tierC"), 450)
         : setTimeout(() => {
             setConfetti(Date.now());
-            playSound("tierA");
+            playSound("tierB");
           }, 900);
     return () => clearTimeout(timer);
   });

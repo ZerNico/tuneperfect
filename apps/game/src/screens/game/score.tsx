@@ -41,7 +41,7 @@ const RANK_SOUNDS: Record<TierId, SoundName> = {
 };
 
 /** How long a sound builds up before the hit that belongs to the rank landing: the drum roll starts during the race. */
-const RANK_SOUND_LEAD_MS: Partial<Record<TierId, number>> = { aplus: 1350 };
+const RANK_SOUND_LEAD_MS: Partial<Record<TierId, number>> = { a: 1350 };
 
 const CONFETTI_COLORS = [
   "var(--color-yellow-300)",
