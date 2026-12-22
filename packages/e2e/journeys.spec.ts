@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process";
 
 import { expect } from "@playwright/test";
 
-import { test, title } from "./game";
+import { solidDiagnostics, test, title } from "./game";
 
 test("sign in, restore the session, join the TV, queue a song and leave", async ({ page, game }) => {
   // Include errors from the old document during reload and subscription teardown on leave.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const diagnostics = solidDiagnostics(page);
   // Only the Compose service created for this invocation. Authentication still goes through the real API.
   const email = "singer@example.invalid";
   execFileSync(
@@ -107,6 +108,7 @@ test("sign in, restore the session, join the TV, queue a song and leave", async 
   await page.reload();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
+  expect(diagnostics).toEqual([]);
 });
 
 test.describe("settings", () => {
