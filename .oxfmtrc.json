@@ -6,6 +6,8 @@
   "endOfLine": "lf",
   "sortImports": {},
   "ignorePatterns": [
+    ".claude/**",
+    ".playwright-mcp/**",
     "**/routeTree.gen.ts",
     "**/styles.css",
     "**/native/types.gen.ts",

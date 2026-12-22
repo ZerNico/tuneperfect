@@ -11,9 +11,11 @@
     "@tanstack/oracles": "0.0.7",
     "@tuneperfect/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "@types/youtube": "^0.3.0",
     "fast-check": "4.11.1",
     "solid-js": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

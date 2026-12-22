@@ -4,11 +4,7 @@ import { t } from "~/lib/i18n";
 const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 
 /** Lower-case and strip diacritics for accent-insensitive matching (é -> e, ö -> o). */
-export const normalizeText = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+export const normalizeText = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 type FacetValue = string | string[] | null | undefined;
 
