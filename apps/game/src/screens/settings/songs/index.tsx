@@ -4,6 +4,7 @@ import IconFolder from "~icons/ph/folder-fill";
 
 import Layout from "~/components/layout";
 import SettingsFooter from "~/components/settings-footer";
+import { FolderSongCount } from "~/components/settings/unreadable-songs";
 import TitleBar from "~/components/title-bar";
 import CardGrid, { type GridCard } from "~/components/ui/card-grid";
 import { t } from "~/lib/i18n";
@@ -37,19 +38,11 @@ export default function SongsScreen() {
     setLoading(false);
   };
 
-  const getSongCount = (path: string) => {
-    if (!songsStore.localSongs.has(path)) {
-      return undefined;
-    }
-    const songs = songsStore.localSongs.get(path) || [];
-    return `${songs.length} ${t("sing.songs")}`;
-  };
-
   const cards = createMemo(() => {
     const cards: GridCard[] = songsStore.paths().map((path) => ({
       id: path,
       label: folderName(path),
-      subtitle: getSongCount(path),
+      subtitle: <FolderSongCount path={path} />,
       visual: <IconFolder />,
       action: () => navigate({ to: "/settings/songs/$path", params: { path: encodeURIComponent(path) } }),
     }));

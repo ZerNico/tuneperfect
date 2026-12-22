@@ -3,7 +3,7 @@ use crate::path_allowlist::PathAllowlist;
 use crate::state::state;
 use crate::ultrastar::filesystem::{scan_roots, FileEntry, RootScan, SongDir};
 use crate::ultrastar::packed_notes::pack_voices;
-use crate::ultrastar::parser::parse_local_txt_file;
+use crate::ultrastar::parser::{is_song_file, parse_local_txt_file};
 use crate::ultrastar::song::LocalSong;
 use log;
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,23 @@ struct KnownRoot {
     /// again once it looks the same in two rescans in a row: until then it's probably still being
     /// copied or unpacked (which keeps the files' original modification times, so those can't tell).
     unsettled: HashMap<String, u64>,
+    /// The songs that couldn't be parsed.
+    unreadable: Vec<UnreadableSong>,
+}
+
+/// A song file that isn't in the library, and why.
+#[derive(Serialize, Deserialize, Debug, Clone, specta::Type)]
+pub struct UnreadableSong {
+    pub path: String,
+    pub reason: String,
+}
+
+impl KnownRoot {
+    /// Drops what was unreadable right in `dir`, before it's parsed again or because it's gone.
+    fn forget_unreadable(&mut self, dir: &str) {
+        self.unreadable
+            .retain(|song| Path::new(&song.path).parent() != Some(Path::new(dir)));
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, specta::Type)]
@@ -117,6 +134,16 @@ pub async fn rescan_songs(paths: Vec<String>, media_base_url: String) -> Result<
     rescan(&mut known, &state().allowlist, paths, &media_base_url).await
 }
 
+/// The songs below a parsed root that couldn't be read as of the last parse or rescan.
+pub async fn unreadable_songs(root: &str) -> Vec<UnreadableSong> {
+    let known = state().song_dirs.lock().await;
+    known
+        .roots
+        .get(root)
+        .map(|root| root.unreadable.clone())
+        .unwrap_or_default()
+}
+
 async fn parse(
     known: &mut KnownSongDirs,
     allowed_paths: Vec<String>,
@@ -139,7 +166,9 @@ async fn parse(
     let jobs = scans.iter().map(|scan| jobs_for(&scan.dirs)).collect();
     let parsed = parse_txts(jobs, media_base_url, total, Some(on_event)).await;
 
-    for scan in &scans {
+    let mut songs = Vec::with_capacity(parsed.len());
+    for (scan, parsed) in scans.iter().zip(parsed) {
+        songs.push(parsed.songs);
         let dirs = scan
             .dirs
             .iter()
@@ -150,12 +179,13 @@ async fn parse(
             KnownRoot {
                 dirs,
                 unsettled: HashMap::new(),
+                unreadable: parsed.unreadable,
             },
         );
     }
 
     Ok(pack(
-        scans.into_iter().map(|scan| scan.root).zip(parsed),
+        scans.into_iter().map(|scan| scan.root).zip(songs),
         |path, songs| SongGroup { path, songs },
     ))
 }
@@ -243,12 +273,17 @@ async fn rescan(
     for (root, dir) in &removed {
         if let Some(known_root) = known.roots.get_mut(root) {
             known_root.dirs.remove(dir);
+            known_root.forget_unreadable(dir);
         }
         log::info!("Song folder removed: {}", dir);
     }
-    for (root, dir) in &changed {
+    let mut songs = Vec::with_capacity(parsed.len());
+    for ((root, dir), parsed) in changed.iter().zip(parsed) {
+        songs.push(parsed.songs);
         if let Some(known_root) = known.roots.get_mut(root) {
             known_root.dirs.insert(dir.dir.clone(), dir.fingerprint);
+            known_root.forget_unreadable(&dir.dir);
+            known_root.unreadable.extend(parsed.unreadable);
         }
         log::info!("Song folder changed: {}", dir.dir);
     }
@@ -256,7 +291,7 @@ async fn rescan(
     let groups = changed
         .iter()
         .map(|(root, dir)| (root.clone(), dir.dir.clone()))
-        .zip(parsed)
+        .zip(songs)
         .chain(removed.into_iter().map(|key| (key, Vec::new())));
     rescan.changes = pack(groups, |(root, dir), songs| SongDirGroup {
         root,
@@ -314,15 +349,21 @@ struct ParseJob {
 
 type ParsedSong = (LocalSong, Vec<u8>);
 
+#[derive(Default)]
+struct ParsedGroup {
+    songs: Vec<ParsedSong>,
+    unreadable: Vec<UnreadableSong>,
+}
+
 /// Parses the song files of each group in parallel, keeping their order. Files that fail to
-/// parse are logged and left out.
+/// parse are logged and, if they're songs at all, returned as unreadable.
 async fn parse_txts(
     groups: Vec<Vec<ParseJob>>,
     media_base_url: &str,
     total: u32,
     on_event: Option<ParseEventSink>,
-) -> Vec<Vec<ParsedSong>> {
-    let mut parsed: Vec<Vec<ParsedSong>> = groups.iter().map(|_| Vec::new()).collect();
+) -> Vec<ParsedGroup> {
+    let mut parsed: Vec<ParsedGroup> = groups.iter().map(|_| ParsedGroup::default()).collect();
     let jobs: Vec<(usize, ParseJob)> = groups
         .into_iter()
         .enumerate()
@@ -360,9 +401,18 @@ async fn parse_txts(
                     Ok(mut song) => {
                         let packed = pack_voices(&song.song.voices);
                         song.song.voices = Vec::new();
-                        parsed.push((group, (song, packed)));
+                        parsed.push((group, Ok((song, packed))));
                     }
-                    Err(e) => log::error!("Failed to parse song at '{}': {}", txt, e),
+                    Err(e) => {
+                        log::error!("Failed to parse song at '{}': {}", txt, e);
+                        if is_song_file(&txt) {
+                            let song = UnreadableSong {
+                                path: txt.clone(),
+                                reason: e.into_message(),
+                            };
+                            parsed.push((group, Err(song)));
+                        }
+                    }
                 }
 
                 if let Some(on_event) = &on_event {
@@ -387,7 +437,10 @@ async fn parse_txts(
         match batch_task.await {
             Ok(batch) => {
                 for (group, song) in batch {
-                    parsed[group].push(song);
+                    match song {
+                        Ok(song) => parsed[group].songs.push(song),
+                        Err(song) => parsed[group].unreadable.push(song),
+                    }
                 }
             }
             Err(e) => log::error!("Batch task join error: {}", e),
@@ -561,6 +614,27 @@ mod tests {
             assert!(group.songs.iter().all(|song| song.song_dir == group.dir));
         }
         assert!(library.rescan().await.changes.groups.is_empty());
+    }
+
+    #[tokio::test]
+    async fn unreadable_songs_are_listed_until_they_are_fixed() {
+        let mut library = Library::new("broken", &["a", "b"]).await;
+        fs::write(library.base.join("a/readme.txt"), "Thanks for downloading").unwrap();
+        fs::remove_file(library.base.join("b/song.mp3")).unwrap();
+        library.parse().await;
+        let unreadable = |library: &Library| library.known.roots[&library.root].unreadable.clone();
+        let found = unreadable(&library);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].path.ends_with("song.txt"));
+        assert_eq!(
+            found[0].reason,
+            "Audio file 'song.mp3' was specified but not found"
+        );
+
+        song(&library.base, "b");
+        library.rescan().await;
+        assert_eq!(changes(&library.rescan().await), [titled("b", &["b"])]);
+        assert!(unreadable(&library).is_empty());
     }
 
     #[tokio::test]

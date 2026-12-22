@@ -10,7 +10,10 @@ use specta_typescript::Typescript;
 
 use crate::{
     audio::MicrophoneOptions,
-    commands::{microphones::Microphone, songs::ParseEvent, songs::SongDirGroup, songs::SongGroup},
+    commands::{
+        microphones::Microphone, songs::ParseEvent, songs::SongDirGroup, songs::SongGroup,
+        songs::UnreadableSong,
+    },
     error::AppError,
     usdb::{
         commands::UsdbSyncProgressEvent,
@@ -26,6 +29,7 @@ pub fn export(path: &Path) -> Result<(), String> {
         .register::<MicrophoneOptions>()
         .register::<SongGroup>()
         .register::<SongDirGroup>()
+        .register::<UnreadableSong>()
         .register::<ParseEvent>()
         .register::<UsdbSearchEntry>()
         .register::<UsdbSong>()

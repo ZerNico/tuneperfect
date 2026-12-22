@@ -13,7 +13,7 @@ import Panel from "./panel";
 export interface GridCard {
   id: string;
   label: string;
-  subtitle?: string;
+  subtitle?: JSX.Element;
   /** Big picture in the card: an avatar or an icon. "Add" cards show a plus unless they have one. */
   visual?: JSX.Element;
   /** Colour name (e.g. "sky") for the selected card and its stripe; defaults to the settings gradient. */

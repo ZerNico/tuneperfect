@@ -206,6 +206,12 @@ pub async fn rescan_songs(paths: Vec<String>, media_base_url: String) -> Result<
     })
 }
 
+/// The songs (`UnreadableSong`s) below a parsed root that couldn't be read.
+#[napi]
+pub async fn unreadable_songs(root: String) -> Result<Value> {
+    to_json(songs::unreadable_songs(&root).await)
+}
+
 #[napi]
 pub async fn usdb_login(username: String, password: String) -> Result<bool> {
     Ok(usdb::usdb_login(username, password).await?)

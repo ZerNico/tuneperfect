@@ -409,6 +409,9 @@ const en = {
       },
       songs: {
         title: "Song folders",
+        unreadableCount: "{{count}} not loaded",
+        unreadable: "Songs that couldn't be loaded: {{count}}",
+        unreadableMore: "And {{count}} more. The log file lists them all.",
       },
       microphones: {
         title: "Microphones",

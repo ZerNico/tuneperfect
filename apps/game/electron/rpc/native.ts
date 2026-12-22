@@ -63,6 +63,7 @@ export function nativeProcedures({ songFolders }: NativeDependencies) {
           (rescan) => ({ ...rescan, groups: rescan.groups as SongDirGroup[] }),
         ),
       ),
+      unreadable: os.songs.unreadable.handler(({ input }) => native.unreadableSongs(input.path)),
     },
     usdb: {
       login: os.usdb.login.handler(({ input }) => native.usdbLogin(input.username, input.password)),

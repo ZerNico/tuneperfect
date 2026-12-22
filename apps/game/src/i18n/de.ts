@@ -414,6 +414,9 @@ const de = {
       },
       songs: {
         title: "Liedordner",
+        unreadableCount: "{{count}} nicht geladen",
+        unreadable: "Lieder, die nicht geladen werden konnten: {{count}}",
+        unreadableMore: "Und {{count}} weitere. Die Logdatei listet alle auf.",
       },
       microphones: {
         title: "Mikrofone",

@@ -128,6 +128,12 @@ export type SongGroup = {
 	songs: LocalSong[],
 };
 
+/**  A song file that isn't in the library, and why. */
+export type UnreadableSong = {
+	path: string,
+	reason: string,
+};
+
 /**  Lightweight entry from USDB search results (no note data). */
 export type UsdbSearchEntry = {
 	songId: number,

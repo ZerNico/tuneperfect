@@ -6,6 +6,7 @@ import type {
   ParseEvent,
   SongDirGroup,
   SongGroup,
+  UnreadableSong,
   UsdbSearchEntry,
   UsdbSong,
   UsdbSongPreview,
@@ -94,6 +95,8 @@ export const contract = {
      * library's folders (folders left out are forgotten, unparsed ones are left to `parse`).
      */
     rescan: base.input(v.object({ paths: v.array(v.string()) })).output(eventIterator(type<RescannedSongs>())),
+    /** The songs in a parsed folder that couldn't be read, as of the last parse or rescan. */
+    unreadable: base.input(v.object({ path: v.string() })).output(type<UnreadableSong[]>()),
   },
   youtube: {
     /** The loopback page that hosts YouTube embeds, or `null` if its server couldn't start. */

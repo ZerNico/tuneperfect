@@ -30,6 +30,21 @@ pub enum AppError {
     UsdbError(String),
 }
 
+impl AppError {
+    /// What went wrong, without the kind of error in front.
+    pub fn into_message(self) -> String {
+        match self {
+            Self::IoError(message)
+            | Self::LoftyError(message)
+            | Self::RecorderError(message)
+            | Self::ProcessorError(message)
+            | Self::CpalError(message)
+            | Self::UltrastarError(message)
+            | Self::UsdbError(message) => message,
+        }
+    }
+}
+
 macro_rules! impl_from_errors {
     ($(($error:ty, $variant:ident)),*) => {
         $(
