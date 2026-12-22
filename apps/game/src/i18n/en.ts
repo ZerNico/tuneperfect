@@ -297,10 +297,12 @@ const en = {
     perfectPhrases: "Perfect Lines",
     goldenNotes: "Golden Notes",
     tiers: {
+      e: "Mic Check",
       d: "Shower Singer",
       c: "Open Mic",
       b: "Rising Star",
       a: "Headliner",
+      aplus: "Chart Topper",
       s: "Superstar",
       splus: "Tune Perfect",
     },

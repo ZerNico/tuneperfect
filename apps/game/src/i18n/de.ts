@@ -302,10 +302,12 @@ const de = {
     perfectPhrases: "Perfekte Zeilen",
     goldenNotes: "Goldene Noten",
     tiers: {
+      e: "Mikrofontest",
       d: "Duschsänger",
       c: "Open Mic",
       b: "Aufsteiger",
       a: "Headliner",
+      aplus: "Chartstürmer",
       s: "Superstar",
       splus: "Tune Perfect",
     },

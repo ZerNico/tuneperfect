@@ -99,16 +99,21 @@ export function getMaxScore(voice: Voice) {
   return score;
 }
 
-export type TierId = "d" | "c" | "b" | "a" | "s" | "splus";
+export type TierId = "e" | "d" | "c" | "b" | "a" | "aplus" | "s" | "splus";
 
-/** Result tiers from best to worst, with the minimum score out of MAX_POSSIBLE_SCORE. */
-export const TIERS: readonly { id: TierId; min: number; stars: number }[] = [
-  { id: "splus", min: 95_000, stars: 5 },
-  { id: "s", min: 88_000, stars: 5 },
-  { id: "a", min: 75_000, stars: 4 },
-  { id: "b", min: 60_000, stars: 3 },
-  { id: "c", min: 40_000, stars: 2 },
-  { id: "d", min: 0, stars: 1 },
+/**
+ * Result tiers from best to worst, with the minimum score out of MAX_POSSIBLE_SCORE. The steps get smaller towards the
+ * top, where every point is harder to get.
+ */
+export const TIERS: readonly { id: TierId; min: number }[] = [
+  { id: "splus", min: 95_000 },
+  { id: "s", min: 87_000 },
+  { id: "aplus", min: 77_000 },
+  { id: "a", min: 65_000 },
+  { id: "b", min: 50_000 },
+  { id: "c", min: 35_000 },
+  { id: "d", min: 20_000 },
+  { id: "e", min: 0 },
 ];
 
 /**

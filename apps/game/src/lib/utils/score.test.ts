@@ -13,6 +13,7 @@ import {
   getTier,
   getRoundTotalScores,
   MAX_POSSIBLE_SCORE,
+  TIERS,
 } from "./score";
 
 function makeNote(partial: Partial<Note> & Pick<Note, "type" | "length">): Note {
@@ -161,29 +162,32 @@ describe("getRoundTotalScore", () => {
 describe("getTier", () => {
   it("maps scores to tiers at the thresholds", () => {
     expect(getTier(100_000).id).toBe("splus");
-    expect(getTier(95_000).id).toBe("splus");
-    expect(getTier(94_999).id).toBe("s");
-    expect(getTier(88_000).id).toBe("s");
-    expect(getTier(75_000).id).toBe("a");
-    expect(getTier(60_000).id).toBe("b");
-    expect(getTier(40_000).id).toBe("c");
-    expect(getTier(39_999).id).toBe("d");
-    expect(getTier(0).id).toBe("d");
+    expect(TIERS.map((tier) => getTier(tier.min).id)).toEqual(TIERS.map((tier) => tier.id));
+    // One point less is the next lower rank.
+    expect(TIERS.slice(0, -1).map((tier) => getTier(tier.min - 1).id)).toEqual(TIERS.slice(1).map((tier) => tier.id));
+  });
+
+  it("never takes a rank away that a score had before", () => {
+    // The limits until v0.5. Mic Check is the exception, for what used to be the lower half of Shower Singer.
+    const order = TIERS.map((tier) => tier.id).toReversed();
+    const before = [
+      ["splus", 95_000],
+      ["s", 88_000],
+      ["a", 75_000],
+      ["b", 60_000],
+      ["c", 40_000],
+      ["d", 20_000],
+    ] as const;
+    for (const [id, min] of before) expect(order.indexOf(getTier(min).id)).toBeGreaterThanOrEqual(order.indexOf(id));
   });
 
   it("normalizes medley totals by the maximum score", () => {
     expect(getTier(190_000, 200_000).id).toBe("splus");
-    expect(getTier(100_000, 200_000).id).toBe("c");
+    expect(getTier(80_000, 200_000).id).toBe("c");
   });
 
   it("returns the lowest tier when there is no maximum", () => {
-    expect(getTier(0, 0).id).toBe("d");
-  });
-
-  it("gives more stars to better tiers", () => {
-    expect(getTier(96_000).stars).toBe(5);
-    expect(getTier(80_000).stars).toBe(4);
-    expect(getTier(10_000).stars).toBe(1);
+    expect(getTier(0, 0).id).toBe("e");
   });
 });
 

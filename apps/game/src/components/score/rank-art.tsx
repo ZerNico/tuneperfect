@@ -56,6 +56,32 @@ export default function RankArt(props: RankArtProps) {
       style={{ filter: STICKER_FILTER }}
       aria-hidden="true"
     >
+      <Show when={props.tier === "e"}>
+        {/* A dropped mic with a tangled cable, squealing */}
+        <path
+          d="M46 78 Q22 92 16 78 Q12 64 28 66 Q48 70 40 92 Q34 110 58 106 Q84 102 74 92 Q64 84 62 98 Q62 114 106 108"
+          fill="none"
+          {...line(INK, 7)}
+        />
+        <g transform="rotate(38 62 50)">
+          <path d="M52 48 H72 L68 90 H56 Z" {...shape("#475569")} />
+          <rect x="49" y="42" width="26" height="10" rx="4" {...shape("#e2e8f0")} />
+          <circle cx="62" cy="28" r="18" {...shape("#94a3b8")} />
+          <path d="M49 22 H75 M47 30 H77 M52 38 H72" {...line(INK, 2.5)} />
+        </g>
+        <For each={["M98 38 L108 34 L104 46 L116 42", "M84 8 L90 2 L92 12 L102 6", "M100 62 L108 64 L102 72 L112 76"]}>
+          {(d, i) => (
+            <path
+              d={d}
+              fill="none"
+              class={anim("animate-art-flash")}
+              style={delay(i() * 180)}
+              {...line("#f87171", 5)}
+            />
+          )}
+        </For>
+      </Show>
+
       <Show when={props.tier === "d"}>
         {/* Shower head with falling drops and rising bubbles */}
         <path d="M22 6 V40 Q22 52 34 52 H56" fill="none" {...line(INK, 14)} />
@@ -131,6 +157,26 @@ export default function RankArt(props: RankArtProps) {
             </>
           )}
         </For>
+      </Show>
+
+      <Show when={props.tier === "aplus"}>
+        {/* A framed gold record */}
+        <rect x="10" y="6" width="100" height="108" rx="8" {...shape("#7c2d12")} />
+        <rect x="19" y="15" width="82" height="90" rx="4" {...shape("#fef3c7")} />
+        <circle cx="60" cy="53" r="33" {...shape("#facc15")} />
+        <circle cx="60" cy="53" r="25" fill="none" {...line("#ca8a04", 2)} />
+        <circle cx="60" cy="53" r="19" fill="none" {...line("#ca8a04", 2)} />
+        <path
+          d="M42 33 Q50 26 60 26 M78 73 Q70 80 60 80"
+          fill="none"
+          class={anim("animate-art-glint")}
+          {...line("#fffbeb", 5)}
+        />
+        <circle cx="60" cy="53" r="11" {...shape("#ec4899")} />
+        <circle cx="60" cy="53" r="2.5" fill={INK} />
+        <rect x="38" y="92" width="44" height="9" rx="2" {...shape("#facc15")} />
+        <path d={sparkle(100, 16, 11)} class={anim("animate-art-flash")} {...shape("#ffffff")} />
+        <path d={sparkle(18, 96, 8)} class={anim("animate-art-flash")} style={delay(600)} {...shape("#ffffff")} />
       </Show>
 
       <Show when={props.tier === "s"}>

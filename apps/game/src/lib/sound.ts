@@ -5,9 +5,11 @@ import SoundConfirm from "~/assets/sounds/confirm.mp3?url";
 import SoundCountTick from "~/assets/sounds/count-tick.ogg?url";
 import SoundSelect from "~/assets/sounds/select.mp3?url";
 import SoundTierA from "~/assets/sounds/tier-a.mp3?url";
+import SoundTierAPlus from "~/assets/sounds/tier-aplus.mp3?url";
 import SoundTierB from "~/assets/sounds/tier-b.mp3?url";
 import SoundTierC from "~/assets/sounds/tier-c.mp3?url";
 import SoundTierD from "~/assets/sounds/tier-d.mp3?url";
+import SoundTierE from "~/assets/sounds/tier-e.mp3?url";
 import SoundTierS from "~/assets/sounds/tier-s.mp3?url";
 import SoundTierSPlus from "~/assets/sounds/tier-splus.mp3?url";
 import { settingsStore, type VolumeSettings } from "~/stores/settings";
@@ -24,11 +26,13 @@ const sounds = {
   select: { src: SoundSelect, category: "menu", gain: 1 },
   // Results screen. Nothing plays while singing: the microphones would pick it up, and it distracts.
   countTick: { src: SoundCountTick, category: "effects", gain: 0.4 },
-  // Loudness-normalised, so one gain for all.
+  // Levelled against each other (better ranks are a bit louder), so one gain for all.
+  tierE: { src: SoundTierE, category: "effects", gain: 0.8 },
   tierD: { src: SoundTierD, category: "effects", gain: 0.8 },
   tierC: { src: SoundTierC, category: "effects", gain: 0.8 },
   tierB: { src: SoundTierB, category: "effects", gain: 0.8 },
   tierA: { src: SoundTierA, category: "effects", gain: 0.8 },
+  tierAPlus: { src: SoundTierAPlus, category: "effects", gain: 0.8 },
   tierS: { src: SoundTierS, category: "effects", gain: 0.8 },
   tierSPlus: { src: SoundTierSPlus, category: "effects", gain: 0.8 },
 } as const satisfies Record<string, SoundDefinition>;

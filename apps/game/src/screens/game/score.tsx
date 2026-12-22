@@ -1,6 +1,7 @@
 import { createSignal, Errored, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import Confetti from "~/components/fx/confetti";
+import Fireworks from "~/components/fx/fireworks";
 import HighscoreList from "~/components/highscore-list";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
@@ -29,10 +30,12 @@ const STATS_DELAY_MS = 900;
 const DONE_DELAY_MS = 600;
 
 const RANK_SOUNDS: Record<TierId, SoundName> = {
+  e: "tierE",
   d: "tierD",
   c: "tierC",
   b: "tierB",
   a: "tierA",
+  aplus: "tierAPlus",
   s: "tierS",
   splus: "tierSPlus",
 };
@@ -64,6 +67,7 @@ export default function ScoreScreen() {
   const [instant, setInstant] = createSignal(!effectsEnabledNow());
   const [confetti, setConfetti] = createSignal<number>();
   const [flash, setFlash] = createSignal<number>();
+  const [fireworks, setFireworks] = createSignal<number>();
 
   let frame: number | undefined;
   const timers: ReturnType<typeof setTimeout>[] = [];
@@ -84,8 +88,11 @@ export default function ScoreScreen() {
     const gain = 1 / Math.sqrt(tiers.size);
     for (const tier of tiers) playSound(RANK_SOUNDS[tier], { gain });
 
-    if (tiers.has("s") || tiers.has("splus")) setConfetti(Date.now());
-    if (tiers.has("splus")) setFlash(Date.now());
+    if (tiers.has("s")) setConfetti(Date.now());
+    if (tiers.has("splus")) {
+      setFlash(Date.now());
+      setFireworks(Date.now());
+    }
   };
 
   const finish = () => {
@@ -225,6 +232,7 @@ export default function ScoreScreen() {
       <Show when={effectsEnabled() && flash()} keyed>
         {(_) => <div class="pointer-events-none absolute inset-0 z-20 animate-flash bg-white" />}
       </Show>
+      <Fireworks trigger={fireworks()} class="z-20" />
       <Confetti trigger={confetti()} colors={CONFETTI_COLORS} count={60} class="z-20" />
 
       <div class="flex h-full min-h-0 gap-10">
