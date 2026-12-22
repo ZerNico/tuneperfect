@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 
 import { createListNavigation } from "~/hooks/list-navigation";
 import { type ClassValue, cn } from "~/lib/cn";
@@ -69,6 +69,8 @@ export interface MenuProps {
   class?: ClassValue;
   /** Item to start on (e.g. the current choice). Applied once it exists, since items may load later. */
   initialIndex?: number;
+  /** Hands out a function that moves the selection to an item, for screens where one step leads to the next. */
+  selectRef?: (select: (index: number) => void) => void;
 }
 
 /** The item as its specific type if it has that type (narrows for `<Match>`). */
@@ -129,6 +131,15 @@ export default function Menu(props: MenuProps) {
     return () => observer.disconnect();
   });
   const select = (index: number) => list.set(Math.max(0, positionOf(index)));
+
+  untrack(() => props.selectRef)?.((index) =>
+    list.select(
+      Math.max(
+        0,
+        untrack(() => positionOf(index)),
+      ),
+    ),
+  );
 
   // Jump to the initial item once, as soon as it's there (items may arrive after a query).
   let startApplied = false;

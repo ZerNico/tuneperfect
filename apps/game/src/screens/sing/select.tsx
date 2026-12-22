@@ -169,6 +169,22 @@ export default function PlayerSelectionScreen() {
     });
   };
 
+  let selectItem: ((index: number) => void) | undefined;
+  /** After picking a singer: on to the next free spot, or to Start once every spot has one. */
+  const pickSinger = (index: number, selection: Singer | null) => {
+    const picked = selection && selection !== getSlotSelection(index);
+    setSlotSelection(index, selection);
+    if (!picked) return;
+    const count = spots().length;
+    const free = Array.from({ length: count - 1 }, (_, step) => (index + step + 1) % count).find((spot) => {
+      const singer = getSlotSelection(spot)?.player;
+      // Someone who had another spot just left it.
+      return !singer || (singer.id === selection.player.id && !isGuestUser(singer));
+    });
+    if (free !== undefined) playerSlotLoop.set(free);
+    else selectItem?.(queueId() ? 1 : 2);
+  };
+
   const onBack = () => {
     playSound("confirm");
     returnToList();
@@ -284,6 +300,7 @@ export default function PlayerSelectionScreen() {
           gradient="gradient-sing"
           layer={0}
           onBack={onBack}
+          selectRef={(select) => (selectItem = select)}
           initialIndex={startsReady ? (queueId() ? 1 : 2) : undefined}
           items={[
             {
@@ -296,7 +313,7 @@ export default function PlayerSelectionScreen() {
                   playerSlotLoop={playerSlotLoop}
                   spots={spots()}
                   getSlotSelection={getSlotSelection}
-                  setSlotSelection={setSlotSelection}
+                  setSlotSelection={pickSinger}
                 />
               ),
             },
