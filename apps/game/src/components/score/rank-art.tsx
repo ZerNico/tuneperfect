@@ -116,15 +116,22 @@ export default function RankArt(props: RankArtProps) {
       </Show>
 
       <Show when={props.tier === "b"}>
-        {/* Shooting star with a shimmering rainbow trail */}
-        <g class={anim("animate-art-shimmer")}>
-          <path d="M8 112 Q40 86 66 56" fill="none" {...line("#a855f7", 14)} />
-          <path d="M18 116 Q48 92 70 62" fill="none" {...line("#ec4899", 8)} />
-          <path d="M4 102 Q34 78 62 52" fill="none" {...line("#38bdf8", 6)} />
+        {/* A star-shaped electric guitar */}
+        <g class={anim("animate-art-twinkle")}>
+          <g transform="rotate(42 60 60)">
+            <rect x="54" y="-8" width="12" height="62" rx="2" {...shape("#b45309")} />
+            <path d="M54 4 H66 M54 14 H66 M54 24 H66 M54 34 H66" {...line("#fde68a", 2)} />
+            <path d="M51 -8 L54 -28 H70 L67 -8 Z" {...shape("#ec4899")} />
+            <path d="M50 -22 H46 M49 -14 H45 M71 -22 H75 M70 -14 H74" {...line(INK, 5)} />
+            <path d={star(60, 78, 42, 21)} {...shape("#facc15")} />
+            <path d={star(60, 78, 24, 13)} fill="#ec4899" />
+            <rect x="50" y="62" width="20" height="6" rx="2" {...shape("#f8fafc")} />
+            <rect x="48" y="86" width="24" height="6" rx="2" {...shape("#f8fafc")} />
+            <path d="M57 -6 V86 M60 -6 V86 M63 -6 V86" {...line("#f8fafc", 1)} />
+          </g>
         </g>
-        <path d={star(80, 40, 28, 12)} class={anim("animate-art-twinkle")} {...shape("#facc15")} />
-        <path d={sparkle(24, 30, 9)} class={anim("animate-art-flash")} style={delay(300)} {...shape("#ffffff")} />
-        <path d={sparkle(104, 92, 7)} class={anim("animate-art-flash")} style={delay(900)} {...shape("#ffffff")} />
+        <path d={sparkle(24, 26, 12)} class={anim("animate-art-flash")} style={delay(300)} {...shape("#ffffff")} />
+        <path d={sparkle(102, 92, 9)} class={anim("animate-art-flash")} style={delay(900)} {...shape("#ffffff")} />
       </Show>
 
       <Show when={props.tier === "a"}>
