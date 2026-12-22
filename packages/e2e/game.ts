@@ -115,10 +115,11 @@ export const test = base.extend<{ game: Page; mode: "online" | "offline" | "play
         );
       }
       await use(window);
-      expect(diagnostics).toEqual([]);
       if (info.status !== info.expectedStatus && !window.isClosed()) {
         console.error("Game at failure:", await window.locator("body").innerText({ timeout: 1000 }));
       }
+      // Last: a failed journey's screen says more than the diagnostics.
+      expect(diagnostics).toEqual([]);
     } finally {
       await app.close();
     }
