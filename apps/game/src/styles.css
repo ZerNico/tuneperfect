@@ -251,11 +251,11 @@
     }
     5%,
     16% {
-      opacity: 0.18;
+      opacity: 0.8;
     }
     30%,
     100% {
-      opacity: 0.22;
+      opacity: 1;
     }
   }
 
