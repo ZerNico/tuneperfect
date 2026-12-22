@@ -4,12 +4,12 @@ use super::{
 };
 use crate::{
     error::AppError,
-    state::{state, ProcessorMap},
+    state::{ProcessorMap, state},
 };
 use cpal::Stream;
 use std::{
     collections::HashMap,
-    sync::{atomic::AtomicBool, mpsc, Arc},
+    sync::{Arc, atomic::AtomicBool, mpsc},
     thread,
 };
 

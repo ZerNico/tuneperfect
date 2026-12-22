@@ -1,6 +1,6 @@
 use crate::error::AppError;
-use ringbuf::traits::Consumer;
 use ringbuf::HeapCons;
+use ringbuf::traits::Consumer;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Async, FixedAsync, Indexing, Resampler, SincInterpolationParameters, WindowFunction};
 

@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::path_allowlist::PathAllowlist;
 use crate::state::state;
-use crate::ultrastar::filesystem::{scan_roots, FileEntry, RootScan, SongDir};
+use crate::ultrastar::filesystem::{FileEntry, RootScan, SongDir, scan_roots};
 use crate::ultrastar::packed_notes::pack_voices;
 use crate::ultrastar::parser::{is_song_file, parse_local_txt_file};
 use crate::ultrastar::song::LocalSong;
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 use tokio::task;
 
@@ -378,7 +379,9 @@ async fn parse_txts(
         done: 0,
         last_report: Instant::now(),
     }));
-    let batch_size = jobs.len().div_ceil(num_cpus::get());
+    let batch_size = jobs
+        .len()
+        .div_ceil(thread::available_parallelism().map_or(1, usize::from));
     let mut batch_tasks = Vec::new();
     for batch in jobs.chunks(batch_size).map(<[_]>::to_vec) {
         let media_base_url = media_base_url.to_string();

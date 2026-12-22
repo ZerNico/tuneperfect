@@ -20,7 +20,7 @@ pub struct Session {
 }
 
 /// A new analysis at `sample_rate`, with the level a window must exceed (percent of full scale).
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn pitch_create(sample_rate: u32, threshold: f32) -> *mut Session {
     Box::into_raw(Box::new(Session {
         analyzer: Analyzer::new(sample_rate, threshold),
@@ -34,18 +34,18 @@ pub extern "C" fn pitch_create(sample_rate: u32, threshold: f32) -> *mut Session
 ///
 /// # Safety
 /// `session` comes from `pitch_create` and wasn't destroyed.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pitch_input(session: *mut Session) -> *mut f32 {
-    (*session).input.as_mut_ptr()
+    unsafe { (*session).input.as_mut_ptr() }
 }
 
 /// Analyses the first `len` samples of the input; returns how many frames they completed.
 ///
 /// # Safety
 /// `session` comes from `pitch_create` and wasn't destroyed.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pitch_push(session: *mut Session, len: u32) -> u32 {
-    let session = &mut *session;
+    let session = unsafe { &mut *session };
     let len = (len as usize).min(INPUT_CAPACITY);
     session.frames.clear();
     session
@@ -67,23 +67,23 @@ pub unsafe extern "C" fn pitch_push(session: *mut Session, len: u32) -> u32 {
 ///
 /// # Safety
 /// `session` comes from `pitch_create` and wasn't destroyed.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pitch_output(session: *mut Session) -> *const f64 {
-    (*session).output.as_ptr()
+    unsafe { (*session).output.as_ptr() }
 }
 
 /// Changes the level a window must exceed, in percent of full scale.
 ///
 /// # Safety
 /// `session` comes from `pitch_create` and wasn't destroyed.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pitch_set_threshold(session: *mut Session, threshold: f32) {
-    (*session).analyzer.set_threshold(threshold);
+    unsafe { (*session).analyzer.set_threshold(threshold) };
 }
 
 /// # Safety
 /// `session` comes from `pitch_create`; it can't be used afterwards.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pitch_destroy(session: *mut Session) {
-    drop(Box::from_raw(session));
+    drop(unsafe { Box::from_raw(session) });
 }

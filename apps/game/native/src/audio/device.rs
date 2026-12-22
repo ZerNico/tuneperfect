@@ -157,11 +157,11 @@ impl DeviceManager {
         let mut config: StreamConfig = supported_config.into();
 
         // Try to match the desired (input) sample rate to avoid resampling.
-        if let Some(rate) = desired_sample_rate {
-            if rate != config.sample_rate && Self::supports_output_sample_rate(&output_device, rate)
-            {
-                config.sample_rate = rate;
-            }
+        if let Some(rate) = desired_sample_rate
+            && rate != config.sample_rate
+            && Self::supports_output_sample_rate(&output_device, rate)
+        {
+            config.sample_rate = rate;
         }
 
         let target = if cfg!(target_os = "linux") {

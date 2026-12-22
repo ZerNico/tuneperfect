@@ -5,4 +5,4 @@ mod analyzer;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-pub use analyzer::{Analyzer, Frame, FRAME_RATE, WINDOW};
+pub use analyzer::{Analyzer, FRAME_RATE, Frame, WINDOW};

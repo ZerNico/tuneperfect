@@ -5,12 +5,12 @@ use super::{
 use crate::{error::AppError, state::ProcessorMap};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{Device, Stream, StreamConfig};
-use ringbuf::{traits::Producer, HeapProd};
+use ringbuf::{HeapProd, traits::Producer};
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -135,16 +135,16 @@ impl InputStreamManager {
                     input.push_audio_data(&channel_buffer);
                 }
 
-                if playback_enabled.load(Ordering::Relaxed) {
-                    if let Some(producer) = device_output_producers.get_mut(&index) {
-                        gained_buffer.clear();
-                        gained_buffer.extend(
-                            channel_buffer
-                                .iter()
-                                .map(|&s| (s * option.gain).clamp(-1.0, 1.0)),
-                        );
-                        let _ = producer.push_slice(&gained_buffer);
-                    }
+                if playback_enabled.load(Ordering::Relaxed)
+                    && let Some(producer) = device_output_producers.get_mut(&index)
+                {
+                    gained_buffer.clear();
+                    gained_buffer.extend(
+                        channel_buffer
+                            .iter()
+                            .map(|&s| (s * option.gain).clamp(-1.0, 1.0)),
+                    );
+                    let _ = producer.push_slice(&gained_buffer);
                 }
             }
         }

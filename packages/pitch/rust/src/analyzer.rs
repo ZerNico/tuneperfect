@@ -91,11 +91,7 @@ impl Analyzer {
 
         let hz = if level > self.threshold {
             let hz = self.tracker.compute_pitch(&self.buffer, start, WINDOW);
-            if hz > 0.0 {
-                hz
-            } else {
-                -1.0
-            }
+            if hz > 0.0 { hz } else { -1.0 }
         } else {
             // A fresh start after silence, like the per-beat path.
             self.tracker.clear_pitch_history();

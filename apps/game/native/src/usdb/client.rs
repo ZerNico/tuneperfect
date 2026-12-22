@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::{cookie::Jar, Client, RequestBuilder};
+use reqwest::{Client, RequestBuilder, cookie::Jar};
 
 use crate::error::AppError;
 use crate::ultrastar::parser::parse_ultrastar_txt;
@@ -217,10 +217,10 @@ impl UsdbClient {
             if page.is_some_and(|(offset, _)| offset == start) {
                 continue; // Retry the same offset with the standard limit.
             }
-            if let (Some(last), Some(first)) = (all_songs.last(), batch.first()) {
-                if first.song_id <= last.song_id {
-                    return Err(AppError::UsdbError("USDB repeated a catalog page".into()));
-                }
+            if let (Some(last), Some(first)) = (all_songs.last(), batch.first())
+                && first.song_id <= last.song_id
+            {
+                return Err(AppError::UsdbError("USDB repeated a catalog page".into()));
             }
             all_songs.extend(batch);
 
@@ -488,10 +488,10 @@ fn extract_youtube_from_video_tag(value: &str) -> (Option<String>, Option<String
     if let Some(a_resource) = meta.get("a") {
         youtube_id = parser::video_resource_to_youtube_id(a_resource);
     }
-    if youtube_id.is_none() {
-        if let Some(v_resource) = meta.get("v") {
-            youtube_id = parser::video_resource_to_youtube_id(v_resource);
-        }
+    if youtube_id.is_none()
+        && let Some(v_resource) = meta.get("v")
+    {
+        youtube_id = parser::video_resource_to_youtube_id(v_resource);
     }
     if youtube_id.is_none() && !value.contains('=') {
         youtube_id = parser::video_resource_to_youtube_id(value);

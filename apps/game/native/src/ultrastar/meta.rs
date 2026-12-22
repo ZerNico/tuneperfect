@@ -51,7 +51,7 @@ pub fn get_replay_gain(path: &str) -> Result<ReplayGainInfo, AppError> {
                 track_peak: None,
                 album_gain: None,
                 album_peak: None,
-            })
+            });
         }
     };
 
