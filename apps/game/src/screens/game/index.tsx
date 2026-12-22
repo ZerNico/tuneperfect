@@ -299,6 +299,7 @@ export default function GameScreen() {
 
               <Show when={paused()}>
                 <PauseMenu
+                  song={roundSong().song}
                   class="absolute inset-0"
                   onClose={resume}
                   onExit={handleExit}
