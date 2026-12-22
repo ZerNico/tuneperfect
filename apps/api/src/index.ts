@@ -10,6 +10,7 @@ import { clubRouter } from "./club/router";
 import { env } from "./config/env";
 import { highscoreRouter } from "./highscore/router";
 import { runMigrations } from "./lib/db";
+import { flushEmails } from "./lib/email";
 import { setupJobs } from "./lib/jobs";
 import { logger } from "./lib/logger";
 import { CookiesPlugin } from "./lib/orpc/cookies";
@@ -150,7 +151,7 @@ const shutdown = async () => {
   // Stop accepting new connections and drain in-flight requests.
   await server.stop();
 
-  await Promise.allSettled([posthog?.shutdown(), redis.quit()]);
+  await Promise.allSettled([posthog?.shutdown(), redis.quit(), flushEmails()]);
 
   process.exit(0);
 };

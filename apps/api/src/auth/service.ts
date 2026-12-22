@@ -10,7 +10,7 @@ import * as v from "valibot";
 import { env } from "../config/env";
 import { db } from "../lib/db";
 import * as schema from "../lib/db/schema";
-import { sendEmail } from "../lib/email";
+import { sendEmailInBackground } from "../lib/email";
 import { logger } from "../lib/logger";
 import type { User } from "../types";
 import { isValidRedirectUrl } from "../utils/security";
@@ -23,13 +23,14 @@ const REFRESH_IDLE_DAYS = 30;
 const REFRESH_GRACE_SECONDS = 30;
 
 class AuthService {
+  /** Only the token's hash is stored, so reading the database isn't enough to use it. */
   async createAndStoreVerificationToken(userId: string, type: "email_verification" | "password_reset") {
     const token = crypto.randomBytes(32).toString("hex");
     const expires = addHours(new Date(), 1);
 
     await db.insert(schema.verificationTokens).values({
       userId,
-      token,
+      token: this.hashToken(token),
       type,
       expires,
     });
@@ -41,7 +42,7 @@ class AuthService {
     // Deleting and reading in one statement: two concurrent uses can't both get the token
     const [verificationToken] = await db
       .delete(schema.verificationTokens)
-      .where(and(eq(schema.verificationTokens.token, token), eq(schema.verificationTokens.type, type)))
+      .where(and(eq(schema.verificationTokens.token, this.hashToken(token)), eq(schema.verificationTokens.type, type)))
       .returning();
 
     if (!verificationToken || isBefore(verificationToken.expires, new Date())) {
@@ -66,11 +67,7 @@ class AuthService {
     const url = withQuery(joinURL(env.API_URL, "/v1.0/auth/verify-email"), { token, redirect });
     const { html, text } = await renderVerifyEmail({ verifyUrl: url, supportEmail: env.SUPPORT_EMAIL });
 
-    try {
-      await sendEmail(user.email, "Verify your E-Mail", html, text);
-    } catch (error) {
-      logger.error(error, "Failed to send verification email");
-    }
+    sendEmailInBackground(user.email, "Verify your E-Mail", html, text);
   }
 
   async sendPasswordResetEmail(user: User) {
@@ -82,13 +79,7 @@ class AuthService {
       supportEmail: env.SUPPORT_EMAIL,
     });
 
-    try {
-      await sendEmail(user.email, "Reset your Password", html, text);
-    } catch (error) {
-      logger.error(error, "Failed to send password reset email");
-    }
-
-    return token;
+    sendEmailInBackground(user.email, "Reset your Password", html, text);
   }
 
   async comparePasswords(password: string, email: string) {

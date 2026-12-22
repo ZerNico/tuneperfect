@@ -99,6 +99,7 @@ export const userRouter = os.prefix("/users").router({
         // Invalidate all other sessions after a password change.
         const currentRefreshToken = context.cookies?.get("refresh_token");
         await authService.deleteAllRefreshTokensForUser(context.payload.sub, currentRefreshToken ?? undefined);
+        await authService.deleteVerificationTokens(context.payload.sub, "password_reset");
       }
 
       if (!updatedUser) {

@@ -322,6 +322,18 @@ describe("refresh tokens", () => {
 });
 
 describe("verification tokens", () => {
+  it("stores only a hash of the token in the emailed link", async () => {
+    const insertSpy = db.insert as unknown as AnyMock;
+    insertSpy.mockClear();
+
+    const token = await authService.createAndStoreVerificationToken(testUser.id, "password_reset");
+
+    const { values } = insertSpy.mock.results[0]!.value as { values: AnyMock };
+    const stored = values.mock.calls[0]?.[0] as { token: string };
+    expect(stored.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.token).not.toBe(token);
+  });
+
   it("generates 32 random bytes hex encoded", async () => {
     const token = await authService.createAndStoreVerificationToken(testUser.id, "email_verification");
 
