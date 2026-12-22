@@ -93,17 +93,25 @@ export function migrateFromTauri(target: string, logger: Logger) {
       .filter((file) => file.endsWith(".json") && !file.startsWith("."))
       .toSorted((a, b) => Number(a === "settings.json") - Number(b === "settings.json"));
     for (const file of stores) {
-      fs.copyFileSync(path.join(legacy.data, file), path.join(target, file));
+      // Renamed into place, so a crash never leaves half a file that looks like the finished one.
+      const temp = path.join(target, `${file}.migrating`);
+      fs.copyFileSync(path.join(legacy.data, file), temp);
+      fs.renameSync(temp, path.join(target, file));
     }
   } catch (error) {
     logger.write("ERROR", "tuneperfect", `Moving the Tauri data failed, keeping it in place: ${String(error)}`);
     return;
   }
 
-  for (const dir of new Set([legacy.data, legacy.config])) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
   logger.write("INFO", "tuneperfect", `Moved the data of the Tauri version from ${legacy.data} to ${target}`);
+  for (const dir of new Set([legacy.data, legacy.config])) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      // Everything is copied: an old folder that stays (a file still in use) mustn't keep the game from starting.
+      logger.write("WARN", "tuneperfect", `Removing ${dir} failed: ${String(error)}`);
+    }
+  }
 }
 
 /**
