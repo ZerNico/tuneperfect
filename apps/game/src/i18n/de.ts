@@ -305,7 +305,7 @@ const de = {
       e: "Mikrofontest",
       d: "Duschsänger",
       c: "Open Mic",
-      b: "Headliner",
+      b: "Vorband",
       a: "Chartstürmer",
       aplus: "Rockstar",
       s: "Superstar",

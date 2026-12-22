@@ -300,7 +300,7 @@ const en = {
       e: "Mic Check",
       d: "Shower Singer",
       c: "Open Mic",
-      b: "Headliner",
+      b: "Opening Act",
       a: "Chart Topper",
       aplus: "Rockstar",
       s: "Superstar",
