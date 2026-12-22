@@ -160,29 +160,31 @@ export default function SongsScreen() {
           </Show>
           {/* Games with the library: every source through one paged list. Older games: their local list, and a
             USDB search. A new source starts its own list (keyed), with its own sort and filters. */}
-          <Show
-            when={sources.pagedSource()}
-            keyed
-            fallback={
-              <LegacySongs
-                legacy={legacy}
-                searchQuery={searchQuery()}
-                online={sources.online()}
-                local={sources.local()}
-              />
-            }
-          >
-            {(id) => (
-              <PagedSongs
-                source={id}
-                query={searchQuery()}
-                sort={sources.sortOf(id)}
-                filters={sources.filters()}
-                revision={String(revision())}
-                changes={sources.savedRevision(id)}
-                onInfo={sources.onInfo(id)}
-              />
-            )}
+          <Show when={!sources.joining()} fallback={<RowPlaceholders list count={6} />}>
+            <Show
+              when={sources.pagedSource()}
+              keyed
+              fallback={
+                <LegacySongs
+                  legacy={legacy}
+                  searchQuery={searchQuery()}
+                  online={sources.online()}
+                  local={sources.local()}
+                />
+              }
+            >
+              {(id) => (
+                <PagedSongs
+                  source={id}
+                  query={searchQuery()}
+                  sort={sources.sortOf(id)}
+                  filters={sources.filters()}
+                  revision={String(revision())}
+                  changes={sources.savedRevision(id)}
+                  onInfo={sources.onInfo(id)}
+                />
+              )}
+            </Show>
           </Show>
           <Show when={sources.local()}>
             {/* Not here? The same search on USDB, one tap away. */}

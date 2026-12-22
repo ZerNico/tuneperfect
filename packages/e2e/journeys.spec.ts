@@ -54,8 +54,21 @@ test("sign in, restore the session, join the TV, queue a song and leave", async 
   expect((await page.context().cookies()).some((cookie) => cookie.name === "access_token" && cookie.httpOnly)).toBe(
     true,
   );
+  // The game looks for new members every few seconds. Someone faster than that must still get the songs.
+  let noticed = false;
+  await game.route("**/rpc/lobby/currentLobby", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (!noticed) body.json.users = [];
+    await route.fulfill({ response, json: body });
+  });
   await lobbyCode.fill((await code.innerText()).trim());
   await page.getByRole("link", { name: /Browse songs/ }).click({ timeout: 25_000 });
+  await expect(page.getByPlaceholder("Search songs")).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("The game hasn't shared any songs yet")).toBeHidden();
+  noticed = true;
+  await expect(page.getByRole("button", { name: `Add ${title} to the queue` })).toBeVisible();
   const search = page.getByPlaceholder("Search songs");
   await search.fill("no matching chart");
   await expect(page.getByText("No songs match your search")).toBeVisible();
