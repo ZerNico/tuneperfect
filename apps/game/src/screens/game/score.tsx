@@ -40,6 +40,9 @@ const RANK_SOUNDS: Record<TierId, SoundName> = {
   splus: "tierSPlus",
 };
 
+/** How long a sound builds up before the hit that belongs to the rank landing: the drum roll starts during the race. */
+const RANK_SOUND_LEAD_MS: Partial<Record<TierId, number>> = { aplus: 1350 };
+
 const CONFETTI_COLORS = [
   "var(--color-yellow-300)",
   "var(--color-pink-400)",
@@ -79,14 +82,21 @@ export default function ScoreScreen() {
   };
   onCleanup(stop);
 
-  /** All ranks land together; each distinct rank sound plays once. */
-  const showRanks = () => {
-    const tiers = new Set(round.players().map((result) => result.tier));
-    setTiersShown(round.players().length);
+  const ranks = () => new Set(round.players().map((result) => result.tier));
 
+  /** Each distinct rank sound plays once, timed for all ranks landing together in `landing` ms. */
+  const scheduleRankSounds = (landing: number) => {
+    const tiers = ranks();
     // Uncorrelated sounds add up in power, so 1/√n keeps the mix about as loud as one sound.
     const gain = 1 / Math.sqrt(tiers.size);
-    for (const tier of tiers) playSound(RANK_SOUNDS[tier], { gain });
+    for (const tier of tiers) {
+      at(Math.max(0, landing - (RANK_SOUND_LEAD_MS[tier] ?? 0)), () => playSound(RANK_SOUNDS[tier], { gain }));
+    }
+  };
+
+  const showRanks = () => {
+    const tiers = ranks();
+    setTiersShown(round.players().length);
 
     if (tiers.has("s")) setConfetti(Date.now());
     if (tiers.has("splus")) {
@@ -116,6 +126,7 @@ export default function ScoreScreen() {
       return;
     }
 
+    scheduleRankSounds(ENTRANCE_MS + race.duration + TIER_DELAY_MS);
     // Let the players reach their lanes before the first points land.
     const startTime = performance.now() + ENTRANCE_MS;
     let lastTick = 0;
