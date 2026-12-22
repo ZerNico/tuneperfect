@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Odd encodings and line endings are what these are for.
+apps/game/native/fixtures/** -text

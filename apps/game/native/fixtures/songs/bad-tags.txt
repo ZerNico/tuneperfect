@@ -1,0 +1,12 @@
+#TITLE:Paper Boats
+#ARTIST:The Testers
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+#YEAR:1999/2000
+#END:180000.5
+#VIDEOGAP:
+#VERSION:latest
+#PREVIEWSTART:soon
+: 0 4 0 Boat
+E

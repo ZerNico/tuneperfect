@@ -1,0 +1,8 @@
+#TITLE:Old Name
+#ARTIST:The Testers
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+: 0 4 0 Boat
+#TITLE:New Name
+E

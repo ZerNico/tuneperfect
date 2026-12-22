@@ -1,0 +1,13 @@
+#TITLE:éÜÇÃÇ”ÇÀ
+#ARTIST:ÉeÉXÉgçáè•íc
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+#LANGUAGE:Japanese
+: 0 4 0 Ç©
+: 4 4 2 Ç›
+: 8 4 2 ÇÃ
+- 14
+: 16 4 4 Ç”
+: 20 4 4 ÇÀ
+E

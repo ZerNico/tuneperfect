@@ -1,0 +1,14 @@
+#TITLE:Schöne Grüße
+#ARTIST:Die Prüfer
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+#LANGUAGE:German
+: 0 4 0 Schö
+: 4 4 2 ne
+: 10 4 4  Grü
+: 14 4 4 ße
+- 20
+: 22 4 0 für
+: 28 4 2  dich
+E

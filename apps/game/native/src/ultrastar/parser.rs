@@ -672,4 +672,139 @@ mod tests {
         // Notes it can't read leave nothing to sing either.
         assert!(parse(": 0\nE\n").is_err());
     }
+
+    /// What `fixtures/songs` must keep giving: hash, title and every syllable (`/` between lines, `//` between
+    /// voices). The hashes are what the released v0.5.3 computes, except for the last two files, which it couldn't
+    /// read. They key players' saved scores: when one changes, fix the parser and not this list.
+    const PINNED: &[(&str, &str, &str, &str)] = &[
+        (
+            "plain.txt",
+            "21458f4f961fa4f3219e134f7f3e97d7",
+            "Paper Boats",
+            "Pa|per| boats/float| a|way",
+        ),
+        (
+            "bom-crlf.txt",
+            "cf6d708a9e2d844bff2741c1d122f170",
+            "Blaue Tür",
+            "Blau|e/Tür",
+        ),
+        (
+            "windows-1252.txt",
+            "e28329b49c9e9a756047c266e1d011a5",
+            "Schöne Grüße",
+            "Schö|ne| Grü|ße/für| dich",
+        ),
+        (
+            "windows-1250.txt",
+            "9ca4891443eff97bf59903bc4c247cdf",
+            "Żółta łódź",
+            "Żół|ta| łódź/pły|nie| dziś| gdzieś",
+        ),
+        (
+            "windows-1251.txt",
+            "ddc55705521ffcacad86ebd1559d4b7f",
+            "Бумажный кораблик",
+            "Бу|маж|ный| ко|раб|лик",
+        ),
+        (
+            "shift-jis.txt",
+            "0e26c5f3aad627a5506aaebc82787d5c",
+            "紙のふね",
+            "か|み|の/ふ|ね",
+        ),
+        (
+            "utf-16.txt",
+            "d898ec1952c17f52f20ec8a52652f3a8",
+            "Blå båt",
+            "Blå| båt",
+        ),
+        (
+            "duet.txt",
+            "6035171a80e8fc83347ebf1deab372ea",
+            "Two Boats",
+            "Left/boat//Right/boat",
+        ),
+        (
+            "duet-spaced.txt",
+            "e9c740d0c742bff6e3ab0575c4fd91df",
+            "Two Boats",
+            "Left//Right",
+        ),
+        (
+            "relative.txt",
+            "accb6b7ce3a11a762bbe9e815779a57f",
+            "Paper Boats",
+            "Pa|per/boats/float",
+        ),
+        (
+            "loose-spacing.txt",
+            "c0fa508a6f08c8c5ef2de0868b33c61c",
+            "Paper Boats",
+            "Pa|per|// ~  ",
+        ),
+        (
+            "comma-decimals.txt",
+            "9e8a93836720a167ffdcfaf4725a2866",
+            "Paper Boats",
+            "Boat",
+        ),
+        (
+            "version-2.txt",
+            "9e8a93836720a167ffdcfaf4725a2866",
+            "Paper Boats",
+            "Boat",
+        ),
+        (
+            "changed-title-tag.txt",
+            "29319c8e3d4d08cef9120b483faad27b",
+            "New Name",
+            "Boat",
+        ),
+        (
+            "tabs.txt",
+            "d99bfb306af27dbcec98ca7aab365077",
+            "Paper Boats",
+            "Pa|per/ boats",
+        ),
+        (
+            "bad-tags.txt",
+            "9e8a93836720a167ffdcfaf4725a2866",
+            "Paper Boats",
+            "Boat",
+        ),
+    ];
+
+    #[test]
+    fn songs_keep_their_hash_and_text() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/songs");
+        assert_eq!(
+            fs::read_dir(dir).unwrap().count(),
+            PINNED.len(),
+            "every file is pinned"
+        );
+
+        for (file, hash, title, text) in PINNED {
+            let content = read_txt(&format!("{dir}/{file}")).unwrap();
+            let song = parse_ultrastar_txt(&content).unwrap_or_else(|e| panic!("{file}: {e}"));
+            let line = |phrase: &Phrase| {
+                let syllables: Vec<&str> = phrase.notes.iter().map(|n| n.text.as_str()).collect();
+                syllables.join("|")
+            };
+            let voice = |voice: &Voice| {
+                let lines: Vec<String> = voice.phrases.iter().map(line).collect();
+                lines.join("/")
+            };
+            let sung = song.voices.iter().map(voice).collect::<Vec<_>>().join("//");
+            assert_eq!(
+                (song.title.as_str(), sung.as_str()),
+                (*title, *text),
+                "{file}"
+            );
+            assert_eq!(
+                song.hash, *hash,
+                "{file}: its players would lose their scores"
+            );
+        }
+    }
 }

@@ -1,0 +1,15 @@
+#TITLE:¯ó³ta ³ódŸ
+#ARTIST:Próbna Za³oga
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+#LANGUAGE:Polish
+: 0 4 0 ¯ó³
+: 4 4 2 ta
+: 10 4 4  ³ódŸ
+- 20
+: 22 4 0 p³y
+: 26 4 2 nie
+: 32 4 2  dziœ
+: 38 4 2  gdzieœ
+E

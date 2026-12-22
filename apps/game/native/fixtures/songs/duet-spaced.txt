@@ -1,0 +1,13 @@
+#TITLE:Two Boats
+#ARTIST:The Testers
+#MP3:song.mp3
+#BPM:300
+#GAP:1000
+#DUETSINGERP1:Left
+P 1
+: 0 4 0 Left
+- 8
+P 2
+: 0 4 7 Right
+- 8
+E
