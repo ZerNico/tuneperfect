@@ -35,7 +35,6 @@ src/
 │   ├── ui/               # Generic primitives (button, input, select, avatar)
 │   ├── game/             # In-game components (pitch display, score, progress)
 │   └── song-select/      # Song selection UI (scroller, grid, cards, search)
-├── contexts/             # SolidJS contexts (game-client)
 ├── hooks/                # Custom hooks (navigation, text-input, wake-lock)
 ├── i18n/                 # Translation dictionaries (en.ts, de.ts)
 ├── lib/
@@ -75,17 +74,11 @@ resources/icons/          # App icons for electron-builder
 
 ### Solid 2
 
-Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it first. Run the game in dev and keep the
-console free of Solid's `[CODE]` diagnostics (each links a repair guide).
+The rules are in the root `AGENTS.md`. How they show up here:
 
-- **Batching**: a new value is only readable after the flush. Work out the next state in locals and write once
-  (USDB sync, party rules, list navigation all do)
-- **Effects**: `createEffect(compute, apply)`; apply returns a cleanup or nothing, never a value. Effects don't compare:
-  put a memo in front when only a real change should trigger
-- **Writes**: never in component bodies, memos or computes; `onSettled` for setup (return the cleanup). Registries
-  written while their owner goes away use `{ ownedWrite: true }`
-- **Reads**: reactive reads in JSX, memos or effect computes. One-off captures (a round's players, a request's token)
-  are deliberate: `untrack`, `snapshot` or `lobbyStore.lobbyNow()`
+- **Batching**: USDB sync, party rules and list navigation work out the next state in locals and write once
+- **Writes while an owner goes away** (registries a screen signs up to) need `{ ownedWrite: true }`
+- **One-off captures** (a round's players, a request's token) are deliberate: `untrack`, `snapshot` or `lobbyStore.lobbyNow()`
 - **The round** is a plain `RoundSession` (`lib/game/round-session.ts`, per-player `player-session.ts`); `createGame` only adapts it to Solid. `finish()` resolves with the final result, the UI only draws
 - **Playback**: plain modules in `lib/media/` (controller, audio graph, fades, video sync); `SongPlayer` only adapts them
 - **Search** stays on the main thread: measured 6 ms per query (13 ms worst) and 0.2 s to index at 50k songs
@@ -132,6 +125,8 @@ console free of Solid's `[CODE]` diagnostics (each links a repair guide).
 - Never hold the `processors` lock while dropping the recorder: dropping it joins the analysis worker, which reads the processors
 - UltraStar song format parsed in both Rust (`native/src/ultrastar/`) and TS (`src/lib/ultrastar/`)
 - Song folders must be granted (dialog pick, `--songpath`, or saved settings at startup) before Rust parses them or `media://` serves them — see `native/src/path_allowlist.rs`. `electron/song-folders.ts` keeps which folders main knows and grants only those, again before every `songs.parse` (so a drive plugged in later can be read). A path written into the settings since startup isn't granted before the next start
+- Songs with a bad optional tag still load. The ones that can't be read are kept per folder (`songs.unreadable`) and listed in the song folder settings, so a parser error must read well on screen
+- Recording: `recording.start` resolves once a microphone runs and rejects when none does. One that fails is logged and left out, the others record
 - Library sync: the startup parse records a fingerprint per song folder (`native/src/commands/songs.rs`); `songs.rescan` re-parses only folders whose files changed and returns per-folder replacements (`SongDirGroup`, matched by each song's `songDir`). A changed folder is parsed once it looks the same in two rescans in a row (still copying otherwise). `songsStore` rescans on window focus, when the song select opens and every minute (`src/lib/ultrastar/rescan-scheduler.ts`); a screen that mustn't see the list rebuilt calls `onCleanup(songsStore.hold())` (the game screen does). Folders that are gone hide their songs until they're back, and folders that couldn't be loaded are tried again on every rescan
 - Stream events cross the MessagePort as structured clones, plain results don't: a typed array in a plain result arrives as an object. Return binary data (packed notes) as a stream event, even a single one (`songs.rescan`)
 
@@ -171,18 +166,6 @@ console free of Solid's `[CODE]` diagnostics (each links a repair guide).
 | `native/src/napi_api.rs`            | Native addon exports                           |
 | `native/src/commands/songs.rs`      | Song scanning/loading                          |
 | `native/src/audio/recorder.rs`      | Microphone recording pipeline                  |
-
-## JIT Index Hints
-
-```bash
-rg -n "export default function\|export function" src/components/   # find components
-rg -n "createRoute\|createFileRoute" src/routes/                   # find routes
-rg -n "createPersistentStore\|createSignal" src/stores/            # find stores
-rg -n "#\[napi\]" native/src/                                     # find native exports
-rg -n "\.handler\(" electron/rpc/                                  # find contract implementations
-rg -n "pub fn\|pub async fn" native/src/                           # find Rust public functions
-rg -n "export const use" src/hooks/                                # find hooks
-```
 
 ## Common Gotchas
 

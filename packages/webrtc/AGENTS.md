@@ -68,13 +68,6 @@ src/
 | `src/utils/config.ts`     | WebRTC constants (timeouts, reconnect policy) |
 | `src/utils/heartbeat.ts`  | Heartbeat keep-alive mechanism                |
 
-## JIT Index Hints
-
-```bash
-rg -n "export const.*Contract\|export type.*Contract" src/contracts/   # find contracts
-rg -n "WEBRTC_CONFIG" src/utils/config.ts                               # find config constants
-```
-
 ## Common Gotchas
 
 - Released games and the deployed app talk to each other across versions: keep contract and signal changes backwards compatible (new fields optional, old channels ignored rather than required)

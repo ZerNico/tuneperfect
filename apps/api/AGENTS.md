@@ -68,7 +68,9 @@ export const myRouter = os.prefix("/things").router({
 - Refresh token rotation via `src/auth/service.ts`: a login ends after 30 idle days (one year at most). The replaced token keeps working for 30s (concurrent refreshes from other tabs get an access token only); presenting it later ends that login
 - A refresh token row is one login (device). Its `id` names it for the Devices page (`auth.sessions`, `auth.revokeSession`, `auth.revokeOtherSessions`); `updatedAt` is when it was last used
 - Responses that embed other users select `publicUserColumns` (`src/user/models.ts`), never email or account fields
-- OAuth: Google + Discord (`src/auth/oauth/`)
+- Emailed tokens (verification, password reset) are stored hashed like refresh tokens. A new password ends every open reset link
+- Email goes out with `sendEmailInBackground`: waiting for the mail server would tell whether an address has an account
+- OAuth: Google + Discord (`src/auth/oauth/`). `OAuthClient` holds everything shared (linking, takeover guard), a provider only its endpoints and how to read a profile
 - Protect routes with `requireUser` middleware from `src/auth/middleware.ts`
 
 ### Environment
@@ -106,21 +108,11 @@ export const myRouter = os.prefix("/things").router({
 | `src/lib/redis.ts`        | Redis client singleton                                     |
 | `src/types.ts`            | Shared TypeScript types                                    |
 
-## JIT Index Hints
-
-```bash
-rg -n "os.prefix" src/                        # find all route groups
-rg -n "\.handler" src/                         # find all route handlers
-rg -n "export class.*Service" src/             # find all services
-rg -n "pgTable" src/lib/db/schema.ts           # find all DB tables
-rg -n "\.middleware" src/                       # find all middleware
-rg -n "Cron\|setupJobs" src/                   # find scheduled jobs
-```
-
 ## Common Gotchas
 
 - The API exposes **two** handler paths: `/rpc` (typed oRPC) and `/v1.0` (OpenAPI REST)
 - CORS is restricted to `APP_URL` + the game's origins (Vite dev server, Electron `app://tuneperfect`, and the Tauri origins of older installs) — update `allowedOrigins` in `src/index.ts` if adding new clients
+- Without Redis requests pass unlimited, right away (`disableOfflineQueue`)
 - Rate limiting is configured per-route via `$meta` — see `src/lib/orpc/rate-limit.ts`
 - File uploads (user images) are stored on disk at `UPLOADS_PATH`, resized to 256x256 webp via Sharp
 

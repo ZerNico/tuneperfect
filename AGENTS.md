@@ -1,86 +1,96 @@
-# TunePerfect — Agent Guide
+# TunePerfect: Agent Guide
 
-## Project Snapshot
+Karaoke game: an Electron desktop game, a phone companion web app, an API and a website.
+Monorepo with Bun workspaces and Turborepo. TypeScript everywhere, Rust for audio and song parsing.
 
-- **Monorepo** (Bun workspaces + Turborepo) — karaoke/singing game platform
-- **Stack**: TypeScript (SolidJS, Vite), Electron + Rust (napi-rs), Bun runtime, PostgreSQL, Redis
-- **Linter/Formatter**: Oxc (`oxlint.config.mts`, `.oxfmtrc.json`)
-- Sub-packages have their own `AGENTS.md` — always check the nearest one first
+**Read the nearest `AGENTS.md` before working in a workspace.** This file only has what applies everywhere.
 
-## Setup
+| Workspace                    | Purpose                                                | Dev port |
+| ---------------------------- | ------------------------------------------------------ | -------- |
+| `apps/game`                  | Desktop game (Electron, Solid 2, Rust addon)           | 1420     |
+| `apps/app`                   | Phone companion (Solid 2 SPA)                          | 3001     |
+| `apps/api`                   | HTTP API (Bun, oRPC, Drizzle, PostgreSQL, Redis)       | 3002     |
+| `apps/web`                   | Website (Solid 2, TanStack Start SSR)                  | 3000     |
+| `packages/webrtc`            | Phone ↔ game connection and its oRPC contracts         |          |
+| `packages/pitch`             | Pitch analysis (Rust, native and WebAssembly)          |          |
+| `packages/solid`             | Solid helpers shared by game and app                   |          |
+| `packages/email`             | Email templates (React Email)                          | 3003     |
+| `packages/cli`               | `bun run tuneperfect …`: setup and the dev environment |          |
+| `packages/oracles`           | Model-based tests for the queue, scoring, WebRTC, …    |          |
+| `packages/e2e`               | Playwright journeys through the real API, game and app |          |
+| `packages/typescript-config` | Shared TypeScript settings                             |          |
 
-```bash
-bun install                         # install all workspace deps
-bun run tuneperfect setup           # create missing app .env files and generate the API signing key
-bun run dev                         # turbo dev (all apps in parallel)
-bun run tuneperfect dev             # dev via CLI (starts Caddy + turbo)
-bun run tuneperfect dev --filter game --filter api  # subset
-bun run build                       # turbo build all
-```
-
-Local dev uses Caddy as reverse proxy with mkcert TLS:
-
-- `tuneperfect.localhost` → web (:3000)
-- `app.tuneperfect.localhost` → app (:3001)
-- `api.tuneperfect.localhost` → api (:3002)
-
-## Universal Conventions
-
-- **Formatting**: Oxfmt — 2-space indent, 120 line width, LF endings
-- **Validation**: Valibot everywhere (API, env, forms, stores)
-- **RPC**: oRPC for API client/server and WebRTC peer-to-peer communication
-- **Routing**: TanStack Router (SolidJS) with file-based routes in all frontends
-- **Styling**: Tailwind CSS v4 with `cva` for component variants
-- **Solid 2** everywhere (app, web, game): read `node_modules/solid-js/CHEATSHEET.md` before writing reactive code, and see the "Solid 2" notes in each app's AGENTS.md
-- **UI primitives**: ui-sdk (`@ui-sdk/solid`) in app and for the game's toasts; the game keeps its own controller-driven components
-- **Class names**: `cn` (replaces clsx + tailwind-merge), through each app's `~/lib/cn` (it knows that app's own utilities)
-- **Icons**: `unplugin-icons` with Lucide + custom SVG collections
-- **i18n**: `@solid-primitives/i18n` with flat dictionary pattern (app & game)
-- **Tests**: `bun:test` unit tests in `apps/api` (colocated `src/**/*.test.ts`, preload mocks in `apps/api/test/setup.ts`) — run via `bun run test` (turbo) or `bun test` inside `apps/api`. `apps/game` has Vitest tests (`src/**/*.test.ts`, `electron/**/*.test.ts`), run with `bun run test` there
-
-## Security & Secrets
-
-- **Never** commit `.env` files — use `.env.example` as template
-- API secrets go in `apps/api/.env` (server-only, no `VITE_` prefix)
-- Client env vars **must** use `VITE_` prefix (`VITE_API_URL`, etc.)
-- Auth uses JWT access tokens (cookie) + refresh tokens; see `apps/api/src/auth/`
-
-## JIT Index
-
-### Apps
-
-| App         | Purpose                                | Port | AGENTS.md                                  |
-| ----------- | -------------------------------------- | ---- | ------------------------------------------ |
-| `apps/api`  | Bun HTTP API (oRPC + OpenAPI)          | 3002 | [apps/api/AGENTS.md](apps/api/AGENTS.md)   |
-| `apps/game` | Electron desktop game (SolidJS + Rust) | 1420 | [apps/game/AGENTS.md](apps/game/AGENTS.md) |
-| `apps/app`  | Companion web app (SolidJS SPA)        | 3001 | [apps/app/AGENTS.md](apps/app/AGENTS.md)   |
-| `apps/web`  | Marketing website (SolidStart SSR)     | 3000 | [apps/web/AGENTS.md](apps/web/AGENTS.md)   |
-
-### Packages
-
-| Package           | Purpose                                      | AGENTS.md                                              |
-| ----------------- | -------------------------------------------- | ------------------------------------------------------ |
-| `packages/webrtc` | WebRTC connection utilities & oRPC contracts | [packages/webrtc/AGENTS.md](packages/webrtc/AGENTS.md) |
-| `packages/solid`  | Shared Solid 2 crop and virtualizer helpers  | [packages/solid/AGENTS.md](packages/solid/AGENTS.md)   |
-| `packages/email`  | React Email templates                        | [packages/email/AGENTS.md](packages/email/AGENTS.md)   |
-| `packages/pitch`  | Pitch analysis (Rust, native + WebAssembly)  | [packages/pitch/AGENTS.md](packages/pitch/AGENTS.md)   |
-| `packages/cli`    | Dev CLI (Clerc) — starts Caddy + turbo       | [packages/cli/AGENTS.md](packages/cli/AGENTS.md)       |
-
-### Quick Find Commands
+## Commands
 
 ```bash
-rg -n "functionName" apps/ packages/           # search across codebase
-rg -n "export.*ComponentName" apps/*/src       # find a component
-rg -n "os.prefix" apps/api/src                 # find API route groups
-rg -n "createRootRouteWithContext\|createRoute\|createFileRoute" apps/*/src  # find routes
+bun install
+bun run tuneperfect setup      # creates missing .env files, never overwrites one
+bun run tuneperfect dev        # Caddy + all apps on https://*.tuneperfect.localhost
+bun run tuneperfect dev --filter game --filter api
+
+bun run check                  # everything below: run it before calling work done
+bun run lint .                 # Oxlint, type-aware
+bun run format                 # Oxfmt
+bun run typecheck
+bun run test
+bun run test:e2e               # needs Docker, see README.md
 ```
 
-## Definition of Done
+- After a fresh clone, `bun run --cwd apps/game native:build` generates the declarations the type checks need
+- Scope while iterating: `bun run test --filter=@tuneperfect/app`, `bun run lint apps/app`
+- Rust changes also need `cargo clippy --locked --all-targets -- -D warnings` and `cargo test` in the crate
+  (`apps/game/native`, `packages/pitch/rust`), like CI runs them. `packages/pitch` has WebAssembly-only code that only
+  `bun run build` there compiles
 
-1. `bun run lint .` and `bun run format:check .` pass
-2. TypeScript compiles without errors
-3. Relevant app builds successfully: `bun run build --filter @tuneperfect/<app>`
-4. `.env.example` updated if new env vars added
+## Conventions
+
+- **Validation**: Valibot at every boundary (API input, env, forms, stored files, messages from phones)
+- **RPC**: oRPC for the API, the game's main process and phone ↔ game. Contracts are typed end to end, no hand-written DTOs
+- **Released games stay in use.** They must keep working with the deployed API and phone app: new contract or signal fields
+  are optional, existing output shapes don't change
+- **Frontends**: file-based TanStack Router with thin route files, the UI lives in `src/screens/<same path>.tsx`.
+  Never edit `routeTree.gen.ts`
+- **Styling**: Tailwind CSS v4, `cva` for variants, `cn` from the app's own `~/lib/cn` (it knows that app's utilities).
+  Icons through `unplugin-icons`
+- **Text users read** is in `src/i18n/en.ts` and `de.ts` (game and app), always both. No `;` and no `—` in it
+- **Comments** say why, not what. Most code needs none
+- **Tests** sit next to the code (`*.test.ts`): `bun:test` in the API, CLI, pitch and webrtc, Vitest where Solid runs
+
+## Solid 2
+
+The three frontends run Solid **2**. It isn't React and it isn't Solid 1, and habits from either cause most bugs here.
+Read `node_modules/solid-js/CHEATSHEET.md` before writing reactive code.
+
+- **Derive, don't sync.** `createMemo` for derived state, `createSignal(() => …)` for state that starts over when its input
+  changes. An effect that writes a signal other code reads renders one stale frame
+- **Async** is a memo that returns a promise, read under `<Loading>` and `<Errored>`. TanStack Query for data from the API
+- **Effects** take two functions, `createEffect(compute, apply)`: read in the first, act in the second and return its cleanup.
+  They don't compare, so put a memo in front when only a real change should run them
+- **Setters are batched**: a new value is readable after the flush. Work out the next state in locals, write once
+- **Component setup and teardown** is `onSettled` returning a cleanup
+- **`untrack` is for deliberate one-off captures**, never to silence a warning
+- **Keep the dev console free of `[CODE]` diagnostics.** They find real bugs, and each links a repair guide
+
+## Dependencies
+
+- Versions used by more than one workspace are in the root `catalog`: reference them as `catalog:`, local packages as `workspace:*`
+- Declare what a workspace imports in its own `package.json`, even when it happens to resolve without
+- `bunfig.toml` only accepts releases that are at least three days old. Take the previous version instead of lowering that
+- `bun update` leaves transitive versions alone. When `bun audit` reports those, re-resolve `bun.lock` and check that
+  `configVersion` stays 0: the Docker builds take their `node_modules` layout from it
+
+## Security
+
+- Never commit `.env` files or generated secrets. New variables go in the workspace's `.env.example`
+- `VITE_` variables end up in the browser. Secrets only ever go in `apps/api/.env`
+- Compare URLs with `new URL(…).origin`, never by string or with another parser
+- Store tokens hashed, and answer the same way whether or not an account exists
+
+## Git
+
+- One branch per feature in the main checkout, one commit per logical change (`fix(game): …`, `feat(api): …`)
+- Never commit build output (`*.wasm`, `*.node`, `dist`)
+- Pull requests: a few summary bullets and what reviewers must know
 
 <!-- BEGIN:turborepo-agent-rules -->
 

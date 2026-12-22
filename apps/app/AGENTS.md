@@ -63,15 +63,11 @@ Routes use TanStack Router layout prefixes:
 
 ### Solid 2
 
-Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it before writing reactive code.
+The rules are in the root `AGENTS.md`. What matters most here:
 
-- **Batching**: a setter's new value is only readable after the flush. Code that writes and then reads back in the same
-  handler needs a plain variable. The connection controller, for example, makes decisions synchronously and sends snapshots to Solid. Tests call `flush()` before asserting
-- **Effects** are split: `createEffect(() => tracked, (value, previous) => sideEffect)`. Return cleanups from the
-  second function. Writing signals in the first one throws, and so does writing one while the owner is disposed
-  (unless it's created with `ownedWrite: true`)
-- **Async**: reading query data that's still loading suspends to the nearest `<Loading>`. Give lists their own
-  `<Loading>` and read async data only in JSX, memos or an effect's first function, never untracked
+- **Batching**: the connection controller makes its decisions synchronously in plain code and sends snapshots to Solid.
+  Do the same for logic that writes and then reads. Tests call `flush()` before asserting
+- **Async**: give lists their own `<Loading>`, so one slow list doesn't hold the page
 - `onMount` → `onSettled` (return the cleanup), `<Context.Provider>` → `<Context>`, `Index` → `<For keyed={false}>`,
   `Key` → `<For keyed={(item) => item.id}>`, HTML attributes are lowercase (`maxlength`, `tabindex`) and `aria-*`
   take strings
@@ -133,16 +129,6 @@ Solid's own reference ships in `node_modules/solid-js/CHEATSHEET.md`; read it be
 | `src/routes/_auth.tsx`         | Auth layout (session guard)                     |
 | `src/routes/_no-auth.tsx`      | Public layout                                   |
 | `src/i18n/en.ts`               | English dictionary (source of truth for keys)   |
-
-## JIT Index Hints
-
-```bash
-rg -n "export default function\|export function" src/components/   # find components
-rg -n "createFileRoute\|createRoute" src/routes/                   # find routes
-rg -n "client\." src/routes/ src/screens/                           # find API calls in guards and screens
-rg -n "t\(" src/                                                    # find i18n usage
-rg -n "export const use" src/hooks/                                # find hooks
-```
 
 ## Common Gotchas
 

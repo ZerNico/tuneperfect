@@ -52,7 +52,8 @@
     "lint": "oxlint --disable-nested-config",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "check": "bun run lint . && bun run format:check . && bun run typecheck && bun run test"
   },
   "dependencies": {
     "@tuneperfect/cli": "workspace:*"
