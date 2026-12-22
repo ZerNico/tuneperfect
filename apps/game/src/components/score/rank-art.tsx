@@ -97,45 +97,43 @@ export default function RankArt(props: RankArtProps) {
 
         <Show when={props.tier === "d"}>
           {/* A rubber duck singing under the shower */}
-          <path d="M6 30 V16 Q6 8 14 8 H24" fill="none" {...line(INK, 12)} />
-          <path d="M6 30 V16 Q6 8 14 8 H24" fill="none" {...line("#cbd5e1", 5)} />
-          <path d="M16 22 Q18 8 32 8 Q46 8 48 22 Z" {...shape("#e2e8f0")} />
-          <For each={[22, 32, 42]}>
+          <path d="M5 52 V18 Q5 3 19 3 Q33 3 33 18" fill="none" {...line(INK, 12)} />
+          <path d="M5 52 V18 Q5 3 19 3 Q33 3 33 18" fill="none" {...line("#cbd5e1", 5)} />
+          <path d="M19 33 Q19 19 33 19 Q47 19 47 33 Z" {...shape("#e2e8f0")} />
+          <path d="M25 29 Q26 24.5 31 24" fill="none" {...line("#ffffff", 3)} />
+          <rect x="14" y="31" width="38" height="7" rx="3.5" {...shape("#94a3b8")} />
+          <For each={[22, 33, 44]}>
             {(x, i) => (
               <path
-                d={`M${x} 31 V42`}
+                d={`M${x} 45 V54`}
                 class={anim("animate-art-drop")}
                 style={delay(i() * 170)}
-                {...line("#38bdf8", 5)}
+                {...line("#38bdf8", 4.5)}
               />
             )}
           </For>
+          {/* Head and body in one outline */}
           <path
-            d="M24 80 Q8 74 10 58 Q24 60 34 70 Q44 74 56 68 L100 70 Q108 108 62 110 Q24 110 24 80 Z"
+            d="M12 64 Q25 65 35 73 Q46 79 57 72 Q52 63 54 52 A23.5 23.5 0 1 1 97 66 Q109 80 103 94 Q95 111 62 111 Q26 111 23 86 Q11 79 12 64 Z"
             {...shape("#facc15")}
           />
-          <circle cx="76" cy="48" r="24" {...shape("#facc15")} />
-          <path d="M56 58 Q54 74 44 78 L92 82 Q96 74 94 62 Q76 78 56 58 Z" fill="#facc15" />
-          <path d="M38 84 Q56 76 66 86 Q58 100 42 96 Z" {...shape("#fbbf24")} />
-          <path d="M94 40 Q110 34 117 42 Q110 50 97 49 Z" {...shape("#fb923c")} />
-          <path d="M97 52 Q108 54 112 62 Q102 68 93 60 Z" {...shape("#fb923c")} />
-          <path d="M76 44 Q81 37 86 44" fill="none" {...line(INK, 4.5)} />
-          <path d="M60 36 Q64 29 71 28" fill="none" {...line("#fef9c3", 5)} />
-          {/* Foam along the bottom, and two bubbles that got away */}
-          <For
-            each={[
-              { x: 18, y: 104, r: 9 },
-              { x: 100, y: 104, r: 9 },
-              { x: 33, y: 107, r: 10 },
-              { x: 86, y: 107, r: 10 },
-              { x: 50, y: 109, r: 9 },
-              { x: 68, y: 108, r: 11 },
-            ]}
-          >
-            {(foam) => <circle cx={foam.x} cy={foam.y} r={foam.r} {...shape("#e0f2fe")} />}
-          </For>
-          <circle cx="112" cy="82" r="6" class={anim("animate-art-bubble")} {...shape("#e0f2fe")} />
-          <circle cx="54" cy="16" r="4.5" class={anim("animate-art-bubble")} style={delay(700)} {...shape("#e0f2fe")} />
+          <path d="M40 80 Q57 72 67 81 Q60 93 45 90 Z" {...shape("#fbbf24")} />
+          <path d="M96 44 Q111 38 118 46 Q111 54 98 53 Z" {...shape("#fb923c")} />
+          <path d="M98 56 Q109 58 113 66 Q103 72 94 64 Z" {...shape("#fb923c")} />
+          <path d="M77 48 Q82 41 87 48" fill="none" {...line(INK, 4.5)} />
+          <path d="M62 42 Q65 35 72 33" fill="none" {...line("#fef9c3", 5)} />
+          {/* A cloud of foam, and two bubbles that got away */}
+          <path
+            d="M15 114 Q5 113 6 104 A9.5 9.5 0 0 1 21 97 A11 11 0 0 1 40 96 A10.5 10.5 0 0 1 58 97 A12 12 0 0 1 80 95 A10.5 10.5 0 0 1 98 96 A9.5 9.5 0 0 1 114 104 Q115 113 105 114 Z"
+            {...shape("#e0f2fe")}
+          />
+          <path
+            d="M22 106 Q27 101 33 104 M52 107 Q56 104 60 106 M76 104 Q82 99 88 103"
+            fill="none"
+            {...line("#7dd3fc", 3.5)}
+          />
+          <circle cx="114" cy="86" r="5.5" class={anim("animate-art-bubble")} {...shape("#e0f2fe")} />
+          <circle cx="70" cy="15" r="5.5" class={anim("animate-art-bubble")} style={delay(700)} {...shape("#e0f2fe")} />
         </Show>
 
         <Show when={props.tier === "c"}>
