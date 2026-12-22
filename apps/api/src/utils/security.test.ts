@@ -15,6 +15,19 @@ describe("isValidRedirectUrl", () => {
     expect(isValidRedirectUrl("https://app.test.localhost.evil.com", [APP_URL])).toBe(false);
   });
 
+  it("rejects urls that only look like the allowed host", () => {
+    for (const url of [
+      "https://evil.com:443?@app.test.localhost/",
+      "https://evil.com:443#@app.test.localhost",
+      "https://app.test.localhost:pw@evil.com",
+      "https://app.test.localhost@evil.com",
+      "https://evil.com\\@app.test.localhost",
+      "https://app.test.localhost:444",
+    ]) {
+      expect(isValidRedirectUrl(url, [APP_URL])).toBe(false);
+    }
+  });
+
   it("rejects subdomains of the allowed host", () => {
     expect(isValidRedirectUrl("https://sub.app.test.localhost", [APP_URL])).toBe(false);
   });

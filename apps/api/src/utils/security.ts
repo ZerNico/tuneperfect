@@ -1,5 +1,3 @@
-import { parseURL } from "ufo";
-
 export async function executeWithConstantTime<T>(fn: () => Promise<T>, targetTimeMs: number) {
   const startTime = performance.now();
 
@@ -25,27 +23,10 @@ export async function executeWithConstantTime<T>(fn: () => Promise<T>, targetTim
   }
 }
 
-export function isValidRedirectUrl(redirectUrl?: string, allowedDomains: string[] = []): redirectUrl is string {
-  if (!redirectUrl || allowedDomains.length === 0) {
-    return false;
-  }
-
-  try {
-    const parsedRedirect = parseURL(redirectUrl);
-
-    for (const domain of allowedDomains) {
-      try {
-        const parsedDomain = parseURL(domain);
-        if (parsedRedirect.host === parsedDomain.host && parsedRedirect.protocol === parsedDomain.protocol) {
-          return true;
-        }
-      } catch {
-        // Skip invalid domains
-      }
-    }
-
-    return false;
-  } catch {
-    return false;
-  }
+/** Parsed like the browser that follows the redirect does: any other reading of the URL can be tricked. */
+export function isValidRedirectUrl(redirectUrl?: string, allowedUrls: string[] = []): redirectUrl is string {
+  const origin = URL.parse(redirectUrl ?? "")?.origin;
+  // URLs without a real origin (`javascript:`, `data:`) all report "null".
+  if (!origin || origin === "null") return false;
+  return allowedUrls.some((url) => URL.parse(url)?.origin === origin);
 }
