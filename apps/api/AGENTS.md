@@ -56,3 +56,5 @@ export const thingRouter = os.prefix("/things").router({
 ## Tests
 
 `test/setup.ts` is preloaded and replaces `src/lib/db`, `redis`, `email` and `posthog` with stubs. Call routes directly with `call(router.route, input, { context })` and the helpers in `test/helpers.ts`. Set what the database returns per test: `(db.query.users.findFirst as Mock).mockResolvedValue(user)`.
+
+`src/released-games.test.ts` has the requests installed games send. When it fails, add something new next to the old route instead of editing the request.

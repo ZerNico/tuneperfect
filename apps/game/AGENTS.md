@@ -72,6 +72,7 @@ Needs Rust and `.env`, on Linux also `libasound2-dev`.
 - Compare origins with `originOf()` in the main process: Node reports `app://` origins as `"null"`
 - Song files and USDB samples come from `media://`, which only exists inside the app. Samples are user content: https and public addresses only (`electron/protocols/usdb-sample.ts`)
 - YouTube runs in a page on localhost (`electron/youtube-embed/`), because it only plays inside an http page
+- A failed update or Tauri move must leave the installed app and the player's data as they were. `updater.test.ts` and `tauri-migration.test.ts` break each step on purpose
 - Updates are verified with minisign and only work in packaged builds that got their endpoint and key at build time
 
 ## Phones

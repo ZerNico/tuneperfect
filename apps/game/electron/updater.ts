@@ -109,6 +109,19 @@ async function download(url: string, onProgress: (progress: DownloadProgress) =>
   return Buffer.concat(chunks);
 }
 
+/**
+ * Replaces the app `$1` with `$2`. The new one is copied next to it first, so the installed app is only
+ * touched once a complete copy is there, and it's put back if the swap fails.
+ */
+const SWAP_BUNDLE = [
+  'new="$1.update"; old="$1.previous"',
+  'rm -rf "$new" "$old"',
+  'ditto "$2" "$new" || { rm -rf "$new"; exit 1; }',
+  'mv "$1" "$old" || { rm -rf "$new"; exit 1; }',
+  'mv "$new" "$1" || { mv "$old" "$1"; rm -rf "$new"; exit 1; }',
+  'rm -rf "$old" || true',
+].join("\n");
+
 /** Replaces the running .app bundle; the process keeps running from the old files until it exits. */
 function installMacos(bundle: string, archive: Uint8Array, workDir: string) {
   const archivePath = path.join(workDir, "update.app.tar.gz");
@@ -119,23 +132,18 @@ function installMacos(bundle: string, archive: Uint8Array, workDir: string) {
 
   const newBundle = fs.readdirSync(extractDir).find((entry) => entry.endsWith(".app"));
   if (!newBundle) throw new Error("Update archive contains no app bundle");
-  const source = path.join(extractDir, newBundle);
+  const swap = ["-c", SWAP_BUNDLE, "swap", bundle, path.join(extractDir, newBundle)];
 
   try {
-    const backup = path.join(workDir, "previous.app");
-    execFileSync("mv", [bundle, backup]);
-    try {
-      execFileSync("ditto", [source, bundle]);
-    } catch (error) {
-      execFileSync("mv", [backup, bundle]);
-      throw error;
-    }
+    execFileSync("/bin/sh", swap);
   } catch {
     // e.g. /Applications owned by another user: ask for an administrator password, as the
     // Tauri updater did.
     const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-    const script = `rm -rf ${quote(bundle)} && ditto ${quote(source)} ${quote(bundle)}`;
-    execFileSync("osascript", ["-e", `do shell script ${JSON.stringify(script)} with administrator privileges`]);
+    const command = ["/bin/sh", ...swap].map(quote).join(" ");
+    // AppleScript strings escape like this too, except that line breaks stay as they are.
+    const script = `"${command.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+    execFileSync("osascript", ["-e", `do shell script ${script} with administrator privileges`]);
   }
 
   // Nothing downloaded here is quarantined, but a copy made by the user might have been.
@@ -161,8 +169,13 @@ function relaunchMacos(bundle: string) {
 function installAppImage(file: string, image: Uint8Array) {
   // Written next to the target so the final rename is atomic.
   const temp = `${file}.update`;
-  fs.writeFileSync(temp, image, { mode: 0o755 });
-  fs.renameSync(temp, file);
+  try {
+    fs.writeFileSync(temp, image, { mode: 0o755 });
+    fs.renameSync(temp, file);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 /**
@@ -200,6 +213,19 @@ async function exitForRestart(beforeExit: () => Promise<void>) {
   await beforeExit().catch((error: unknown) => console.error("Failed to save before restarting:", error));
 }
 
+const WORK_DIR = "tuneperfect-update-";
+
+/** Earlier updates leave their download behind (the Windows installer still runs from it), over 100 MB each. */
+function removeOldWorkDirs() {
+  try {
+    for (const entry of fs.readdirSync(os.tmpdir())) {
+      if (entry.startsWith(WORK_DIR)) fs.rmSync(path.join(os.tmpdir(), entry), { recursive: true, force: true });
+    }
+  } catch (error) {
+    console.warn("Couldn't remove earlier update downloads:", error);
+  }
+}
+
 /**
  * Downloads, verifies and installs the update found by the last check, then restarts
  * into it. Resolves only if something failed before the restart.
@@ -218,7 +244,8 @@ export async function installUpdate(
     throw new Error("Update signature is invalid");
   }
 
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tuneperfect-update-"));
+  removeOldWorkDirs();
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), WORK_DIR));
   switch (target.kind) {
     case "macos":
       installMacos(target.bundle, data, workDir);

@@ -74,6 +74,25 @@ describePostgres("lobby queries", (db, queries) => {
     expect(await scores.getHighscoresForLobby("gone", hash)).toEqual([]);
   });
 
+  // The fields v0.5 games read. More may come, these stay.
+  it("answers released games with the lobby, clubs and scores they know", async () => {
+    const { lobbyId, clubId, both, present } = await setup();
+    const user = { id: expect.any(String), username: null, image: null };
+
+    const current = await lobby.getLobbyById(lobbyId);
+    expect(current).toMatchObject({ id: lobbyId, selectedClub: { id: clubId, name: "Selected" } });
+    expect(current?.users.map((row) => row.id).toSorted()).toEqual([both, present].toSorted());
+    expect(current?.users[0]).toEqual(user);
+
+    expect(await lobby.getAvailableClubsForLobby(lobbyId)).toMatchObject([{ id: clubId, name: "Selected" }]);
+
+    const hash = crypto.randomUUID();
+    await scores.setHighscore(hash, both, 200, "medium");
+    expect(await scores.getHighscoresForLobby(lobbyId, hash)).toMatchObject([
+      { hash, userId: both, score: 200, difficulty: "medium", user: { ...user, id: both } },
+    ]);
+  });
+
   it("deduplicates available clubs and clears the selection when the last member leaves", async () => {
     const { lobbyId, clubId, otherClubId, both, absent, outsider } = await setup();
     expect(await lobby.updateLobbySelectedClub(lobbyId, otherClubId)).toBeUndefined();

@@ -12,6 +12,7 @@
   },
   "scripts": {
     "test": "bun test",
+    "record-release": "bun scripts/record-release.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
