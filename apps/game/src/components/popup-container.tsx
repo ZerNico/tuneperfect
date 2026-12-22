@@ -33,15 +33,13 @@ export default function PopupContainer() {
           <div
             class={cn("fixed inset-0", {
               "pointer-events-none": leaving(),
-              "opacity-0 transition-opacity duration-150": leaving() && effectsEnabled(),
               invisible: covered() || (leaving() && !effectsEnabled()),
             })}
             data-backdrop={item().config.backdrop}
+            data-leaving={leaving() ? "" : undefined}
             style={{ "z-index": 50 + index() }}
           >
-            {/* The blur animates via CSS keyframes: fading opacity instead makes Chromium skip the blur until
-                the fade ends. */}
-            <div class="absolute inset-0 animate-backdrop-in" onClick={handleBackdropClick} />
+            <div class="absolute inset-0 popup-backdrop" onClick={handleBackdropClick} />
 
             {/* A click beside a glass panel is a Back press: a popup that steps back (e.g. ends a move) does that. */}
             <div
@@ -53,8 +51,15 @@ export default function PopupContainer() {
                 release("pointer:outside");
               }}
               class={cn("relative z-10 h-full w-full", {
-                "transition-[opacity,scale] duration-200 starting:scale-95 starting:opacity-0": effectsEnabled(),
-                "scale-95": leaving() && effectsEnabled(),
+                "transition-[opacity,scale] duration-200 starting:scale-95": effectsEnabled(),
+                "scale-95 duration-150": leaving() && effectsEnabled(),
+                // A glass panel fades itself: in a fading parent it wouldn't blur (see `popup-backdrop`).
+                "starting:opacity-0": !panel() && effectsEnabled(),
+                "opacity-0": !panel() && leaving() && effectsEnabled(),
+                "**:data-popup-panel:transition-opacity **:data-popup-panel:duration-200 **:data-popup-panel:starting:opacity-0":
+                  panel() && effectsEnabled(),
+                "**:data-popup-panel:opacity-0 **:data-popup-panel:duration-150":
+                  panel() && leaving() && effectsEnabled(),
               })}
             >
               <NavigationGate value={() => !leaving()}>{item().config.render(item().resolve)}</NavigationGate>

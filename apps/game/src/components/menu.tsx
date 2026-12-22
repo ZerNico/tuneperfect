@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 
 import { createListNavigation } from "~/hooks/list-navigation";
 import { type ClassValue, cn } from "~/lib/cn";
@@ -69,6 +69,8 @@ export interface MenuProps {
   class?: ClassValue;
   /** Item to start on (e.g. the current choice). Applied once it exists, since items may load later. */
   initialIndex?: number;
+  /** Hands out a function that moves the selection to an item, for screens where one step leads to the next. */
+  selectRef?: (select: (index: number) => void) => void;
 }
 
 /** The item as its specific type if it has that type (narrows for `<Match>`). */
@@ -130,6 +132,15 @@ export default function Menu(props: MenuProps) {
   });
   const select = (index: number) => list.set(Math.max(0, positionOf(index)));
 
+  untrack(() => props.selectRef)?.((index) =>
+    list.select(
+      Math.max(
+        0,
+        untrack(() => positionOf(index)),
+      ),
+    ),
+  );
+
   // Jump to the initial item once, as soon as it's there (items may arrive after a query).
   let startApplied = false;
   createEffect(
@@ -146,7 +157,7 @@ export default function Menu(props: MenuProps) {
 
   return (
     <div class={cn("flex h-full max-h-full w-full grow flex-col", props.class)}>
-      <div class="styled-scrollbars flex min-h-0 grow flex-col overflow-y-auto">
+      <div class="styled-scrollbars scroll-fade flex min-h-0 grow flex-col overflow-y-auto">
         {/* Side padding leaves room for the selection marker. */}
         <div
           ref={rows}
