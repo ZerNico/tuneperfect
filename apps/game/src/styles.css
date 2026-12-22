@@ -46,7 +46,6 @@
   --animate-title-in: titleIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-title-out: titleOut 0.1s ease-in forwards;
   --animate-badge-in: badgeIn 0.18s ease-out 180ms both;
-  --animate-backdrop-in: backdropIn 0.3s ease-out both;
   --animate-slap: slap 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
   --animate-art-drop: artDrop 0.7s ease-in infinite;
   --animate-art-bubble: artBubble 2.4s ease-in-out infinite;
@@ -194,17 +193,6 @@
     to {
       opacity: 1;
       transform: scale(1);
-    }
-  }
-
-  @keyframes backdropIn {
-    from {
-      backdrop-filter: blur(0);
-      background-color: rgb(0 0 0 / 0);
-    }
-    to {
-      backdrop-filter: blur(var(--backdrop-blur, 12px));
-      background-color: rgb(0 0 0 / var(--backdrop-dim, 0.75));
     }
   }
 
@@ -697,6 +685,23 @@ body {
 [data-backdrop="panel"] {
   --backdrop-dim: 0;
   --backdrop-blur: 8px;
+}
+
+/* Blur in motion: an element's `backdrop-filter` sees nothing behind a parent that's fading (`opacity` below 1), so
+   the blur would pop in after the fade. Fade the blurred element itself, or the blur like here. */
+@utility popup-backdrop {
+  backdrop-filter: blur(var(--backdrop-blur, 12px));
+  background-color: rgb(0 0 0 / var(--backdrop-dim, 0.75));
+  transition: backdrop-filter 300ms ease-out, background-color 300ms ease-out;
+  @starting-style {
+    backdrop-filter: blur(0);
+    background-color: transparent;
+  }
+  [data-leaving] > & {
+    backdrop-filter: blur(0);
+    background-color: transparent;
+    transition-duration: 150ms;
+  }
 }
 
 @utility glass {

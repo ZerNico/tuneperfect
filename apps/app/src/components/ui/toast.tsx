@@ -38,14 +38,15 @@ export function ToastRegion() {
           class={cn(
             "absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] h-(--toast-height) select-none",
             "z-[calc(100-var(--toast-index))] translate-x-(--toast-swipe-x,0px) translate-y-[calc(var(--toast-index)*0.5rem)] scale-[calc(1-var(--toast-index)*0.05)]",
-            "transition-[translate,scale,opacity,height] duration-300 ease-out",
+            "transition-[translate,scale,height] duration-300 ease-out",
             "not-data-front:not-data-expanded:h-(--toast-front-height)",
             "data-expanded:translate-y-[calc(var(--toast-offset)+var(--toast-index)*0.5rem)] data-expanded:scale-100",
-            "data-ending-style:opacity-0 data-starting-style:-translate-y-full data-starting-style:opacity-0 data-swiping:transition-none",
+            "data-starting-style:-translate-y-full data-swiping:transition-none",
           )}
         >
+          {/* Fades here and not on the toast: inside a fading parent the blur only appears afterwards. */}
           <div
-            class="flex items-start gap-3 overflow-hidden rounded-[16px] bg-black/75 p-3 pl-4 text-white ring-1 ring-white/10 backdrop-blur-md ring-inset"
+            class="flex items-start gap-3 overflow-hidden rounded-[16px] bg-black/75 p-3 pl-4 text-white ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-300 ease-out ring-inset in-data-ending-style:opacity-0 in-data-starting-style:opacity-0"
             style={{
               "background-image": `radial-gradient(circle at 24px 24px, color-mix(in oklch, ${INTENTS[intentOf(item.type)].tint} 28%, transparent), transparent 140px)`,
             }}
