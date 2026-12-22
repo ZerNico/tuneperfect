@@ -811,6 +811,40 @@ body {
   background: transparent;
 }
 
+/* Fades out the end of a list that goes on. Driven by the scroll position, so a list that fits has no fade. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade {
+  0% {
+    --fade-top: 0px;
+    --fade-bottom: 4cqw;
+  }
+  10%,
+  90% {
+    --fade-top: 4cqw;
+    --fade-bottom: 4cqw;
+  }
+  100% {
+    --fade-top: 4cqw;
+    --fade-bottom: 0px;
+  }
+}
+.scroll-fade {
+  /* The selected row scrolls clear of the fade. */
+  scroll-padding-block: 4cqw;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  animation: scroll-fade linear;
+  animation-timeline: scroll(self);
+}
+
 :root {
   view-transition-name: root;
 }

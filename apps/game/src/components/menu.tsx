@@ -146,7 +146,7 @@ export default function Menu(props: MenuProps) {
 
   return (
     <div class={cn("flex h-full max-h-full w-full grow flex-col", props.class)}>
-      <div class="styled-scrollbars flex min-h-0 grow flex-col overflow-y-auto">
+      <div class="styled-scrollbars scroll-fade flex min-h-0 grow flex-col overflow-y-auto">
         {/* Side padding leaves room for the selection marker. */}
         <div
           ref={rows}

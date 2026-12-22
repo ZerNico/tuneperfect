@@ -38,7 +38,13 @@ export default function GeneralSettingsScreen() {
       value: () => general.language,
       options: ["en", "de"],
       onChange: (value) => edit("language", value),
-      renderValue: () => (general.language === "en" ? <IconEnUs /> : general.language === "de" ? <IconDe /> : null),
+      // Each in its own language, so it can be found again after picking the wrong one.
+      renderValue: (value) => (
+        <span class="flex items-center gap-3">
+          {value === "de" ? <IconDe /> : <IconEnUs />}
+          {value === "de" ? "Deutsch" : "English"}
+        </span>
+      ),
     }),
     select({
       label: t("settings.sections.general.forceOfflineMode"),
