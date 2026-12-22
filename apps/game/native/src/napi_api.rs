@@ -146,6 +146,29 @@ pub fn unsubscribe_pitch_frames(id: u32) {
     state().pitch_sinks.unsubscribe(id);
 }
 
+/// Tells `on_change` which microphones of the current recording are missing (their indices), right
+/// away and on every change. Returns an id for `unsubscribeMissingMicrophones`.
+#[napi]
+pub fn subscribe_missing_microphones(
+    #[napi(ts_arg_type = "(mics: Array<number>) => void")] on_change: ThreadsafeFunction<
+        Vec<u32>,
+        (),
+        Vec<u32>,
+        Status,
+        false,
+        true,
+    >,
+) -> u32 {
+    state().missing_mics.subscribe(Arc::new(move |mics| {
+        on_change.call(mics, ThreadsafeFunctionCallMode::NonBlocking);
+    }))
+}
+
+#[napi]
+pub fn unsubscribe_missing_microphones(id: u32) {
+    state().missing_mics.unsubscribe(id);
+}
+
 /// A scanned library (see `songs::ParsedLibrary`). `groups` are `SongGroup`s.
 #[napi(object)]
 pub struct ParsedSongs {

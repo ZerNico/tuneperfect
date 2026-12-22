@@ -37,6 +37,12 @@ export function nativeProcedures({ songFolders }: NativeDependencies) {
         await native.startRecording(input.microphones, input.playbackEnabled, input.playbackVolume);
       }),
       stop: os.recording.stop.handler(() => native.stopRecording()),
+      missing: os.recording.missing.handler(({ signal }) =>
+        subscription<number[]>(signal, (emit) => {
+          const id = native.subscribeMissingMicrophones(emit);
+          return () => native.unsubscribeMissingMicrophones(id);
+        }),
+      ),
     },
     pitch: {
       get: os.pitch.get.handler(({ input }) => native.getPitches(input.windowMs)),

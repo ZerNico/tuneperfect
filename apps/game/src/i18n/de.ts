@@ -343,6 +343,11 @@ const de = {
     changed: "Die Warteschlange oder die Spieler haben sich geändert. Prüfe die Auswahl erneut.",
   },
   game: {
+    microphone: {
+      lost: "„{{name}}“ ist getrennt. Schließe es wieder an, um weiterzusingen.",
+      back: "„{{name}}“ ist wieder da.",
+      missing: "Mikro getrennt",
+    },
     phone: {
       starting: "Mikro startet",
       "needs-tap": "Aufs Handy tippen",

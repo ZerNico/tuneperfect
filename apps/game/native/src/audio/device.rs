@@ -99,11 +99,13 @@ impl DeviceManager {
         Ok(Self { host })
     }
 
-    /// The input devices for the given microphone configs, each with the indices of the
+    /// The input devices for the microphone configs at `wanted`, each with the indices of the
     /// mics it records for. Every mic gets at most one device (see [`assign_mics`]).
     pub fn find_input_devices(
         &self,
         mics: &[MicrophoneOptions],
+        wanted: &[usize],
+        level: log::Level,
     ) -> Result<Vec<(Device, StreamConfig, Vec<usize>)>, AppError> {
         let inputs: Vec<(Device, StreamConfig)> = self
             .host
@@ -123,9 +125,16 @@ impl DeviceManager {
 
         let mut mics_per_device: Vec<Vec<usize>> = vec![Vec::new(); inputs.len()];
         for (mic_index, device_index) in assign_mics(mics, &identities).into_iter().enumerate() {
+            if !wanted.contains(&mic_index) {
+                continue;
+            }
             match device_index {
                 Some(device_index) => mics_per_device[device_index].push(mic_index),
-                None => log::warn!("Microphone {:?} is not connected", mics[mic_index].name),
+                None => log::log!(
+                    level,
+                    "Microphone {:?} is not connected",
+                    mics[mic_index].name
+                ),
             }
         }
 

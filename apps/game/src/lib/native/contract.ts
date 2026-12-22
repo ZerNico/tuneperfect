@@ -77,6 +77,11 @@ export const contract = {
       }),
     ),
     stop: base,
+    /**
+     * Which of the recording's microphones are missing right now, by their position in `start`'s list: the current
+     * state first, then every change. The recorder gets them back by itself once they're connected again.
+     */
+    missing: base.output(eventIterator(type<number[]>())),
   },
   pitch: {
     /** Pitch in Hz per microphone over the last `windowMs`; `-1` where there is none. */

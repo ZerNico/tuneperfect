@@ -5,6 +5,7 @@ pub mod output;
 pub mod processor;
 pub mod recorder;
 pub mod resampler;
+pub mod supervisor;
 pub mod types;
 pub mod worker;
 

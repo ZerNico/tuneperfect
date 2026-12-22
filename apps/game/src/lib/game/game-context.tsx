@@ -36,6 +36,8 @@ export interface GameContextValue {
   preferInstrumental: Accessor<boolean>;
   setPreferInstrumental: Setter<boolean>;
   playerCount: Accessor<number>;
+  /** Whether this player's wired microphone is disconnected right now, reactive. */
+  micMissing: (index: number) => boolean;
   /** Current scoring offset in milliseconds for this player, reactive (a phone's moves). */
   micDelay: (index: number) => number;
   /** The live pitch of a mic (by player slot) in song time, in the scrolling view. */

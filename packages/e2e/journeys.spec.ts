@@ -170,6 +170,22 @@ test.describe("saved scores", () => {
   });
 });
 
+test.describe("microphones", () => {
+  test.use({ mode: "offline" });
+  test("a song goes on without its microphone and says so", async ({ game }) => {
+    // The profile's "Test input" doesn't exist, like a microphone that was unplugged.
+    await game.getByRole("button", { name: "Sing", exact: true }).click();
+    await expect(game.getByText(title, { exact: true }).first()).toBeVisible();
+    await game.keyboard.press("Enter");
+    await game.getByRole("button", { name: /Add Player/ }).click();
+    await game.getByRole("button", { name: /Rehearsal Singer/ }).click();
+    await game.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(game.getByText("“Test input” is disconnected.", { exact: false }).first()).toBeVisible();
+    await expect(game.getByText("Mic disconnected", { exact: true })).toBeVisible();
+    await expect(game.getByText("Score", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
+  });
+});
+
 test.describe("gameplay", () => {
   test.use({ mode: "playground" });
   test("play a local chart with the simulated singer through the end of the round", async ({ game }) => {

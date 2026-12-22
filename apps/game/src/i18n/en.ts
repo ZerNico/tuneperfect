@@ -338,6 +338,11 @@ const en = {
     changed: "The queue or players changed. Check the singers again.",
   },
   game: {
+    microphone: {
+      lost: "“{{name}}” is disconnected. Plug it back in to keep singing.",
+      back: "“{{name}}” is back.",
+      missing: "Mic disconnected",
+    },
     phone: {
       starting: "Starting mic",
       "needs-tap": "Tap your phone",

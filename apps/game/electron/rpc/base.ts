@@ -47,7 +47,11 @@ export async function* subscription<E>(
   try {
     for (;;) {
       if (signal?.aborted) return;
-      while (queue.length > 0) yield queue.shift() as E;
+      if (queue.length > 0) {
+        yield queue.shift() as E;
+        // The abort may have come while this event was handled: check again before waiting.
+        continue;
+      }
       await new Promise<void>((resolve) => {
         wake = resolve;
       });

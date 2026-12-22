@@ -133,12 +133,28 @@ impl AudioResampler {
     }
 }
 
+/// One per microphone, `None` where the rates match or the microphone is missing (its rate is 0).
 pub fn create_resamplers(
     input_sample_rates: &[u32],
     output_sample_rate: u32,
 ) -> Result<Vec<Option<AudioResampler>>, AppError> {
     input_sample_rates
         .iter()
-        .map(|&input_rate| AudioResampler::new(input_rate, output_sample_rate))
+        .map(|&input_rate| match input_rate {
+            0 => Ok(None),
+            rate => AudioResampler::new(rate, output_sample_rate),
+        })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_microphone_doesnt_take_playback_from_the_others() {
+        let resamplers = create_resamplers(&[0, 44_100, 48_000], 48_000).unwrap();
+        let resampled: Vec<bool> = resamplers.iter().map(Option::is_some).collect();
+        assert_eq!(resampled, [false, true, false]);
+    }
 }
