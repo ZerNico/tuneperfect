@@ -18,7 +18,7 @@ export const commands = {
 	checkMigration: () => typedError<string | null, AppError>(__TAURI_INVOKE("check_migration")),
 	/**
 	 *  Downloads and verifies the Electron build, installs it and starts it. Only returns if
-	 *  something failed.
+	 *  something failed, and can then be called again.
 	 */
 	installMigration: () => typedError<null, AppError>(__TAURI_INVOKE("install_migration")),
 	parseSongsFromPaths: (paths: string[]) => typedError<SongGroup[], AppError>(__TAURI_INVOKE("parse_songs_from_paths", { paths })),

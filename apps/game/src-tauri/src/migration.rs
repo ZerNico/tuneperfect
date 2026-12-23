@@ -37,6 +37,35 @@ fn installable() -> bool {
         && (!cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some())
 }
 
+/// The oldest macOS the Electron version starts on. This version runs on older ones too.
+#[cfg(any(target_os = "macos", test))]
+const MIN_MACOS: u64 = 13;
+
+/// Whether a macOS version is new enough. One that can't be read counts as too old: staying on
+/// this version is better than moving to one that doesn't start.
+#[cfg(any(target_os = "macos", test))]
+fn macos_supported(version: &str) -> bool {
+    version
+        .split('.')
+        .next()
+        .and_then(|major| major.parse::<u64>().ok())
+        .is_some_and(|major| major >= MIN_MACOS)
+}
+
+fn os_supported() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let version = tauri_plugin_os::version().to_string();
+        let supported = macos_supported(&version);
+        if !supported {
+            log::info!("No move to the Electron version: macOS {version} is too old for it");
+        }
+        supported
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
 /// `https://api…/v1.0/updates`, taken from the updater endpoint the release build sets.
 fn updates_url(app: &AppHandle) -> Option<String> {
     let endpoint = app
@@ -85,6 +114,9 @@ async fn find_electron_build(app: &AppHandle) -> Result<Option<Update>, AppError
     if !installable() {
         return Ok(None);
     }
+    if !os_supported() {
+        return Ok(None);
+    }
     let Some(updates_url) = updates_url(app) else {
         return Ok(None);
     };
@@ -125,7 +157,7 @@ pub async fn check_migration(
 }
 
 /// Downloads and verifies the Electron build, installs it and starts it. Only returns if
-/// something failed.
+/// something failed, and can then be called again.
 #[tauri::command]
 #[specta::specta]
 pub async fn install_migration(
@@ -136,7 +168,7 @@ pub async fn install_migration(
         .0
         .lock()
         .await
-        .take()
+        .clone()
         .ok_or_else(|| AppError::MigrationError("no Electron build found".into()))?;
     let bytes = update.download(|_, _| {}, || {}).await?;
     log::info!("Moving to the Electron version {}", update.version);
@@ -234,4 +266,19 @@ fn clear_appimage_environment(command: &mut std::process::Command) {
 
 pub fn manage(app: &tauri::App) {
     app.manage(MigrationState::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_macos_versions_electron_runs_on_move() {
+        for version in ["13", "13.0.0", "14.7.1", "26.1.0"] {
+            assert!(macos_supported(version), "{version}");
+        }
+        for version in ["10.13.6", "10.16", "11.7.10", "12.7.6", "Unknown", ""] {
+            assert!(!macos_supported(version), "{version}");
+        }
+    }
 }
