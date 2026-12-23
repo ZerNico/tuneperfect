@@ -1,6 +1,7 @@
 import { createSignal, Errored, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import Confetti from "~/components/fx/confetti";
+import Fireworks from "~/components/fx/fireworks";
 import HighscoreList from "~/components/highscore-list";
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
@@ -29,13 +30,18 @@ const STATS_DELAY_MS = 900;
 const DONE_DELAY_MS = 600;
 
 const RANK_SOUNDS: Record<TierId, SoundName> = {
+  e: "tierE",
   d: "tierD",
   c: "tierC",
   b: "tierB",
   a: "tierA",
+  aplus: "tierAPlus",
   s: "tierS",
   splus: "tierSPlus",
 };
+
+/** How long a sound builds up before the hit that belongs to the rank landing: the drum roll starts during the race. */
+const RANK_SOUND_LEAD_MS: Partial<Record<TierId, number>> = { a: 1350 };
 
 const CONFETTI_COLORS = [
   "var(--color-yellow-300)",
@@ -64,28 +70,48 @@ export default function ScoreScreen() {
   const [instant, setInstant] = createSignal(!effectsEnabledNow());
   const [confetti, setConfetti] = createSignal<number>();
   const [flash, setFlash] = createSignal<number>();
+  const [fireworks, setFireworks] = createSignal<number>();
 
   let frame: number | undefined;
   const timers: ReturnType<typeof setTimeout>[] = [];
   const at = (ms: number, callback: () => void) => timers.push(setTimeout(callback, ms));
+  /** Cut off the sounds still building up to their rank: when the reveal is skipped, their hit would come too late. */
+  const buildUps: (() => void)[] = [];
   const stop = () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     timers.forEach(clearTimeout);
     timers.length = 0;
+    buildUps.forEach((cutOff) => cutOff());
+    buildUps.length = 0;
   };
   onCleanup(stop);
 
-  /** All ranks land together; each distinct rank sound plays once. */
-  const showRanks = () => {
-    const tiers = new Set(round.players().map((result) => result.tier));
-    setTiersShown(round.players().length);
+  const ranks = () => new Set(round.players().map((result) => result.tier));
 
+  /** Each distinct rank sound plays once, timed for all ranks landing together in `landing` ms. */
+  const scheduleRankSounds = (landing: number) => {
+    const tiers = ranks();
     // Uncorrelated sounds add up in power, so 1/√n keeps the mix about as loud as one sound.
     const gain = 1 / Math.sqrt(tiers.size);
-    for (const tier of tiers) playSound(RANK_SOUNDS[tier], { gain });
+    for (const tier of tiers) {
+      const lead = RANK_SOUND_LEAD_MS[tier] ?? 0;
+      at(Math.max(0, landing - lead), () => {
+        const cutOff = playSound(RANK_SOUNDS[tier], { gain });
+        if (lead) buildUps.push(cutOff);
+      });
+    }
+  };
 
-    if (tiers.has("s") || tiers.has("splus")) setConfetti(Date.now());
-    if (tiers.has("splus")) setFlash(Date.now());
+  const showRanks = () => {
+    const tiers = ranks();
+    setTiersShown(round.players().length);
+    buildUps.length = 0;
+
+    if (tiers.has("s")) setConfetti(Date.now());
+    if (tiers.has("splus")) {
+      setFlash(Date.now());
+      setFireworks(Date.now());
+    }
   };
 
   const finish = () => {
@@ -109,6 +135,7 @@ export default function ScoreScreen() {
       return;
     }
 
+    scheduleRankSounds(ENTRANCE_MS + race.duration + TIER_DELAY_MS);
     // Let the players reach their lanes before the first points land.
     const startTime = performance.now() + ENTRANCE_MS;
     let lastTick = 0;
@@ -225,6 +252,7 @@ export default function ScoreScreen() {
       <Show when={effectsEnabled() && flash()} keyed>
         {(_) => <div class="pointer-events-none absolute inset-0 z-20 animate-flash bg-white" />}
       </Show>
+      <Fireworks trigger={fireworks()} class="z-20" />
       <Confetti trigger={confetti()} colors={CONFETTI_COLORS} count={60} class="z-20" />
 
       <div class="flex h-full min-h-0 gap-10">
