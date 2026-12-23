@@ -37,6 +37,15 @@ fn device_identity(device: &Device) -> DeviceIdentity {
     DeviceIdentity { id, name }
 }
 
+/// The hardware behind a device ID. ALSA lists one card under several IDs that differ around
+/// its `CARD=` part; everywhere else an ID is one device.
+fn hardware(id: &str) -> &str {
+    match id.split_once("CARD=") {
+        Some((_, card)) => card.split(',').next().unwrap_or(card),
+        None => id,
+    }
+}
+
 /// The one device each microphone config records from, as an index into `devices`.
 ///
 /// A mic's stored ID wins. Its name is only a fallback, for configs saved before IDs were
@@ -45,7 +54,7 @@ fn device_identity(device: &Device) -> DeviceIdentity {
 /// because the first one holds the hardware.
 ///
 /// Identical USB mics share a name too, and without a serial number they get a new ID in
-/// another port. A mic whose ID is gone therefore never takes a device that another mic
+/// another port. A mic whose ID is gone therefore never takes hardware that another mic
 /// uses: two singers would end up on one microphone.
 fn assign_mics(mics: &[MicrophoneOptions], devices: &[DeviceIdentity]) -> Vec<Option<usize>> {
     let mut assigned: Vec<Option<usize>> = mics
@@ -58,24 +67,29 @@ fn assign_mics(mics: &[MicrophoneOptions], devices: &[DeviceIdentity]) -> Vec<Op
         })
         .collect();
 
-    for index in 0..mics.len() {
+    let hardware_of = |device: usize| devices[device].id.as_deref().map(hardware);
+    for (index, mic) in mics.iter().enumerate() {
         if assigned[index].is_some() {
             continue;
         }
-        let mic = &mics[index];
         let named = |device: &DeviceIdentity| device.name.as_deref() == Some(mic.name.as_str());
-        assigned[index] = if mic.device_id.is_none() {
-            devices.iter().position(named)
-        } else {
-            // Mics with the same stored ID are channels of one device and stay together.
-            let sibling = mics[..index]
-                .iter()
-                .position(|other| other.device_id == mic.device_id);
-            match sibling {
-                Some(sibling) => assigned[sibling],
-                None => (0..devices.len())
-                    .find(|&device| named(&devices[device]) && !assigned.contains(&Some(device))),
-            }
+        let Some(stored_id) = mic.device_id.as_deref() else {
+            assigned[index] = devices.iter().position(named);
+            continue;
+        };
+        // Mics that shared their hardware are channels of one device and stay together.
+        let sibling = mics[..index].iter().position(|other| {
+            other.device_id.as_deref().map(hardware) == Some(hardware(stored_id))
+        });
+        assigned[index] = match sibling {
+            Some(sibling) => assigned[sibling],
+            None => (0..devices.len()).find(|&device| {
+                named(&devices[device])
+                    && !assigned
+                        .iter()
+                        .flatten()
+                        .any(|&other| other == device || hardware_of(other) == hardware_of(device))
+            }),
         };
     }
     assigned
@@ -326,5 +340,21 @@ mod tests {
             assign_mics(&mics, &twins(&["new-1", "new-2"])),
             vec![Some(0), Some(0)]
         );
+    }
+
+    #[test]
+    fn identical_alsa_cards_stay_separate_under_any_of_their_ids() {
+        let cards = twins(&[
+            "alsa:hw:CARD=Device,DEV=0",
+            "alsa:plughw:CARD=Device,DEV=0",
+            "alsa:sysdefault:CARD=Device_1",
+            "alsa:hw:CARD=Device_1,DEV=0",
+        ]);
+        let mics = [
+            mic(Some("alsa:hw:CARD=Device,DEV=0"), "USB Mic"),
+            mic(Some("alsa:hw:CARD=Device_2,DEV=0"), "USB Mic"),
+        ];
+        assert_eq!(assign_mics(&mics, &cards), vec![Some(0), Some(2)]);
+        assert_eq!(assign_mics(&mics, &cards[..2]), vec![Some(0), None]);
     }
 }
