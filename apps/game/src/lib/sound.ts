@@ -65,12 +65,13 @@ interface PlaySoundOptions {
   gain?: number;
 }
 
-export function playSound(name: SoundName, options: PlaySoundOptions = {}) {
+/** Returns a function that cuts this sound off, with a fade too short to notice but long enough not to click. */
+export function playSound(name: SoundName, options: PlaySoundOptions = {}): () => void {
   const definition = sounds[name];
   // A peek: sounds are played from handlers and effects, and the volume at that moment is all that counts.
   const volume = untrack(() => settingsStore.getVolume(definition.category)) * definition.gain * (options.gain ?? 1);
   if (volume <= 0) {
-    return;
+    return () => {};
   }
 
   const instance = getInstance(name);
@@ -79,4 +80,10 @@ export function playSound(name: SoundName, options: PlaySoundOptions = {}) {
   if (options.rate !== undefined) {
     instance.rate(options.rate, id);
   }
+
+  return () => {
+    if (!instance.playing(id)) return;
+    instance.once("fade", () => instance.stop(id), id);
+    instance.fade(volume, 0, 60, id);
+  };
 }

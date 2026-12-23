@@ -75,10 +75,14 @@ export default function ScoreScreen() {
   let frame: number | undefined;
   const timers: ReturnType<typeof setTimeout>[] = [];
   const at = (ms: number, callback: () => void) => timers.push(setTimeout(callback, ms));
+  /** Cut off the sounds still building up to their rank: when the reveal is skipped, their hit would come too late. */
+  const buildUps: (() => void)[] = [];
   const stop = () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     timers.forEach(clearTimeout);
     timers.length = 0;
+    buildUps.forEach((cutOff) => cutOff());
+    buildUps.length = 0;
   };
   onCleanup(stop);
 
@@ -90,13 +94,18 @@ export default function ScoreScreen() {
     // Uncorrelated sounds add up in power, so 1/√n keeps the mix about as loud as one sound.
     const gain = 1 / Math.sqrt(tiers.size);
     for (const tier of tiers) {
-      at(Math.max(0, landing - (RANK_SOUND_LEAD_MS[tier] ?? 0)), () => playSound(RANK_SOUNDS[tier], { gain }));
+      const lead = RANK_SOUND_LEAD_MS[tier] ?? 0;
+      at(Math.max(0, landing - lead), () => {
+        const cutOff = playSound(RANK_SOUNDS[tier], { gain });
+        if (lead) buildUps.push(cutOff);
+      });
     }
   };
 
   const showRanks = () => {
     const tiers = ranks();
     setTiersShown(round.players().length);
+    buildUps.length = 0;
 
     if (tiers.has("s")) setConfetti(Date.now());
     if (tiers.has("splus")) {
