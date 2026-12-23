@@ -43,21 +43,42 @@ fn device_identity(device: &Device) -> DeviceIdentity {
 /// stored or whose device got a new ID: names aren't unique. ALSA, for one, lists the same
 /// card as `hw:`, `plughw:` and more under one name, and opening several of them fails
 /// because the first one holds the hardware.
+///
+/// Identical USB mics share a name too, and without a serial number they get a new ID in
+/// another port. A mic whose ID is gone therefore never takes a device that another mic
+/// uses: two singers would end up on one microphone.
 fn assign_mics(mics: &[MicrophoneOptions], devices: &[DeviceIdentity]) -> Vec<Option<usize>> {
-    mics.iter()
+    let mut assigned: Vec<Option<usize>> = mics
+        .iter()
         .map(|mic| {
-            let by_id = mic.device_id.as_deref().and_then(|stored_id| {
-                devices
-                    .iter()
-                    .position(|device| device.id.as_deref() == Some(stored_id))
-            });
-            by_id.or_else(|| {
-                devices
-                    .iter()
-                    .position(|device| device.name.as_deref() == Some(mic.name.as_str()))
-            })
+            let stored_id = mic.device_id.as_deref()?;
+            devices
+                .iter()
+                .position(|device| device.id.as_deref() == Some(stored_id))
         })
-        .collect()
+        .collect();
+
+    for index in 0..mics.len() {
+        if assigned[index].is_some() {
+            continue;
+        }
+        let mic = &mics[index];
+        let named = |device: &DeviceIdentity| device.name.as_deref() == Some(mic.name.as_str());
+        assigned[index] = if mic.device_id.is_none() {
+            devices.iter().position(named)
+        } else {
+            // Mics with the same stored ID are channels of one device and stay together.
+            let sibling = mics[..index]
+                .iter()
+                .position(|other| other.device_id == mic.device_id);
+            match sibling {
+                Some(sibling) => assigned[sibling],
+                None => (0..devices.len())
+                    .find(|&device| named(&devices[device]) && !assigned.contains(&Some(device))),
+            }
+        };
+    }
+    assigned
 }
 
 /// Target buffer size (in frames) for input streams and, outside Linux, the playback stream.
@@ -272,6 +293,38 @@ mod tests {
         assert_eq!(
             assign_mics(&mics, &usb_card()),
             vec![Some(3), Some(3), None]
+        );
+    }
+
+    fn twins(ids: &[&str]) -> Vec<DeviceIdentity> {
+        ids.iter().map(|id| device(id, "USB Mic")).collect()
+    }
+
+    #[test]
+    fn identical_mics_in_other_ports_stay_separate() {
+        let mics = [
+            mic(Some("old-1"), "USB Mic"),
+            mic(Some("old-2"), "USB Mic"),
+            mic(Some("new-1"), "USB Mic"),
+        ];
+        assert_eq!(
+            assign_mics(&mics, &twins(&["new-1", "new-2", "new-3"])),
+            vec![Some(1), Some(2), Some(0)]
+        );
+    }
+
+    #[test]
+    fn an_unplugged_mic_is_missing_instead_of_using_its_twin() {
+        let mics = [mic(Some("gone"), "USB Mic"), mic(Some("here"), "USB Mic")];
+        assert_eq!(assign_mics(&mics, &twins(&["here"])), vec![None, Some(0)]);
+    }
+
+    #[test]
+    fn channels_of_one_device_stay_together_when_its_id_changes() {
+        let mics = [mic(Some("old"), "USB Mic"), mic(Some("old"), "USB Mic")];
+        assert_eq!(
+            assign_mics(&mics, &twins(&["new-1", "new-2"])),
+            vec![Some(0), Some(0)]
         );
     }
 }
