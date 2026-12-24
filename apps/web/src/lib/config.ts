@@ -12,4 +12,4 @@ export const config = createServerFn({ method: "GET" }).handler(async () => {
   };
 });
 
-export const githubUrl = (repo: string | undefined) => `https://github.com/${repo || "ZerNico/tuneperfect"}`;
+export const githubUrl = (repo: string | undefined) => `https://github.com/${repo || "byzeni/tuneperfect"}`;
