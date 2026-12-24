@@ -2,6 +2,8 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 import IconCloud from "~icons/ph/cloud-fill";
 import IconHeart from "~icons/ph/heart-fill";
 import IconMusic from "~icons/ph/music-notes-fill";
+import IconQueue from "~icons/ph/queue-fill";
+import IconDuet from "~icons/ph/users-fill";
 
 import { cn } from "~/lib/cn";
 import { coverTransition } from "~/lib/round-transition";
@@ -140,6 +142,60 @@ export function SongGridCard(props: SongGridCardProps) {
     >
       <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
       <Marks favorite={props.favorite} online={props.online} />
+    </div>
+  );
+}
+
+interface SongRowProps extends CoverProps {
+  selected: boolean;
+  artist: string;
+  year?: string;
+  duet?: boolean;
+  queued?: boolean;
+}
+
+/** Song in the list: made to be read, so the title comes first and the cover is small. */
+export function SongRow(props: SongRowProps) {
+  return (
+    <div
+      class={cn(
+        "flex aspect-[12.2] w-full cursor-pointer items-center gap-[1.1cqw] rounded-[0.9cqw] pr-[1.2cqw] pl-[0.5cqw] font-bold",
+        // A shade darker than other selected rows: white text has to stay readable on it.
+        { "bg-linear-to-r from-green-600 to-teal-700": props.selected },
+      )}
+    >
+      <div
+        style={{ "--art": artwork(props) }}
+        class="song-art size-[3.25cqw] shrink-0 overflow-hidden rounded-[0.6cqw] bg-black [&_img]:rounded-none [&_svg]:text-[1.5cqw]"
+      >
+        <Cover coverUrl={props.coverUrl} title={props.title} lazy={props.lazy} selected={props.selected} />
+      </div>
+      <div class="flex min-w-0 grow flex-col leading-tight">
+        <span class="truncate text-[1.45cqw] font-black">{props.title}</span>
+        <span class={cn("truncate text-[1.1cqw]", props.selected ? "text-white" : "text-white/70")}>
+          {props.artist}
+        </span>
+      </div>
+      <div
+        class={cn(
+          "flex shrink-0 items-center gap-[0.8cqw] text-[1.25cqw]",
+          props.selected ? "text-white" : "text-white/75",
+        )}
+      >
+        <Show when={props.online}>
+          <IconCloud />
+        </Show>
+        <Show when={props.duet}>
+          <IconDuet />
+        </Show>
+        <Show when={props.queued}>
+          <IconQueue />
+        </Show>
+        <Show when={props.favorite}>
+          <IconHeart class={{ "text-red-400": !props.selected }} />
+        </Show>
+        <span class="w-[2.8cqw] text-right text-[1.1cqw] tabular-nums">{props.year}</span>
+      </div>
     </div>
   );
 }

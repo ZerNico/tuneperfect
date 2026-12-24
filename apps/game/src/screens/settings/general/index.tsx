@@ -85,9 +85,10 @@ export default function GeneralSettingsScreen() {
     select({
       label: t("settings.sections.general.songSelectStyle"),
       value: () => general.songSelectStyle,
-      options: ["coverflow", "grid"],
-      onChange: (value) => edit("songSelectStyle", value as "coverflow" | "grid"),
-      renderValue: (value) => t(`settings.sections.general.songSelectStyleOptions.${value as "coverflow" | "grid"}`),
+      options: ["coverflow", "grid", "list"],
+      onChange: (value) => edit("songSelectStyle", value as "coverflow" | "grid" | "list"),
+      renderValue: (value) =>
+        t(`settings.sections.general.songSelectStyleOptions.${value as "coverflow" | "grid" | "list"}`),
     }),
     select({
       label: t("settings.sections.general.singingView"),

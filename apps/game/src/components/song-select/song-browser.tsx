@@ -18,6 +18,7 @@ import IconMenu from "~icons/ph/list-bold";
 import IconMusic from "~icons/ph/music-notes-fill";
 import IconPlaylist from "~icons/ph/playlist-fill";
 import IconQueue from "~icons/ph/queue-fill";
+import IconList from "~icons/ph/rows-fill";
 import IconGrid from "~icons/ph/squares-four-fill";
 import IconGamepadStart from "~icons/sing/gamepad-start";
 import IconTabKey from "~icons/sing/tab-key";
@@ -56,13 +57,19 @@ import { MenuPopup, type MenuPopupItem } from "./menu-popup";
 import { SearchButton } from "./search-button";
 import { SCOPE_OPTIONS, SearchPopup } from "./search-popup";
 import { adjacentArtist, createResultSelection, pageIndex } from "./selection";
-import { SongCard, SongGridCard } from "./song-card";
+import { SongCard, SongGridCard, SongRow } from "./song-card";
 import { SongGrid } from "./song-grid";
 import { SongScroller } from "./song-scroller";
 import { SongShortcut } from "./song-shortcut";
 import { type SongInfo, SongTitle } from "./song-title";
 
-export type SongBrowserView = "grid" | "coverflow";
+export type SongBrowserView = "grid" | "list" | "coverflow";
+
+const VIEWS = [
+  { id: "coverflow", icon: IconCoverflow, label: () => t("sing.menu.showCoverflow") },
+  { id: "grid", icon: IconGrid, label: () => t("sing.menu.showGrid") },
+  { id: "list", icon: IconList, label: () => t("sing.menu.showList") },
+] as const;
 
 // Keep the query and focused item when going to a round and back. A dedicated order per pool
 // means a playlist always opens in its saved order, even after sorting the local library.
@@ -214,11 +221,8 @@ export function SongBrowser(props: SongBrowserProps) {
   });
 
   const view = (): SongBrowserView => settingsStore.general().songSelectStyle;
-  const toggleView = () =>
-    settingsStore.saveGeneral({
-      ...settingsStore.general(),
-      songSelectStyle: view() === "grid" ? "coverflow" : "grid",
-    });
+  const showView = (songSelectStyle: SongBrowserView) =>
+    settingsStore.saveGeneral({ ...settingsStore.general(), songSelectStyle });
 
   const menuItems = (): MenuPopupItem[] => {
     const item = selected();
@@ -250,15 +254,15 @@ export function SongBrowser(props: SongBrowserProps) {
       ),
       action: props.onManage,
     },
-    {
+    ...VIEWS.filter(({ id }) => id !== view()).map(({ id, icon: Icon, label }) => ({
       label: (
         <span class="flex items-center gap-2">
-          {view() === "grid" ? <IconCoverflow /> : <IconGrid />}
-          {view() === "grid" ? t("sing.menu.showCoverflow") : t("sing.menu.showGrid")}
+          <Icon />
+          {label()}
         </span>
       ),
-      action: toggleView,
-    },
+      action: () => showView(id),
+    })),
     ...props.menuItems,
   ];
   const selectRandom = () => {
@@ -273,7 +277,7 @@ export function SongBrowser(props: SongBrowserProps) {
     playSound("select");
   };
   const jumpArtist = (direction: -1 | 1) => jump(adjacentArtist(filteredItems(), selectedIndex(), direction));
-  // The coverflow fits eight slots. The grid measures its own page in full rows.
+  // The coverflow fits eight slots. The grid and the list measure their own page in full rows.
   const jumpPage = (direction: -1 | 1) => jump(pageIndex(selectedIndex(), filteredItems().length, 8, direction));
 
   const moveSort = (direction: -1 | 1) => {
@@ -592,6 +596,7 @@ export function SongBrowser(props: SongBrowserProps) {
             <div class="relative flex h-full min-h-0 gap-8">
               <div class="relative -ml-8 w-1/2">
                 <SongGrid
+                  layout="covers"
                   items={filteredItems()}
                   selectedIndex={selectedIndex()}
                   class="absolute inset-0"
@@ -614,6 +619,41 @@ export function SongBrowser(props: SongBrowserProps) {
                   <SongTitle song={selectedInfo()} />
                 </div>
                 <div class="mt-8 flex min-h-0 flex-1 gap-2">{untrack(() => props.side(selected, "grid"))}</div>
+              </div>
+            </div>
+          </Match>
+          <Match when={view() === "list"}>
+            <div class="flex h-full min-h-0 gap-[2.6cqw]">
+              {/* No blur: over a moving video a surface this large would be redrawn each frame. */}
+              <div class="relative w-[52cqw] shrink-0 overflow-hidden rounded-[1.4cqw] bg-black/50 ring-1 ring-white/10 ring-inset">
+                <SongGrid
+                  layout="list"
+                  items={filteredItems()}
+                  selectedIndex={selectedIndex()}
+                  class="absolute inset-0"
+                  renderCard={(item, isSelected) => (
+                    <SongRow
+                      coverUrl={libraryStore.coverUrl(versionOf(item))}
+                      title={item.title}
+                      artist={item.artist}
+                      year={versionOf(item).year?.toString()}
+                      selected={isSelected()}
+                      lazy={!!versionOf(item).online}
+                      online={!!versionOf(item).online}
+                      favorite={collectionsStore.favorite(versionOf(item).ref)}
+                      queued={queueStore.queued(versionOf(item).ref)}
+                      duet={(libraryStore.voiceCount(versionOf(item)) ?? 0) > 1}
+                    />
+                  )}
+                  onSelect={select}
+                  onConfirm={(item) => props.onConfirm(versionOf(item))}
+                />
+              </div>
+              <div class="flex min-w-0 grow flex-col">
+                <SongTitle song={selectedInfo()} />
+                <div class="mt-[1.8cqw] flex min-h-0 w-[26cqw] flex-1 flex-col gap-3">
+                  {untrack(() => props.side(selected, "list"))}
+                </div>
               </div>
             </div>
           </Match>

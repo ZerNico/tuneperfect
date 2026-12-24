@@ -331,7 +331,14 @@ export default function SingScreen() {
                 {(song) => (
                   <DebouncedHighscoreList
                     songHash={song().hash}
-                    stacked={view === "coverflow" && !!(queueStore.count() || queueStore.requestCount())}
+                    class={
+                      view === "list"
+                        ? "w-full flex-1"
+                        : view === "coverflow" && (queueStore.count() || queueStore.requestCount())
+                          ? // Use the space alongside the center toolbar, above the unselected covers.
+                            "-mb-12 w-full flex-1"
+                          : "h-full w-[21cqw]"
+                    }
                   />
                 )}
               </Show>

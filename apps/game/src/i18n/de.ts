@@ -275,6 +275,7 @@ const de = {
     menu: {
       title: "Menü",
       showGrid: "Als Raster anzeigen",
+      showList: "Als Liste anzeigen",
       showCoverflow: "Als Coverflow anzeigen",
       startRandomMedley: "Zufälliges Medley starten",
     },
@@ -403,6 +404,7 @@ const de = {
         songSelectStyleOptions: {
           coverflow: "Coverflow",
           grid: "Raster",
+          list: "Liste",
         },
         singingView: "Gesangsansicht",
         singingViewOptions: {
