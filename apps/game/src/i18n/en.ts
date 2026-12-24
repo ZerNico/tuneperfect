@@ -270,6 +270,7 @@ const en = {
     menu: {
       title: "Menu",
       showGrid: "Show as Grid",
+      showList: "Show as List",
       showCoverflow: "Show as Coverflow",
       startRandomMedley: "Start Random Medley",
     },
@@ -398,6 +399,7 @@ const en = {
         songSelectStyleOptions: {
           coverflow: "Coverflow",
           grid: "Grid",
+          list: "List",
         },
         singingView: "Singing View",
         singingViewOptions: {

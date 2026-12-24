@@ -48,7 +48,7 @@ export const settingsStoreSchema = v.object({
     difficulty: v.fallback(v.picklist(["easy", "medium", "hard"]), "easy"),
     audioMode: v.fallback(v.picklist(["normal", "preferInstrumental"]), "normal"),
     micPlaybackEnabled: v.fallback(v.boolean(), false),
-    songSelectStyle: v.fallback(v.picklist(["coverflow", "grid"]), "coverflow"),
+    songSelectStyle: v.fallback(v.picklist(["coverflow", "grid", "list"]), "coverflow"),
     /** Classic pages of notes, or notes scrolling past a now-line. */
     singingView: v.fallback(v.picklist(["classic", "scrolling"]), "classic"),
     outputLatency: v.fallback(v.number(), 0),

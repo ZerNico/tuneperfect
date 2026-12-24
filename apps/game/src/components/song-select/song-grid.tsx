@@ -7,14 +7,54 @@ import { type ClassValue, cn } from "~/lib/cn";
 
 import { pageIndex } from "./selection";
 
-const COLUMNS = 5;
 const GAP = 12;
 const PADDING = 16;
-const VERTICAL_PADDING = 20;
-const SCROLL_PADDING = 20;
+
+type ScrollMode = "smooth" | "instant" | "none";
+
+interface GridLayout {
+  columns: number;
+  /** Height of a row (with the gap below it) in a container this wide. */
+  rowHeight: (width: number) => number;
+  /** Space above the first and below the last row. */
+  verticalPadding: (rowHeight: number) => number;
+  /** How close to the edge the selected row gets before the grid scrolls. */
+  scrollPadding: (rowHeight: number) => number;
+  /** Shortest time between two moves while a direction is held, and how they scroll. */
+  repeatMs: number;
+  repeatScroll: ScrollMode;
+  class: string;
+}
+
+const LAYOUTS = {
+  covers: {
+    columns: 5,
+    rowHeight: (width) => (width - PADDING * 2 - GAP * 4) / 5 + GAP,
+    verticalPadding: () => 20,
+    scrollPadding: () => 20,
+    repeatMs: 100,
+    repeatScroll: "smooth",
+    class: "grid-cols-5 gap-3 px-4",
+  },
+  // Up and down already reach every song here, so left and right turn pages. The next song stays visible.
+  list: {
+    columns: 1,
+    rowHeight: (width) => width * 0.082,
+    verticalPadding: (rowHeight) => rowHeight * 0.15,
+    scrollPadding: (rowHeight) => rowHeight,
+    repeatMs: 0,
+    // At this pace smooth scrolling falls behind and the selected song leaves the screen.
+    repeatScroll: "instant",
+    class: "grid-cols-1 px-2.5",
+  },
+} satisfies Record<string, GridLayout>;
 const HOVER_DELAY_MS = 140;
+/** Held page turns stay slow enough to see where the list is. */
+const PAGE_REPEAT_MS = 200;
 
 interface SongGridProps<T> {
+  /** Five covers per row, or one song per row. Fixed for the grid's lifetime. */
+  layout: keyof typeof LAYOUTS;
   /** Already filtered and sorted. */
   items: T[];
   /** The selected item's index; the grid scrolls to keep it in view. */
@@ -27,21 +67,23 @@ interface SongGridProps<T> {
   class?: ClassValue;
 }
 
-type ScrollMode = "smooth" | "instant" | "none";
-
-/** Virtualised five-column cover grid with keyboard/gamepad navigation. */
+/** Virtualised cover grid or song list with keyboard/gamepad navigation. */
 export function SongGrid<T>(props: SongGridProps<T>) {
+  const layout: GridLayout = untrack(() => LAYOUTS[props.layout]);
+  const { columns } = layout;
   let containerRef!: HTMLDivElement;
 
   // 0 until measured: nothing is scrolled to before the rows have their real height.
   const [rowHeight, setRowHeight] = createSignal(0);
+
+  const verticalPadding = () => layout.verticalPadding(rowHeight());
 
   // A new height is a new set of options, which makes the virtualizer measure again.
   const virtualizer = createElementVirtualizer(() => {
     // oxlint-disable-next-line solid/reactivity
     const height = rowHeight() || 120;
     return {
-      count: Math.ceil(props.items.length / COLUMNS),
+      count: Math.ceil(props.items.length / columns),
       getScrollElement: () => containerRef,
       estimateSize: () => height,
       overscan: 3,
@@ -50,8 +92,7 @@ export function SongGrid<T>(props: SongGridProps<T>) {
 
   onSettled(() => {
     const measureRowHeight = () => {
-      const cardWidth = (containerRef.clientWidth - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
-      setRowHeight(cardWidth + GAP);
+      setRowHeight(layout.rowHeight(containerRef.clientWidth));
     };
     measureRowHeight();
     const resizeObserver = new ResizeObserver(measureRowHeight);
@@ -61,15 +102,16 @@ export function SongGrid<T>(props: SongGridProps<T>) {
 
   /** Scrolls the row of `index` into view (by as little as needed), or centres it. */
   const scrollToIndex = (index: number, height: number, mode: "smooth" | "instant" | "center") => {
-    const rowStart = Math.floor(index / COLUMNS) * height + VERTICAL_PADDING;
+    const rowStart = Math.floor(index / columns) * height + layout.verticalPadding(height);
+    const padding = layout.scrollPadding(height);
     const rowEnd = rowStart + height;
     const viewportTop = containerRef.scrollTop;
     const viewportBottom = viewportTop + containerRef.clientHeight;
 
     let top: number | null = null;
     if (mode === "center") top = rowStart + height / 2 - containerRef.clientHeight / 2;
-    else if (rowStart < viewportTop + SCROLL_PADDING) top = rowStart - SCROLL_PADDING;
-    else if (rowEnd > viewportBottom - SCROLL_PADDING) top = rowEnd - containerRef.clientHeight + SCROLL_PADDING;
+    else if (rowStart < viewportTop + padding) top = rowStart - padding;
+    else if (rowEnd > viewportBottom - padding) top = rowEnd - containerRef.clientHeight + padding;
 
     if (top !== null) containerRef.scrollTo({ top: Math.max(0, top), behavior: mode === "smooth" ? "smooth" : "auto" });
   };
@@ -102,7 +144,11 @@ export function SongGrid<T>(props: SongGridProps<T>) {
     props.onSelect(index);
   };
 
-  const navigate = (direction: "up" | "down" | "left" | "right") => {
+  const turnsPage = (direction: "up" | "down" | "left" | "right") =>
+    columns === 1 && (direction === "left" || direction === "right");
+
+  const navigate = (direction: "up" | "down" | "left" | "right", scroll: ScrollMode) => {
+    if (turnsPage(direction)) return page(direction === "left" ? -1 : 1);
     // Keys win over a hover that hasn't settled yet.
     cancelHover();
     const count = props.items.length;
@@ -112,32 +158,32 @@ export function SongGrid<T>(props: SongGridProps<T>) {
     let next = current;
     switch (direction) {
       case "left":
-        if (current % COLUMNS > 0) next = current - 1;
+        if (current % columns > 0) next = current - 1;
         break;
       case "right":
-        if (current % COLUMNS < COLUMNS - 1 && current + 1 < count) next = current + 1;
+        if (current % columns < columns - 1 && current + 1 < count) next = current + 1;
         break;
       case "up":
-        if (current >= COLUMNS) next = current - COLUMNS;
+        if (current >= columns) next = current - columns;
         break;
       case "down":
-        if (current + COLUMNS < count) next = current + COLUMNS;
+        if (current + columns < count) next = current + columns;
         break;
     }
 
-    if (next !== current) select(next, "smooth");
+    if (next !== current) select(next, scroll);
   };
 
   // Rate-limit real repeats only. A trailing timer could move the selection after
   // the stick is released or after another navigation layer has taken over.
   let lastRepeat = 0;
   const arrow = (direction: "left" | "right" | "up" | "down") => ({
-    down: () => navigate(direction),
+    down: () => navigate(direction, "smooth"),
     repeat: () => {
       const now = performance.now();
-      if (now - lastRepeat < 100) return;
+      if (now - lastRepeat < (turnsPage(direction) ? PAGE_REPEAT_MS : layout.repeatMs)) return;
       lastRepeat = now;
-      navigate(direction);
+      navigate(direction, layout.repeatScroll);
     },
   });
 
@@ -145,8 +191,8 @@ export function SongGrid<T>(props: SongGridProps<T>) {
     cancelHover();
     const height = rowHeight();
     if (!height) return;
-    const rows = Math.max(1, Math.floor((containerRef.clientHeight - 2 * SCROLL_PADDING) / height));
-    const index = pageIndex(props.selectedIndex, props.items.length, rows * COLUMNS, direction);
+    const rows = Math.max(1, Math.floor((containerRef.clientHeight - 2 * layout.scrollPadding(height)) / height));
+    const index = pageIndex(props.selectedIndex, props.items.length, rows * columns, direction);
     if (index >= 0 && index !== props.selectedIndex) select(index, "instant");
   };
 
@@ -197,19 +243,19 @@ export function SongGrid<T>(props: SongGridProps<T>) {
 
   return (
     <div ref={containerRef} class={cn("styled-scrollbars overflow-y-auto", props.class)}>
-      <div class="relative w-full" style={{ height: `${virtualizer.totalSize() + VERTICAL_PADDING * 2}px` }}>
+      <div class="relative w-full" style={{ height: `${virtualizer.totalSize() + verticalPadding() * 2}px` }}>
         {/* Keyed by row index: scrolling hands out new row objects, which would otherwise
             rebuild every visible cover (and reload its image). */}
         <For each={virtualizer.items()} keyed={(row) => row.index}>
           {(virtualRow) => {
-            const baseIndex = () => virtualRow().index * COLUMNS;
+            const baseIndex = () => virtualRow().index * columns;
             // Only the rows on screen are sliced out of the list.
-            const rowItems = createMemo(() => props.items.slice(baseIndex(), baseIndex() + COLUMNS));
+            const rowItems = createMemo(() => props.items.slice(baseIndex(), baseIndex() + columns));
 
             return (
               <div
-                class="absolute top-0 left-0 grid w-full grid-cols-5 gap-3 px-4"
-                style={{ transform: `translateY(${virtualRow().start + VERTICAL_PADDING}px)` }}
+                class={cn("absolute top-0 left-0 grid w-full", layout.class)}
+                style={{ transform: `translateY(${virtualRow().start + verticalPadding()}px)` }}
               >
                 {/* By identity: an edited song is a new object and gets a new card. */}
                 <For each={rowItems()}>

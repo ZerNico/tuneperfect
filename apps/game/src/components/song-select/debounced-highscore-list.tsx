@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
 import HighscoreList, { type Highscore } from "~/components/highscore-list";
-import { cn } from "~/lib/cn";
+import { type ClassValue, cn } from "~/lib/cn";
 import { highscoreQueryOptions, queryDataOr } from "~/lib/queries";
 import { lobbyStore } from "~/stores/lobby";
 import { localStore } from "~/stores/local";
@@ -13,7 +13,7 @@ const SETTLE_MS = 1000;
 
 interface DebouncedHighscoreListProps {
   songHash: string;
-  stacked: boolean;
+  class: ClassValue;
 }
 
 /**
@@ -54,9 +54,8 @@ export function DebouncedHighscoreList(props: DebouncedHighscoreListProps) {
     <div
       class={cn(
         "min-h-0 min-w-0 transition-opacity duration-250",
-        // Use the space alongside the center toolbar, above the unselected covers.
-        props.stacked ? "-mb-12 w-full flex-1" : "h-full w-[21cqw]",
         { "opacity-0": highscores().length === 0 },
+        props.class,
       )}
     >
       <HighscoreList scores={highscores()} class="w-full" />
