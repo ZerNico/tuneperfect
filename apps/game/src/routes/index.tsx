@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { platform } from "@tauri-apps/plugin-os";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { createEffect, Match, Switch } from "solid-js";
+import { createEffect, Match, Show, Switch } from "solid-js";
 import IconLoaderCircle from "~icons/lucide/loader-circle";
 
 import { commands } from "~/bindings";
@@ -104,6 +104,14 @@ function RouteComponent() {
     installUpdateMutation.mutate();
   };
 
+  const retryInstall = () => {
+    installUpdateMutation.reset();
+    installUpdateMutation.mutate();
+  };
+
+  /** What the updater reports when the administrator password it asked for wasn't given. */
+  const passwordDeclined = () => String(installUpdateMutation.error).includes("Failed to move the new app into place");
+
   const updateMenuItems: MenuItem[] = [
     {
       type: "button",
@@ -113,6 +121,19 @@ function RouteComponent() {
     {
       type: "button",
       label: t("update.skip"),
+      action: skipUpdate,
+    },
+  ];
+
+  const installFailedMenuItems: MenuItem[] = [
+    {
+      type: "button",
+      label: t("update.retry"),
+      action: retryInstall,
+    },
+    {
+      type: "button",
+      label: t("update.continue"),
       action: skipUpdate,
     },
   ];
@@ -155,8 +176,11 @@ function RouteComponent() {
 
         <Match when={installUpdateMutation.isError}>
           <div class="flex w-full grow flex-col justify-center">
-            <h1 class="mb-[10cqh] text-center text-4xl font-bold">{t("update.installFailed")}</h1>
-            <Menu items={errorMenuItems} gradient="gradient-settings" class="h-min grow-0" />
+            <h1 class="mb-4 text-center text-4xl font-bold">{t("update.installFailed")}</h1>
+            <p class="mx-auto mb-[10cqh] max-w-[60cqw] text-center text-xl">
+              <Show when={passwordDeclined()}>{t("update.passwordNeeded")}</Show>
+            </p>
+            <Menu items={installFailedMenuItems} gradient="gradient-settings" class="h-min grow-0" />
           </div>
         </Match>
 

@@ -51,6 +51,7 @@ const en = {
     installing: "Installing update...",
     checkFailed: "Failed to check for updates",
     installFailed: "Failed to install update",
+    passwordNeeded: "Your Mac needs an administrator password to replace the game. Try again and allow access.",
     retry: "Retry",
     continue: "Continue",
   },

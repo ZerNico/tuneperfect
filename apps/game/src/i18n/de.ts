@@ -51,6 +51,8 @@ const de = {
     installing: "Update wird installiert...",
     checkFailed: "Fehler beim Suchen nach Updates",
     installFailed: "Fehler beim Installieren des Updates",
+    passwordNeeded:
+      "Dein Mac braucht ein Administratorpasswort, um das Spiel zu ersetzen. Versuche es noch einmal und erlaube den Zugriff.",
     retry: "Wiederholen",
     continue: "Fortfahren",
   },
