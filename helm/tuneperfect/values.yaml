@@ -75,7 +75,7 @@ apps:
   web:
     enabled: true
     image:
-      repository: ghcr.io/zernico/tuneperfect-web
+      repository: ghcr.io/byzeni/tuneperfect-web
       pullPolicy: IfNotPresent
       tag: ""
     env:
@@ -107,7 +107,7 @@ apps:
   app:
     enabled: true
     image:
-      repository: ghcr.io/zernico/tuneperfect-app
+      repository: ghcr.io/byzeni/tuneperfect-app
       pullPolicy: IfNotPresent
       tag: ""
     env:
@@ -139,7 +139,7 @@ apps:
   api:
     enabled: true
     image:
-      repository: ghcr.io/zernico/tuneperfect-api
+      repository: ghcr.io/byzeni/tuneperfect-api
       pullPolicy: IfNotPresent
       tag: ""
     env:
