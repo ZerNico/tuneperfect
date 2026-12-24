@@ -47,12 +47,32 @@ describe("getUpdate (installed Tauri versions)", () => {
 });
 
 describe("getElectronUpdate", () => {
-  it("offers the latest release regardless of TAURI_VERSION", async () => {
-    Object.assign(env, { VERSION: "v0.5.0", TAURI_VERSION: "v0.3.1" });
+  const ask = (currentVersion: string) =>
+    call(updateRouter.getElectronUpdate, { ...input, currentVersion }, { context });
+
+  it.each(["0.3.3", "0.4.0", "0.6.0"])("offers the latest release to %s", async (version) => {
+    Object.assign(env, { VERSION: "v0.7.0", TAURI_VERSION: "v0.3.3" });
     stubRelease();
 
-    const result = await call(updateRouter.getElectronUpdate, input, { context });
-    expect(result).toMatchObject({ status: 200, body: { version: "0.5.0" } });
+    expect(await ask(version)).toMatchObject({ status: 200, body: { version: "0.7.0" } });
+  });
+
+  it("lets older Tauri versions update to TAURI_VERSION before they move", async () => {
+    Object.assign(env, { VERSION: "v0.7.0", TAURI_VERSION: "v0.3.3" });
+    stubRelease();
+
+    expect(await ask("0.3.2")).toEqual({ status: 204 });
+    expect(await call(updateRouter.getUpdate, { ...input, currentVersion: "0.3.2" }, { context })).toMatchObject({
+      status: 200,
+      body: { version: "0.3.3" },
+    });
+  });
+
+  it("offers the latest release while TAURI_VERSION is unset", async () => {
+    Object.assign(env, { VERSION: "v0.7.0", TAURI_VERSION: undefined });
+    stubRelease();
+
+    expect(await ask("0.3.2")).toMatchObject({ status: 200, body: { version: "0.7.0" } });
   });
 });
 
