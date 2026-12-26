@@ -34,7 +34,7 @@ bun run lint .                 # Oxlint, type-aware
 bun run format                 # Oxfmt
 bun run typecheck
 bun run test
-bun run test:e2e               # needs Docker, see README.md
+bun run test:e2e               # needs Docker, see docs/development.md
 ```
 
 - After a fresh clone, `bun run --cwd apps/game native:build` generates the declarations the type checks need
