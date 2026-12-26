@@ -78,7 +78,7 @@ Needs Rust and `.env`, on Linux also `libasound2-dev`.
 ## Error reports and counts
 
 - `report(code, error)` (`~/lib/report`) next to the `console.error` where an error is caught. Codes are in `packages/telemetry`, and released ones stay
-- `count(event, value)` (`~/lib/report`) says that something happened. The list is in `packages/telemetry`. Count an outcome once per song or start, not per try, so one bad evening doesn't look like a trend
+- `count(event, value)` (`~/lib/report`) says that something happened. The list is in `packages/telemetry`, what a song and a start count in `~/lib/usage`. Count an outcome once per song or start, not per try, so one bad evening doesn't look like a trend
 - `electron/error-reports.ts` and `electron/counts.ts` are the only way out: they ask the settings (`shareReports`) and send without the lobby token. Never send anything about a player from somewhere else
 - Vite's source maps are packaged and only read by the main process, so reports name the original files
 - The crash reporter only writes dumps. One that's left at the next start becomes `game.crashed`, then it's deleted

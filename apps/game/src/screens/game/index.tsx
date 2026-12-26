@@ -20,6 +20,7 @@ import { phoneMics } from "~/lib/phone-mic";
 import { count, report } from "~/lib/report";
 import { notify } from "~/lib/toast";
 import { isLocalSong, isUsdbSong } from "~/lib/ultrastar/song";
+import { countSong } from "~/lib/usage";
 import { getColorVar } from "~/lib/utils/color";
 import { libraryStore } from "~/stores/library";
 import { queueStore } from "~/stores/queue-state";
@@ -112,7 +113,13 @@ export default function GameScreen() {
     if (!can || starting) return;
     starting = true;
     // An action: it reads the settings (mic playback) as they are when the round starts.
-    untrack(start).catch((error: unknown) => {
+    const begin = async () => {
+      if (!(await start())) return;
+      const round = roundStore.settings();
+      const song = round?.songs[0];
+      if (round && song) countSong(round, song, settingsStore.general());
+    };
+    untrack(begin).catch((error: unknown) => {
       console.error("Failed to start the game:", error);
       report("round.start", error);
       notify({ message: t("game.microphonesFailed"), intent: "error" });
@@ -144,14 +151,21 @@ export default function GameScreen() {
   };
 
   let videoFailed = false;
-  const countSong = (outcome: "worked" | "failed") => {
+  const countOutcome = (outcome: "worked" | "failed") => {
     count(isOnline() ? "songs.online" : "songs.local", outcome);
     if (localSong()?.videoUrl && outcome === "worked") count("videos.play", videoFailed ? "failed" : "worked");
   };
 
-  const endSong = (result: Parameters<typeof roundActions.endRound>[0], endMedley?: boolean) =>
+  const endSong = (
+    result: Parameters<typeof roundActions.endRound>[0],
+    end: "finished" | "left",
+    endMedley?: boolean,
+  ) =>
     endOnce(() => {
-      if (started()) countSong("worked");
+      if (started()) {
+        countOutcome("worked");
+        count("round.end", end);
+      }
       roundActions.endRound(result, endMedley);
     });
 
@@ -159,13 +173,13 @@ export default function GameScreen() {
     // The last notes are scored once the mics' delay has passed: `finish` resolves with the final
     // result (or nothing once the screen was left).
     void finish().then((final) => {
-      if (final) endSong(final);
+      if (final) endSong(final, "finished");
     });
   };
 
   // From the pause menu: the round ends after the menu's own handling of the press.
-  const handleNext = () => queueMicrotask(() => endSong(result()));
-  const handleExit = () => queueMicrotask(() => endSong(result(), roundSong()?.mode === "medley"));
+  const handleNext = () => queueMicrotask(() => endSong(result(), "left"));
+  const handleExit = () => queueMicrotask(() => endSong(result(), "left", roundSong()?.mode === "medley"));
 
   const gradient = () => {
     if (isPartyRound()) {
@@ -180,7 +194,7 @@ export default function GameScreen() {
 
   const handleError = () =>
     endOnce(() => {
-      countSong("failed");
+      countOutcome("failed");
       notify({ message: t("game.songFailed"), intent: "error" });
       const current = queueStore.state().current;
       if (current && current.id === roundStore.settings()?.queueItemId) {

@@ -27,6 +27,7 @@ import {
 } from "~/lib/playlists/match";
 import { popup } from "~/lib/popup";
 import { notify } from "~/lib/toast";
+import { countFeature } from "~/lib/usage";
 import { collectionsStore, localLibrary } from "~/stores/collections";
 import { libraryStore } from "~/stores/library";
 
@@ -90,6 +91,7 @@ async function saveAs(playlist: Playlist) {
   } catch {
     return notify({ intent: "error", message: t("playlists.exportFailed") });
   }
+  countFeature("playlist-export");
   const file = fileName(path);
   notify({
     intent: "success",
@@ -148,6 +150,7 @@ async function readPlaylist(): Promise<string | undefined> {
     notify({ intent: "error", message: t("playlists.importFailed") });
     return;
   }
+  countFeature("playlist-import");
   // A song listed twice is in the playlist once.
   const found = collectionsStore.playlist(id)?.songs.length ?? result.found.length;
   await showSummary({ name: title, found, total: found + result.missing.length, missing: result.missing });

@@ -1,12 +1,14 @@
 import { useNavigate, getRouteApi } from "@tanstack/solid-router";
-import { createMemo, createSignal, onSettled } from "solid-js";
+import { createMemo, createSignal, onSettled, untrack } from "solid-js";
 
 import Layout from "~/components/layout";
 import LoadingPanel from "~/components/loading-panel";
 import { t } from "~/lib/i18n";
 import { native } from "~/lib/native/client";
 import type { ParseSongsEvent } from "~/lib/native/contract";
+import { countSetup } from "~/lib/usage";
 import { tryCatch } from "~/lib/utils/try-catch";
+import { settingsStore } from "~/stores/settings";
 import { songsStore } from "~/stores/songs";
 
 const route = getRouteApi("/loading");
@@ -44,6 +46,13 @@ export default function LoadingScreen() {
         if (!left) onProgress(event);
       });
       songsStore.watch();
+      untrack(() =>
+        countSetup({
+          general: settingsStore.general(),
+          microphones: settingsStore.microphones().length,
+          songs: songsStore.songs().length,
+        }),
+      );
 
       if (!left) void navigate({ to: search().redirect });
     };

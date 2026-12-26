@@ -11,6 +11,7 @@ import {
   type SongRef,
   songRefSchema,
 } from "~/lib/library/types";
+import { countFeature } from "~/lib/usage";
 import { createPersistentStore } from "~/lib/utils/store";
 
 import { songsStore } from "./songs";
@@ -130,6 +131,7 @@ function createCollections() {
     const key = keyOf(ref);
     const index = favorites().findIndex((song) => keyOf(song) === key);
     const next = snapshot(ref);
+    if (index === -1) countFeature("favorites");
     setState((draft) => {
       if (index === -1) draft.favorites.push(next);
       else draft.favorites.splice(index, 1);

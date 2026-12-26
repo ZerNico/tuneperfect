@@ -76,6 +76,10 @@ const sharing = async () => {
   return typeof general?.shareReports === "boolean" ? general.shareReports : undefined;
 };
 
+const system: GameErrorReport["system"] = `${
+  process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"
+}-${process.arch === "arm64" ? "arm64" : "x64"}`;
+
 const counts = createCounts({
   version: app.getVersion(),
   sharing,
@@ -85,9 +89,7 @@ const updateOutcome = createUpdateOutcome(dataDir);
 
 const reports = createErrorReports({
   version: app.getVersion(),
-  system: `${process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"}-${
-    process.arch === "arm64" ? "arm64" : "x64"
-  }`,
+  system,
   sharing,
   send: (report) => api.telemetry.reportError(report),
   sources: createSourceMaps({ assets: path.join(rendererDir, "assets"), "dist-electron": __dirname }),
@@ -185,6 +187,7 @@ async function start() {
   native.setLogSink((record) => logger.write(record.level, record.target, record.message));
   setApplicationMenu();
   counts.count("game.start", "all");
+  counts.count("game.system", system);
   const updated = updateOutcome.take(app.getVersion());
   if (updated) counts.count("updates.install", updated);
   if (clearCrashDumps()) void reports.report({ code: "game.crashed", name: "Crash", message: "", stack: "" });
