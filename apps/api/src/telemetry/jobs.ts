@@ -21,7 +21,8 @@ export async function announceErrors() {
   const { html, text } = await renderErrorDigest({
     errors: errors.slice(0, LISTED).map((error) => ({
       code: error.code,
-      title: error.message || error.name,
+      // Without the message: one sent by hand can say anything, and emails aren't deleted after 90 days.
+      title: error.name,
       returned: error.returnedAt !== null,
     })),
     more: Math.max(0, errors.length - LISTED),

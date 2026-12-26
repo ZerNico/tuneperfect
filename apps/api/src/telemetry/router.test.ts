@@ -30,16 +30,19 @@ afterEach(() => {
 describe("reportError", () => {
   it("counts an error of a released game without a login", async () => {
     spyOn(telemetryService, "isReleased").mockResolvedValue(true);
-    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue(true);
     await call(telemetryRouter.reportError, report, { context: context() });
     expect(record).toHaveBeenCalledWith({ ...report, source: "game" });
   });
 
-  it("ignores versions that never existed", async () => {
-    spyOn(telemetryService, "isReleased").mockResolvedValue(false);
-    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
-    await call(telemetryRouter.reportError, report, { context: context() });
+  it("says so when it can't take an error, for whoever sent it by hand", async () => {
+    const released = spyOn(telemetryService, "isReleased").mockResolvedValue(false);
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue(false);
+    await expectORPCError(call(telemetryRouter.reportError, report, { context: context() }), "BAD_REQUEST");
     expect(record).not.toHaveBeenCalled();
+
+    released.mockResolvedValue(true);
+    await expectORPCError(call(telemetryRouter.reportError, report, { context: context() }), "RATE_LIMIT_EXCEEDED");
   });
 
   it("refuses unknown codes, systems and oversized reports", async () => {
@@ -58,10 +61,10 @@ describe("reportError", () => {
 
   it("takes nothing over the limit, and nothing without Redis", async () => {
     spyOn(telemetryService, "isReleased").mockResolvedValue(true);
-    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue(true);
     const counter = redis.evalSha as unknown as Mock<() => Promise<unknown>>;
 
-    counter.mockImplementationOnce(async () => [1, 1000]).mockImplementationOnce(async () => [201, 1000]);
+    counter.mockImplementationOnce(async () => [1, 1000]).mockImplementationOnce(async () => [41, 1000]);
     await expectORPCError(call(telemetryRouter.reportError, report, { context: context() }), "RATE_LIMIT_EXCEEDED");
 
     counter.mockImplementation(async () => {
@@ -82,7 +85,7 @@ describe("reportAppError", () => {
   };
 
   it("counts an error of the phone app for the deployed version", async () => {
-    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue(true);
     await call(telemetryRouter.reportAppError, appReport, { context: context() });
     expect(record).toHaveBeenCalledWith({
       ...appReport,

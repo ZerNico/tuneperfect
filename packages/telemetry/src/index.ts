@@ -40,9 +40,13 @@ export const MAX_FILE = 120;
 
 const IDENTIFIER = String.raw`[\w$.]{1,60}`;
 
+/** The key in `list[key]` is a value: it could be a player's name. */
+const withoutKey = (message: string) =>
+  message.replace(/^(Cannot (?:read|set) properties of (?:undefined|null)) \((?:reading|setting) '.*'\)$/s, "$1");
+
 /** Messages JavaScript writes itself, with nothing in them but names from our code. */
 const KNOWN_MESSAGES = [
-  new RegExp(String.raw`^Cannot (read|set) properties of (undefined|null)( \((reading|setting) '${IDENTIFIER}'\))?$`),
+  /^Cannot (read|set) properties of (undefined|null)$/,
   new RegExp(
     String.raw`^${IDENTIFIER}(\(\.\.\.\))?(\.${IDENTIFIER})? is not (a function|a constructor|defined|iterable)$`,
   ),
@@ -56,7 +60,11 @@ const KNOWN_MESSAGES = [
 ];
 
 /** Folders our code is in. What comes before them is where the player installed the game. */
-const SOURCE = /(?:^|\/)((?:apps|packages)\/[^/]+\/)?((?:src|electron|dist|dist-electron|assets)\/[\w$@.\-/]+)$/;
+const ROOTS = "(?:src|electron|dist|dist-electron|assets)";
+/** From a source map, relative to the bundle: the first of our folders. */
+const RELATIVE_SOURCE = new RegExp(String.raw`(?:^|/)(${ROOTS}/[\w$@.\-/]+)$`);
+/** On a disk or a server: only the last one is surely ours, the others can be where the game was installed. */
+const ABSOLUTE_SOURCE = new RegExp(String.raw`^.*/(${ROOTS}/[\w$@.\-/]+)$`);
 const DEPENDENCY = /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?((?:@[\w.-]+\/)?[\w.-]+)\//;
 
 /** Reads V8's `at name (file:1:2)` and JavaScriptCore's `name@file:1:2`. Lines that are neither are left out. */
@@ -79,7 +87,8 @@ function cleanFile(file: string): string {
   const dependency = DEPENDENCY.exec(path)?.[1];
   if (dependency) return dependency.slice(0, MAX_FILE);
   if (/^node:[\w/]+$/.test(path)) return path.slice(0, MAX_FILE);
-  return (SOURCE.exec(path)?.[2] ?? "unknown").slice(0, MAX_FILE);
+  const source = /^(\/|[A-Za-z][\w+.-]*:)/.test(path) ? ABSOLUTE_SOURCE : RELATIVE_SOURCE;
+  return (source.exec(path)?.[1] ?? "unknown").slice(0, MAX_FILE);
 }
 
 export function cleanFrame(frame: RawFrame): ReportFrame {
@@ -101,7 +110,7 @@ const cleanName = (name: unknown) =>
 /** What of an error may be sent without anyone looking at it. `resolve` turns a frame of a bundle into its source. */
 export function describeError(error: unknown, resolve: (frame: RawFrame) => RawFrame = (frame) => frame) {
   const { name, message, stack } = errorLike(error);
-  const text = typeof message === "string" ? message : "";
+  const text = typeof message === "string" ? withoutKey(message) : "";
   return {
     name: cleanName(name),
     message: KNOWN_MESSAGES.some((known) => known.test(text)) ? text.slice(0, MAX_MESSAGE) : "",

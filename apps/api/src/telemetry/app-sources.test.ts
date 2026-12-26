@@ -26,15 +26,15 @@ it("finds the original files in the deployed source map, and loads it once", asy
   expect(fetched).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the frame when there's no map", async () => {
+it("tells an app that isn't deployed anymore from one that can't be reached", async () => {
   const fetched = spyOn(globalThis, "fetch").mockImplementation(
     (async () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } })) as never,
   );
-  expect(await originalFrames([frame("assets/gone-a1.js")])).toEqual([
-    { name: "start", file: "assets/gone-a1.js", line: 1 },
-  ]);
+  expect(await originalFrames([frame("assets/gone-a1.js")])).toBeNull();
   fetched.mockRejectedValue(new Error("down"));
-  expect(await originalFrames([frame("assets/other-a1.js")])).toHaveLength(1);
+  expect(await originalFrames([frame("assets/other-a1.js")])).toEqual([
+    { name: "start", file: "assets/other-a1.js", line: 1 },
+  ]);
 });
 
 it("tries again a minute after a failure, not for every frame", async () => {
@@ -42,10 +42,10 @@ it("tries again a minute after a failure, not for every frame", async () => {
   fetched.mockImplementation((async () => Response.json(map)) as never);
   const now = spyOn(Date, "now").mockReturnValue(1_000_000);
   const late = [frame("assets/late-a1.js"), frame("assets/late-a1.js", 21)];
-  expect((await originalFrames(late))[0]!.file).toBe("assets/late-a1.js");
+  expect((await originalFrames(late))![0]!.file).toBe("assets/late-a1.js");
   expect(fetched).toHaveBeenCalledTimes(1);
   now.mockReturnValue(1_061_000);
-  expect((await originalFrames(late))[0]!.file).toBe("src/lib/round.ts");
+  expect((await originalFrames(late))![0]!.file).toBe("src/lib/round.ts");
   expect(fetched).toHaveBeenCalledTimes(2);
 });
 

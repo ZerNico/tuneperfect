@@ -42,4 +42,6 @@ export interface GameErrorReport extends ErrorDescription {
   code: GameErrorCode;
   version: string;
   system: (typeof SYSTEMS)[number];
+  /** Sent by hand after it already went out by itself: adds the message, but isn't another error. */
+  again?: boolean;
 }

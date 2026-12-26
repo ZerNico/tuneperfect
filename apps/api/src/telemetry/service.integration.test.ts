@@ -80,6 +80,12 @@ describePostgres("errors in PostgreSQL", (db) => {
     expect(await service.unannouncedErrors()).toHaveLength(1);
   });
 
+  it("adds the message of a report sent by hand without counting it again", async () => {
+    await service.recordError(report(), now);
+    await service.recordError(report({ message: "Can't open song.txt", again: true }), now);
+    expect(await listed("open")).toMatchObject([{ count: 1, message: "Can't open song.txt" }]);
+  });
+
   it("leaves an ignored error ignored", async () => {
     await service.recordError(report(), now);
     const [error] = await listed("open");

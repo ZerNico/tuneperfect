@@ -15,20 +15,22 @@ const TIMEOUT_MS = 5000;
 const RETRY_MS = 60_000;
 
 interface Entry {
-  map: Promise<SourceMap | null>;
+  map: Promise<SourceMap | "gone" | null>;
   loadedAt: number;
   found: boolean;
 }
 
 const maps = new Map<string, Entry>();
 
-async function load(file: string): Promise<SourceMap | null> {
+/** `gone`: not part of the deployed app anymore. `null`: couldn't be asked right now. */
+async function load(file: string): Promise<SourceMap | "gone" | null> {
   try {
     const response = await fetch(new URL(`/assets/${file}.map`, env.APP_URL), {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     // A file that's gone since the last release is answered with the app's page.
-    if (!response.ok || !response.headers.get("content-type")?.includes("json")) return null;
+    if (response.status === 404 || response.headers.get("content-type")?.includes("html")) return "gone";
+    if (!response.ok) return null;
     const text = await response.text();
     return text.length > MAX_BYTES ? null : new SourceMap(JSON.parse(text) as never);
   } catch {
@@ -61,12 +63,16 @@ interface Original {
   originalLine: number;
 }
 
-/** Turns places in the deployed phone app into the original files and lines. What can't be found stays as it is. */
-export async function originalFrames(frames: readonly BundledFrame[]): Promise<ReportFrame[]> {
+/**
+ * Turns places in the deployed phone app into the original files and lines. What can't be found stays as it is.
+ * `null` when they're from an app that isn't deployed anymore.
+ */
+export async function originalFrames(frames: readonly BundledFrame[]): Promise<ReportFrame[] | null> {
   const originals: ReportFrame[] = [];
   for (const { column, ...frame } of frames) {
     const file = BUNDLE.exec(frame.file)?.[1];
     const map = file ? await sourceMap(file) : null;
+    if (map === "gone") return null;
     const entry = map?.findEntry(frame.line - 1, column - 1) as Partial<Original> | undefined;
     originals.push(
       entry?.originalSource && entry.originalLine !== undefined

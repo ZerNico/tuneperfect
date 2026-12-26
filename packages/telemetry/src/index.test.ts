@@ -36,7 +36,6 @@ describe("parseStack", () => {
 describe("what's sent without asking", () => {
   it("keeps the messages JavaScript writes itself", () => {
     for (const message of [
-      "Cannot read properties of undefined (reading 'players')",
       "Cannot read properties of null",
       "song.voices.map is not a function",
       "round is not defined",
@@ -47,6 +46,37 @@ describe("what's sent without asking", () => {
     ]) {
       expect(describeError(new TypeError(message)).message).toBe(message);
     }
+  });
+
+  it("leaves out the key that was missing, it can be anything", () => {
+    for (const key of ["GuestSinger", "192.168.1.1", "Anna's mic", "a\nb"]) {
+      let caught: unknown;
+      try {
+        expect((undefined as unknown as Record<string, unknown>)[key]).toBe(0);
+      } catch (error) {
+        caught = error;
+      }
+      expect(JSON.stringify(describeError(caught))).not.toContain(key.slice(0, 5));
+      const written = new TypeError(`Cannot read properties of undefined (reading '${key}')`);
+      expect(describeError(written).message).toBe("Cannot read properties of undefined");
+    }
+  });
+
+  it("keeps nothing of the folder the game is in", () => {
+    const { frames } = describeError(
+      withStack("x", [
+        "at a (/home/anna/src/karaoke-anna/resources/app/dist-electron/main.cjs:1:2)",
+        "at b (C:\\assets\\Anna\\Tune Perfect\\dist-electron\\main.cjs:1:2)",
+        "at c (/usr/src/app/src/user/service.ts:1:2)",
+        "at d (../../src/components/assets/icon.tsx:1:2)",
+      ]),
+    );
+    expect(frames.map((frame) => frame.file)).toEqual([
+      "dist-electron/main.cjs",
+      "dist-electron/main.cjs",
+      "src/user/service.ts",
+      "src/components/assets/icon.tsx",
+    ]);
   });
 
   it("drops everything else", () => {

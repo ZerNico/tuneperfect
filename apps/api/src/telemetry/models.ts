@@ -36,6 +36,7 @@ export const GameErrorSchema = v.object({
   frames: v.pipe(v.array(v.object(frame)), v.maxLength(MAX_FRAMES)),
   version: text(30),
   system: v.picklist(SYSTEMS),
+  again: v.optional(v.boolean()),
 }) satisfies v.GenericSchema<GameErrorReport>;
 
 export const GameCountsSchema = v.object({
@@ -53,6 +54,10 @@ export const GameCountsSchema = v.object({
     ),
     v.nonEmpty(),
     v.maxLength(MAX_COUNTS),
+    v.check(
+      (counts) => new Set(counts.map(({ event, value }) => `${event} ${value}`)).size === counts.length,
+      "Counted twice",
+    ),
   ),
 }) satisfies v.GenericSchema<GameCounts>;
 

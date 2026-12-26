@@ -9,8 +9,8 @@ import { AppErrorSchema, ErrorStatusSchema, GameCountsSchema, GameErrorSchema, O
 import { apiVersion, telemetryService } from "./service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The same error is only sent once per start, so this is a lot for one home. */
-const REPORTS_PER_CONNECTION = 200;
+/** The same error is only sent once per start. Well below the new kinds per day, so one home can't use them up. */
+const REPORTS_PER_CONNECTION = 40;
 const REPORTS_FOR_EVERYONE = 5000;
 /** About one per song. Leaves room for a few games in one home and a very long party. */
 const COUNTS_PER_CONNECTION = 1000;
@@ -28,18 +28,21 @@ async function withinDay(kind: string, headers: Headers | undefined, perConnecti
 export const telemetryRouter = os.router({
   /** Anyone can call this, the game's code is public. The limits keep made-up reports from doing harm. */
   reportError: base
+    .errors({ BAD_REQUEST: { status: 400, message: "Not a released version" } })
     .meta({ rateLimit: { limit: 30, windowMs: 1000 * 60 * 5 } })
     .input(GameErrorSchema)
     .handler(async ({ context, input, errors }) => {
-      if (!(await telemetryService.isReleased(input.version))) return;
+      // Said out loud: someone who pressed "Send report" shouldn't read that it arrived.
+      if (!(await telemetryService.isReleased(input.version))) throw errors.BAD_REQUEST();
 
       const allowed = await withinDay("errors", context.headers, REPORTS_PER_CONNECTION, REPORTS_FOR_EVERYONE);
       if (!allowed) throw errors.RATE_LIMIT_EXCEEDED();
 
-      await telemetryService.recordError({ ...input, source: "game" });
+      const recorded = await telemetryService.recordError({ ...input, source: "game" });
+      if (!recorded) throw errors.RATE_LIMIT_EXCEEDED();
     }),
 
-  /** From the phone app, which is always the version that was deployed with this API. */
+  /** From the phone app, which is the version that was deployed with this API. */
   reportAppError: base
     .meta({ rateLimit: { limit: 30, windowMs: 1000 * 60 * 5 } })
     .input(AppErrorSchema)
@@ -47,6 +50,8 @@ export const telemetryRouter = os.router({
       const allowed = await withinDay("app-errors", context.headers, REPORTS_PER_CONNECTION, REPORTS_FOR_EVERYONE);
       if (!allowed) throw errors.RATE_LIMIT_EXCEEDED();
       const frames = await originalFrames(input.frames);
+      // A tab from before the last deploy. Its errors would look new, or as if a fix hadn't worked.
+      if (!frames) return;
       await telemetryService.recordError({ ...input, frames, source: "app", version: apiVersion });
     }),
 

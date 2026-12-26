@@ -15,6 +15,8 @@ export interface ErrorReport extends ErrorDescription {
   code: string;
   version: string;
   system: string;
+  /** Counted before, this only adds its message. */
+  again?: boolean;
 }
 
 /** Per source, so made-up game reports can't keep errors of the API out. */
@@ -214,22 +216,22 @@ export class TelemetryService {
     });
   }
 
-  /** Counts an error, and opens it again when it was fixed in an earlier version. */
-  async recordError(report: ErrorReport, now = new Date()) {
+  /** Counts an error, and opens it again when it was fixed in an earlier version. False when there's no room today. */
+  async recordError(report: ErrorReport, now = new Date()): Promise<boolean> {
     const key = fingerprint(report);
     const seen = {
       lastSeenAt: now,
       message: sql`CASE WHEN ${errorGroups.message} = '' THEN ${report.message} ELSE ${errorGroups.message} END`,
     };
 
-    await this.db.transaction(async (tx) => {
+    return await this.db.transaction(async (tx) => {
       let [group] = await tx.update(errorGroups).set(seen).where(eq(errorGroups.fingerprint, key)).returning();
       if (!group) {
         const [today] = await tx
           .select({ groups: count() })
           .from(errorGroups)
           .where(and(eq(errorGroups.source, report.source), gte(errorGroups.createdAt, new Date(isoDay(now)))));
-        if ((today?.groups ?? 0) >= MAX_NEW_GROUPS_PER_DAY) return;
+        if ((today?.groups ?? 0) >= MAX_NEW_GROUPS_PER_DAY) return false;
 
         [group] = await tx
           .insert(errorGroups)
@@ -247,7 +249,8 @@ export class TelemetryService {
           .onConflictDoUpdate({ target: errorGroups.fingerprint, set: seen })
           .returning();
       }
-      if (!group) return;
+      if (!group) return false;
+      if (report.again) return true;
 
       await tx
         .insert(errorDailyCounts)
@@ -263,6 +266,7 @@ export class TelemetryService {
           .set({ status: "open", returnedAt: now, notifiedAt: null })
           .where(eq(errorGroups.id, group.id));
       }
+      return true;
     });
   }
 
