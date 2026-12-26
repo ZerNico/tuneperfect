@@ -79,6 +79,15 @@ jobs:
       - name: Build and package
         run: bun run package --arch ${{ matrix.platform.arch }}
 
+      # The way Batocera runs it: without CUPS, and as root.
+      - name: Check that the AppImage starts (ubuntu only)
+        if: matrix.platform.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libgbm1
+          sudo rm /usr/lib/x86_64-linux-gnu/libcups.so.2*
+          xvfb-run -a bun scripts/check-start.ts release/*.AppImage
+          sudo xvfb-run -a "$(which bun)" scripts/check-start.ts release/*.AppImage --no-sandbox
+
       - name: Sign update artifacts
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
