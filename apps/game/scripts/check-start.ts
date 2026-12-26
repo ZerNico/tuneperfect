@@ -17,8 +17,8 @@ if (process.platform !== "linux")
   throw new Error("This would touch the data of an installed game: only run it on Linux.");
 
 const TIMEOUT_MS = 90_000;
-/** On the question every new player gets first, in every language. */
-const FIRST_SCREEN_TEXT = "tuneperfect.org/privacy-policy";
+/** The main menu, or the offer to play offline when the server can't be reached. New players start in English. */
+const FIRST_SCREEN = /Settings|Play Offline/;
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "tp-start-"));
 const port = 9333;
@@ -72,13 +72,13 @@ async function pageText(): Promise<string> {
 
 let text = "";
 const deadline = Date.now() + TIMEOUT_MS;
-while (!state.ended && !text.includes(FIRST_SCREEN_TEXT) && Date.now() < deadline) {
+while (!state.ended && !FIRST_SCREEN.test(text) && Date.now() < deadline) {
   await new Promise((resolve) => setTimeout(resolve, 500));
   // Not listening yet, or still loading.
   text = await pageText().catch(() => text);
 }
 
-const started = text.includes(FIRST_SCREEN_TEXT);
+const started = FIRST_SCREEN.test(text);
 if (started) {
   console.log("The game started and shows its first screen.");
 } else {
