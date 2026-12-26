@@ -5,6 +5,7 @@ import { createSongSearchIndex, updateSongSearchIndex } from "~/hooks/use-song-f
 import { native } from "~/lib/native/client";
 import type { ParseSongsEvent, RescannedSongs } from "~/lib/native/contract";
 import type { SongGroup } from "~/lib/native/types.gen";
+import { report } from "~/lib/report";
 import { applyFolderChanges, uniqueSongs, unpackGroups } from "~/lib/ultrastar/library-changes";
 import { createRescanScheduler } from "~/lib/ultrastar/rescan-scheduler";
 import type { LocalSong } from "~/lib/ultrastar/song";
@@ -100,6 +101,7 @@ function createSongsStore() {
       changed();
     } catch (error) {
       console.error("Failed to update local songs:", error);
+      report("songs.load", error);
     }
   };
 
@@ -145,7 +147,10 @@ function createSongsStore() {
     run: runRescan,
     apply: applyUpdates,
     isPending: (update) => update.rescan?.pending ?? false,
-    onError: (error) => console.error("Failed to rescan local songs:", error),
+    onError: (error) => {
+      console.error("Failed to rescan local songs:", error);
+      report("songs.load", error);
+    },
     interval: RESCAN_INTERVAL_MS,
     retry: RESCAN_RETRY_MS,
     minGap: RESCAN_MIN_GAP_MS,

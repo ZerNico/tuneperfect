@@ -104,6 +104,13 @@ export default function GeneralSettingsScreen() {
       onChange: (value) => edit("visualEffects", value as "full" | "reduced"),
       renderValue: (value) => t(`settings.sections.general.visualEffectsOptions.${value as "full" | "reduced"}`),
     }),
+    select({
+      label: t("settings.sections.general.shareReports"),
+      value: () => (general.shareReports ? "yes" : "no"),
+      options: ["yes", "no"],
+      onChange: (value) => edit("shareReports", value === "yes"),
+      renderValue: (value) => t(`common.${value as "yes" | "no"}`),
+    }),
     {
       type: "slider",
       label: t("settings.sections.general.outputLatency"),

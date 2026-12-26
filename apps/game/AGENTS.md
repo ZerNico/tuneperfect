@@ -75,6 +75,13 @@ Needs Rust and `.env`, on Linux also `libasound2-dev`.
 - A failed update or Tauri move must leave the installed app and the player's data as they were. `updater.test.ts` and `tauri-migration.test.ts` break each step on purpose
 - Updates are verified with minisign and only work in packaged builds that got their endpoint and key at build time
 
+## Error reports
+
+- `report(code, error)` (`~/lib/report`) next to the `console.error` where an error is caught. Codes are in `packages/error-report`, and released ones stay
+- `electron/error-reports.ts` is the only way out: it asks the settings (`shareReports`), cleans the error and sends it without the lobby token. Never send anything about a player from somewhere else
+- Vite's source maps are packaged and only read by the main process, so reports name the original files
+- The crash reporter only writes dumps. One that's left at the next start becomes `game.crashed`, then it's deleted
+
 ## Phones
 
 - The game is the host: `src/stores/webrtc.tsx` handles signaling and connections, `src/lib/webrtc/router.ts` answers calls. How it fits together is in `packages/webrtc/AGENTS.md`

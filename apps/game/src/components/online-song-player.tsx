@@ -4,6 +4,7 @@ import type { SongPlayerRef } from "~/components/song-player";
 import { type ClassValue, cn } from "~/lib/cn";
 import { PlaybackClock } from "~/lib/media/playback-clock";
 import { native } from "~/lib/native/client";
+import { report } from "~/lib/report";
 import { createRefContent } from "~/lib/utils/ref";
 
 interface OnlineSongPlayerProps {
@@ -324,6 +325,7 @@ export default function OnlineSongPlayer(props: OnlineSongPlayerProps) {
     // oxlint-disable-next-line solid/reactivity
     player.onFailure = (code) => {
       console.error(`YouTube playback failed with error ${code}`);
+      report("youtube.play", { name: `YouTubeError ${code}` });
       videoPlayer?.pause();
       props.onError?.();
     };
@@ -352,6 +354,7 @@ export default function OnlineSongPlayer(props: OnlineSongPlayerProps) {
       initialize(audioId, videoId, controller.signal).catch((error: unknown) => {
         if (controller.signal.aborted) return;
         console.error("Failed to initialize YouTube player:", error);
+        report("youtube.play", error);
         // Not half set up: a player that did start goes too.
         destroyPlayers();
         props.onError?.();

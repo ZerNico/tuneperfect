@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import { native } from "~/lib/native/client";
+import { report } from "~/lib/report";
 
 export interface StoreFile<T> {
   filename: string;
@@ -20,6 +21,7 @@ export async function readStoreFile<T extends object>({ filename, schema, defaul
     data = await native.store.read({ file: filename });
   } catch (error) {
     console.error(`Couldn't read ${filename}, changes won't be saved:`, error);
+    report("settings.read", error);
     return null;
   }
 
@@ -44,5 +46,6 @@ export async function saveStoreFile(filename: string, data: Record<string, unkno
     await native.store.write({ file: filename, data });
   } catch (error) {
     console.error(`Couldn't save ${filename}:`, error);
+    report("settings.save", error);
   }
 }

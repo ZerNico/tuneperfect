@@ -11,6 +11,7 @@ import type { MenuItem } from "~/components/menu";
 import Menu from "~/components/menu";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
+import { report } from "~/lib/report";
 import { lobbyStore } from "~/stores/lobby";
 import { settingsStore } from "~/stores/settings";
 
@@ -72,6 +73,7 @@ export default function IndexScreen() {
         return;
       }
       console.warn("Couldn't check the lobby, keeping it:", error);
+      report("lobby.check", error);
       goToLoading();
     }
   };

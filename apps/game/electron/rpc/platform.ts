@@ -5,6 +5,7 @@ import { app, dialog } from "electron";
 
 import type { UpdateInstallEvent } from "../../src/lib/native/contract";
 import { sanitizeFileName } from "../../src/lib/playlists/formats";
+import type { ErrorReports } from "../error-reports";
 import type { SongFolders } from "../song-folders";
 import type { JsonStores } from "../store";
 import { checkForUpdate, installUpdate } from "../updater";
@@ -16,6 +17,7 @@ export interface PlatformDependencies {
   songFolders: SongFolders;
   youtubePlayerUrl: string | null;
   log: (level: "warn" | "error", message: string) => void;
+  reports: ErrorReports;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -36,13 +38,24 @@ const PLAYLIST_FILTERS = {
 const PLAYLIST_MAX_BYTES = 10 * 1024 * 1024;
 
 /** App and OS services: stores, dialogs, the window, updates, the YouTube embed host. */
-export function platformProcedures({ stores, songPaths, songFolders, youtubePlayerUrl, log }: PlatformDependencies) {
+export function platformProcedures({
+  stores,
+  songPaths,
+  songFolders,
+  youtubePlayerUrl,
+  log,
+  reports,
+}: PlatformDependencies) {
   // The one path the renderer may write to: what the user just picked in the save dialog.
   let savePath: string | undefined;
   return {
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
-      write: os.store.write.handler(({ input }) => stores.write(input.file, input.data)),
+      write: os.store.write.handler(({ input }) => {
+        stores.write(input.file, input.data);
+        // The player may just have agreed to share errors.
+        if (input.file === "settings.json") void reports.flush();
+      }),
       writeNow: os.store.writeNow.handler(({ input }) => stores.writeNow(input.file, input.data)),
     },
     dialog: {
@@ -130,6 +143,11 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
         app.quit();
       }),
       log: os.app.log.handler(({ input }) => log(input.level, input.message)),
+    },
+    reports: {
+      add: os.reports.add.handler(({ input }) => reports.report(input)),
+      preview: os.reports.preview.handler(({ input }) => reports.preview(input)),
+      sendByHand: os.reports.sendByHand.handler(({ input }) => reports.sendByHand(input)),
     },
   };
 }

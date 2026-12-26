@@ -1,5 +1,6 @@
 import type { Highscore } from "~/components/highscore-list";
 import type { Difficulty } from "~/lib/game/pitch";
+import { report } from "~/lib/report";
 import { isGuestUser, isLocalUser } from "~/lib/utils/user";
 
 import type { PlayerResult } from "./round-totals";
@@ -100,7 +101,9 @@ async function uploadOnline(storage: ResultStorage, token: string, scores: reado
   const outcomes = await Promise.allSettled(scores.map((score) => storage.upload(token, score, timeout.signal)));
   clearTimeout(timeoutTimer);
   for (const outcome of outcomes) {
-    if (outcome.status === "rejected") console.error("Failed to save an online highscore:", outcome.reason);
+    if (outcome.status !== "rejected") continue;
+    console.error("Failed to save an online highscore:", outcome.reason);
+    report("scores.upload", outcome.reason);
   }
   storage.uploaded();
 }

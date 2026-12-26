@@ -10,6 +10,7 @@ import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
 import { native } from "~/lib/native/client";
 import type { Microphone as Device } from "~/lib/native/types.gen";
+import { report } from "~/lib/report";
 import { notify } from "~/lib/toast";
 import { getColorVar, MIC_COLORS } from "~/lib/utils/color";
 import { type Microphone, settingsStore } from "~/stores/settings";
@@ -35,6 +36,7 @@ export default function MicrophoneScreen() {
   const devices = createMemo(() =>
     native.microphones.list().catch((error: unknown) => {
       console.error("Failed to list microphones:", error);
+      report("microphones.open", error);
       throw error;
     }),
   );

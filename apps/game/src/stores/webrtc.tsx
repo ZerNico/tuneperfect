@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import { orpcClient } from "~/lib/orpc";
 import { phoneMics } from "~/lib/phone-mic";
+import { report } from "~/lib/report";
 import { createHostConnection, type HostConnection } from "~/lib/webrtc/host-connection";
 import { getIceServers } from "~/lib/webrtc/ice-servers";
 
@@ -75,7 +76,10 @@ function createWebRTCStore() {
   const enqueue = (generation: Generation, userId: string, task: () => Promise<void>) => {
     const next = (signalQueues.get(userId) ?? Promise.resolve())
       .then(() => (generation.signal.aborted ? undefined : task()))
-      .catch((error: unknown) => console.error(`[WebRTC] Failed to handle a signal from ${userId}:`, error));
+      .catch((error: unknown) => {
+        console.error(`[WebRTC] Failed to handle a signal from ${userId}:`, error);
+        report("phone.connection", error);
+      });
     signalQueues.set(userId, next);
     void next.finally(() => {
       if (signalQueues.get(userId) === next) signalQueues.delete(userId);
@@ -160,6 +164,7 @@ function createWebRTCStore() {
       await sendToPhone(userId, { type: "answer", sdp: answerSdp, from, to: userId, session });
     } catch (error) {
       console.error(`[WebRTC] Failed to handle offer from ${userId}:`, error);
+      report("phone.connection", error);
       dispose();
     }
   };
@@ -215,6 +220,7 @@ function createWebRTCStore() {
         } catch (error) {
           if (controller.signal.aborted) break;
           console.error("[WebRTC] Signaling subscription error:", error);
+          report("phone.signaling", error);
         }
 
         // A stream that keeps dying right after opening backs off; one that lasted starts over.

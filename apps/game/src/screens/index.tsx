@@ -11,6 +11,8 @@ import Menu from "~/components/menu";
 import { platform } from "~/lib/desktop";
 import { t } from "~/lib/i18n";
 import { native } from "~/lib/native/client";
+import { report } from "~/lib/report";
+import { settingsStore } from "~/stores/settings";
 
 export default function RouteScreen() {
   const navigate = useNavigate();
@@ -36,6 +38,7 @@ export default function RouteScreen() {
       }
     } catch (error) {
       console.error("Failed to get microphone permissions on startup:", error);
+      report("microphones.open", error);
     }
   };
 
@@ -48,12 +51,14 @@ export default function RouteScreen() {
     },
     onError: (error) => {
       console.error(error);
+      report("update.install", error);
     },
   }));
 
   const skipUpdate = async () => {
     await askForMicrophonePermission();
-    if (!left) void navigate({ to: "/create-lobby" });
+    if (left) return;
+    void navigate({ to: settingsStore.general().shareReports === undefined ? "/share-reports" : "/create-lobby" });
   };
 
   const upToDate = createMemo(() => checkUpdateQuery.isSuccess && !checkUpdateQuery.data);

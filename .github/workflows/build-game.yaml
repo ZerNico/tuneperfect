@@ -31,7 +31,6 @@ jobs:
       TUNEPERFECT_VERSION: ${{ inputs.tag }}
       VITE_API_URL: ${{ vars.API_URL }}
       VITE_APP_URL: ${{ vars.APP_URL }}
-      VITE_POSTHOG_TOKEN: ${{ secrets.POSTHOG_TOKEN }}
       # The in-app updater checks this endpoint and verifies downloads against this key, the
       # same minisign key pair the Tauri updater used.
       TUNEPERFECT_UPDATE_ENDPOINT: "https://api.${{ vars.DOMAIN_NAME }}/v1.0/updates/electron/{{target}}/{{arch}}/{{current_version}}"

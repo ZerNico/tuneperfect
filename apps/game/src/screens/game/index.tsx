@@ -17,6 +17,7 @@ import { bottomLyricsPlayer as pickBottomLyricsPlayer } from "~/lib/game/duet";
 import { createGame } from "~/lib/game/game";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
+import { report } from "~/lib/report";
 import { notify } from "~/lib/toast";
 import { isLocalSong, isUsdbSong } from "~/lib/ultrastar/song";
 import { getColorVar } from "~/lib/utils/color";
@@ -113,6 +114,7 @@ export default function GameScreen() {
     // An action: it reads the settings (mic playback) as they are when the round starts.
     untrack(start).catch((error: unknown) => {
       console.error("Failed to start the game:", error);
+      report("round.start", error);
       notify({ message: t("game.microphonesFailed"), intent: "error" });
       // Not the song's fault: no result, so party modes don't drop it as unplayable.
       const id = roundStore.settings()?.queueItemId;
