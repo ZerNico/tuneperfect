@@ -68,10 +68,10 @@ export function TrendChart(props: TrendChartProps) {
     // The last ones would run out of the chart to the right.
     const late = new Date(first.getTime() + (last.getTime() - first.getTime()) * 0.88);
 
-    // Two releases in a row: only the newer one has room for its name.
+    // Two releases in a row or on one day: only the newer one has room for its name. They come oldest first.
     const room = (last.getTime() - first.getTime()) * (props.labels > 4 ? 0.06 : 0.16);
     const named = props.releases.filter(
-      ({ date }) => !props.releases.some((other) => other.date > date && +other.date - +date < room),
+      ({ date }, index) => !props.releases.slice(index + 1).some((newer) => +newer.date - +date < room),
     );
 
     return {

@@ -55,6 +55,8 @@ function isExpected(error: unknown) {
   // Chrome, Safari and Firefox.
   return (
     error instanceof TypeError &&
-    ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."].includes(error.message)
+    ["Failed to fetch", "network error", "Load failed", "NetworkError when attempting to fetch resource."].includes(
+      error.message,
+    )
   );
 }
