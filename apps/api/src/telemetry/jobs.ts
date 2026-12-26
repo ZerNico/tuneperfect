@@ -28,8 +28,11 @@ export async function announceErrors() {
     url: new URL("/admin/errors", env.APP_URL).href,
   });
   const subject = errors.length === 1 ? `Error: ${first.code}` : `${errors.length} new errors`;
-  await Promise.all(emails.map((email) => sendEmail(email, subject, html, text)));
-  // Afterwards: when the mail server is down, the next run tries again.
+  const results = await Promise.allSettled(emails.map((email) => sendEmail(email, subject, html, text)));
+  const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
+  // When the mail server is down, the next run tries again. One bad address mustn't repeat the email for the others.
+  if (failures.length === emails.length) throw failures[0];
+  for (const failure of failures) logger.error(failure, "Failed to email new errors to one admin");
   await telemetryService.markAnnounced(errors.map((error) => error.id));
 }
 

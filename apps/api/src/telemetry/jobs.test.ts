@@ -40,6 +40,17 @@ it("tries again when the mail server is down", async () => {
   expect(remember).not.toHaveBeenCalled();
 });
 
+it("doesn't repeat the email for everyone because of one bad address", async () => {
+  spyOn(telemetryService, "unannouncedErrors").mockResolvedValue([error("a")]);
+  spyOn(telemetryService, "adminEmails").mockResolvedValue(["gone@test.localhost", "admin@test.localhost"]);
+  const remember = spyOn(telemetryService, "markAnnounced").mockResolvedValue();
+  send.mockRejectedValueOnce(new Error("no such mailbox"));
+
+  await announceErrors();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(remember).toHaveBeenCalledWith(["a"]);
+});
+
 it("sends nothing without news or without an admin", async () => {
   const errors = spyOn(telemetryService, "unannouncedErrors").mockResolvedValue([]);
   spyOn(telemetryService, "adminEmails").mockResolvedValue([]);

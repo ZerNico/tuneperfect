@@ -37,6 +37,18 @@ it("keeps the frame when there's no map", async () => {
   expect(await originalFrames([frame("assets/other-a1.js")])).toHaveLength(1);
 });
 
+it("tries again a minute after a failure, not for every frame", async () => {
+  const fetched = spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("restarting"));
+  fetched.mockImplementation((async () => Response.json(map)) as never);
+  const now = spyOn(Date, "now").mockReturnValue(1_000_000);
+  const late = [frame("assets/late-a1.js"), frame("assets/late-a1.js", 21)];
+  expect((await originalFrames(late))[0]!.file).toBe("assets/late-a1.js");
+  expect(fetched).toHaveBeenCalledTimes(1);
+  now.mockReturnValue(1_061_000);
+  expect((await originalFrames(late))[0]!.file).toBe("src/lib/round.ts");
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
 it("never asks for anything but the app's own bundles", async () => {
   const fetched = spyOn(globalThis, "fetch");
   for (const file of ["assets/../secret.js", "https://evil.example/a.js", "assets/a.js?x", "src/a.js", "unknown"]) {

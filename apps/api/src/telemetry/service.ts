@@ -116,7 +116,10 @@ export class TelemetryService {
         .from(dailyCounts)
         .where(and(eq(dailyCounts.event, "game.start"), inRange(from, to)))
         .groupBy(dailyCounts.version, dailyCounts.value),
-      this.db.select({ version: releases.version, createdAt: releases.createdAt }).from(releases),
+      this.db
+        .select({ version: releases.version, createdAt: releases.createdAt })
+        .from(releases)
+        .orderBy(releases.createdAt),
       this.db
         .select({
           new: sql<number>`(count(*) FILTER (WHERE ${errorGroups.returnedAt} IS NULL))::int`,

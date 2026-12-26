@@ -11,7 +11,16 @@ const KEPT = 3;
 const MAX_BYTES = 20_000_000;
 const TIMEOUT_MS = 5000;
 
-const maps = new Map<string, Promise<SourceMap | null>>();
+/** The app may just be restarting. Long enough that one report with many frames asks only once. */
+const RETRY_MS = 60_000;
+
+interface Entry {
+  map: Promise<SourceMap | null>;
+  loadedAt: number;
+  found: boolean;
+}
+
+const maps = new Map<string, Entry>();
 
 async function load(file: string): Promise<SourceMap | null> {
   try {
@@ -27,14 +36,23 @@ async function load(file: string): Promise<SourceMap | null> {
   }
 }
 
+function open(file: string): Entry {
+  const entry: Entry = { map: load(file), loadedAt: Date.now(), found: false };
+  entry.map = entry.map.then((map) => {
+    entry.found = map !== null;
+    return map;
+  });
+  return entry;
+}
+
 function sourceMap(file: string) {
   const known = maps.get(file);
   // Back to the end, so the one that wasn't used for the longest time goes first.
   maps.delete(file);
-  const map = known ?? load(file);
-  maps.set(file, map);
+  const entry = known && (known.found || Date.now() - known.loadedAt < RETRY_MS) ? known : open(file);
+  maps.set(file, entry);
   if (maps.size > KEPT) maps.delete(maps.keys().next().value!);
-  return map;
+  return entry.map;
 }
 
 /** Empty when the map has nothing for a place. */
