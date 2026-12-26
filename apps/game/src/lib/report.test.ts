@@ -35,6 +35,7 @@ it("leaves out what isn't a mistake of the game", () => {
     new DOMException("", "AbortError"),
     new DOMException("", "TimeoutError"),
     new TypeError("Failed to fetch"),
+    new TypeError("network error"),
     new ORPCError("INTERNAL_SERVER_ERROR"),
     new ORPCError("UNAUTHORIZED"),
   ]) {

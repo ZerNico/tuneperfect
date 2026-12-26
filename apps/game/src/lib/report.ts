@@ -39,5 +39,6 @@ export function toCaught(code: GameErrorCode, error: unknown): CaughtError {
 function isExpected(error: unknown) {
   if (error instanceof ORPCError) return error.code !== "NATIVE_ERROR";
   if (error instanceof DOMException) return ["AbortError", "TimeoutError", "NetworkError"].includes(error.name);
-  return error instanceof TypeError && error.message === "Failed to fetch";
+  // The second one is a stream that broke off.
+  return error instanceof TypeError && ["Failed to fetch", "network error"].includes(error.message);
 }
