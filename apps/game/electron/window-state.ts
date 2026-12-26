@@ -7,6 +7,9 @@ import { type BrowserWindow, type Rectangle, screen } from "electron";
 
 const FILE_NAME = "window-state.json";
 
+/** Windows has an invisible border around windows (about 7 px), so one at the edge of the screen starts outside of it. */
+const MAX_BORDER = 10;
+
 export interface WindowState {
   /**
    * In DIPs, from the last time the window was neither maximized nor fullscreen. The position is the whole window's and
@@ -25,7 +28,9 @@ export function loadWindowState(dir: string): WindowState {
       state.bounds &&
       screen.getAllDisplays().some(({ workArea: area }) => {
         const { x, y } = state.bounds as Rectangle;
-        return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
+        return (
+          x >= area.x - MAX_BORDER && x < area.x + area.width && y >= area.y - MAX_BORDER && y < area.y + area.height
+        );
       });
     return { ...state, bounds: visible ? state.bounds : undefined };
   } catch {

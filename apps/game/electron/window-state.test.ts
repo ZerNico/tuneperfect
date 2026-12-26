@@ -32,3 +32,13 @@ it("opens in the same place every time", () => {
   saveWindowState(dir, openWindow(loadWindowState(dir).bounds!));
   expect(loadWindowState(dir).bounds).toEqual(placed);
 });
+
+it.each([
+  ["at the left edge on Windows", { x: -7, y: 0 }, true],
+  ["on a monitor that's gone", { x: -1200, y: 100 }, false],
+  ["below the screen", { x: 100, y: 1200 }, false],
+])("knows a window %s", (_, position, kept) => {
+  const placed = { ...position, width: 960, height: 1000 };
+  saveWindowState(dir, openWindow(placed));
+  expect(loadWindowState(dir).bounds).toEqual(kept ? placed : undefined);
+});
