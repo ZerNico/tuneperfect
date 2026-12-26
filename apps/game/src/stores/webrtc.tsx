@@ -75,6 +75,8 @@ function createWebRTCStore() {
 
   // A phone tries again by itself, so its failures only count once until it gets through.
   const unreachable = new Set<string>();
+  /** Connections that got through at least once. */
+  const reached = new WeakSet<HostConnection>();
   const countConnection = (userId: string, connected: boolean) => {
     if (connected) unreachable.delete(userId);
     else if (unreachable.has(userId)) return;
@@ -115,6 +117,8 @@ function createWebRTCStore() {
     }
 
     if (existing) {
+      // The phone gave up on this attempt and starts over.
+      if (!reached.has(existing)) countConnection(userId, false);
       existing.close();
       deleteConnection(userId);
     }
@@ -124,7 +128,6 @@ function createWebRTCStore() {
     if (generation.signal.aborted) return;
 
     let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    let connected = false;
     const dispose = () => {
       clearTimeout(disconnectTimer);
       // A newer connection from the same user may have replaced this one already.
@@ -145,15 +148,15 @@ function createWebRTCStore() {
         if (state === "failed" || state === "closed") {
           // The next phone's offer fetches TURN credentials again: these may be why it failed.
           if (state === "failed") getIceServers.invalidate();
-          if (state === "failed" && !connected) countConnection(userId, false);
+          if (state === "failed" && !reached.has(connection)) countConnection(userId, false);
           dispose();
         } else if (state === "disconnected") {
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(dispose, DISCONNECT_GRACE_MS);
         } else if (state === "connected") {
           clearTimeout(disconnectTimer);
-          if (!connected) countConnection(userId, true);
-          connected = true;
+          if (!reached.has(connection)) countConnection(userId, true);
+          reached.add(connection);
         }
       },
     });
@@ -178,6 +181,7 @@ function createWebRTCStore() {
     } catch (error) {
       console.error(`[WebRTC] Failed to handle offer from ${userId}:`, error);
       report("phone.connection", error);
+      if (!generation.signal.aborted && !reached.has(connection)) countConnection(userId, false);
       dispose();
     }
   };
