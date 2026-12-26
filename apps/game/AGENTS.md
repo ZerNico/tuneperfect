@@ -20,7 +20,7 @@ bun run native:types               # types.gen.ts, without the dev loop. CI fail
 bun run package:dir                # the packaged app without installers (`package` for installers)
 ```
 
-Needs Rust and `.env`, on Linux also `libasound2-dev`.
+Needs Rust and `.env`, on Linux also `libasound2-dev`, and `libcups2t64` for packaging.
 
 - Development has its own data folder, logs and instance lock (`Tune Perfect Dev`). `TUNEPERFECT_STORE_DIR` points the app at a copy
 - **Launching a packaged build by hand moves the data of a real Tauri install** unless `TUNEPERFECT_STORE_DIR` is set. Also clear `ELECTRON_RUN_AS_NODE`, which editor terminals may export

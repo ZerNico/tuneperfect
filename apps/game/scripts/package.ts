@@ -20,6 +20,7 @@ import { Arch, build, type Configuration, Platform } from "electron-builder";
 
 import { APP_ID, COPYRIGHT, PRODUCT_NAME } from "../electron/identity";
 import packageJson from "../package.json";
+import { buildCupsStandIn } from "./cups-stand-in";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stageDir = path.join(root, ".electron-app");
@@ -177,6 +178,17 @@ const config: Configuration = {
     // Applied here instead of through `electronFuses`, which electron-builder runs after
     // this hook: flipping fuses modifies the binary, so it has to happen before signing.
     await context.packager.addElectronFuses(context, fuses);
+
+    if (context.electronPlatformName === "linux") {
+      // Only the AppImage looks for libraries here. Installed from the deb or rpm, the game uses the real one.
+      const compiler =
+        archName === process.arch ? "cc" : `${archName === "arm64" ? "aarch64" : "x86_64"}-linux-gnu-gcc`;
+      buildCupsStandIn(
+        path.join(context.appOutDir, "tuneperfect"),
+        path.join(context.appOutDir, "usr/lib/libcups.so.2"),
+        compiler,
+      );
+    }
 
     if (context.electronPlatformName === "darwin") {
       const app = path.join(context.appOutDir, `${productName}.app`);
