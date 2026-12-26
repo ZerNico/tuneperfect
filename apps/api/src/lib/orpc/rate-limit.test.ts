@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { getClientIp } from "./rate-limit";
+import { getClientIp, rateLimitSubject } from "./rate-limit";
 
 describe("getClientIp", () => {
   it("uses the right-most x-forwarded-for entry (appended by the trusted proxy)", () => {
@@ -37,5 +37,27 @@ describe("getClientIp", () => {
   it("returns unknown when no forwarding headers are present", () => {
     expect(getClientIp(new Headers())).toBe("unknown");
     expect(getClientIp(undefined)).toBe("unknown");
+  });
+});
+
+describe("rateLimitSubject", () => {
+  it("treats a whole IPv6 network as one connection", () => {
+    const expected = "2001:db8:1:2::/64";
+    for (const ip of ["2001:db8:1:2:3:4:5:6", "2001:0DB8:0001:0002::1", "2001:db8:1:2::"]) {
+      expect(rateLimitSubject(ip)).toBe(expected);
+    }
+    expect(rateLimitSubject("2001:db8:1:3::1")).not.toBe(expected);
+    expect(rateLimitSubject("::1")).toBe("0:0:0:0::/64");
+    expect(rateLimitSubject("fe80::1%en0")).toBe("fe80:0:0:0::/64");
+  });
+
+  it("leaves IPv4 alone, also inside IPv6", () => {
+    expect(rateLimitSubject("203.0.113.7")).toBe("203.0.113.7");
+    expect(rateLimitSubject("::ffff:203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("keeps what isn't an address", () => {
+    expect(rateLimitSubject("unknown")).toBe("unknown");
+    expect(rateLimitSubject("a:b")).toBe("a:b");
   });
 });
