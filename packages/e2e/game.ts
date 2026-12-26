@@ -50,7 +50,7 @@ E
   );
 }
 
-export const test = base.extend<{ game: Page; mode: "online" | "offline" | "playground" | "settings" }>({
+export const test = base.extend<{ game: Page; mode: "online" | "offline" | "playground" | "settings" | "unasked" }>({
   mode: ["online", { option: true }],
   game: async ({ mode }, use, info) => {
     const dir = await mkdtemp(join(process.env.E2E_DIR!, "game-"));
@@ -61,7 +61,7 @@ export const test = base.extend<{ game: Page; mode: "online" | "offline" | "play
     await writeFile(
       join(dir, "settings.json"),
       JSON.stringify({
-        general: { forceOfflineMode: offline, language: "en" },
+        general: { forceOfflineMode: offline, language: "en", ...(mode !== "unasked" && { shareReports: false }) },
         microphones: offline ? [{ kind: "wired", name: "Test input" }] : [],
       }),
     );

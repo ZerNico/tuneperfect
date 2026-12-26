@@ -23,6 +23,11 @@ export const users = p.pgTable(
     email: p.text("email").notNull().unique(),
     emailVerified: p.boolean("email_verified").notNull().default(false),
     image: p.text("image"),
+    /** Set by hand in the database. Never part of an input or of what other people see. */
+    role: p
+      .text("role", { enum: ["user", "admin"] })
+      .notNull()
+      .default("user"),
     lobbyId: p.varchar("lobby_id").references(() => lobbies.id, {
       onDelete: "set null",
       onUpdate: "cascade",
@@ -193,4 +198,76 @@ export const clubInvites = p.pgTable(
     p.primaryKey({ columns: [table.clubId, table.inviteeId] }),
     p.index("club_invites_invitee_id_index").on(table.inviteeId),
   ],
+);
+
+/** Every version this API was deployed as, so every released game. Reports from others are refused. */
+export const releases = p.pgTable("releases", {
+  version: p.text("version").primaryKey(),
+  ...timestampColumns,
+});
+
+/** How often something happened on a day. Grows with the days, not with the players. */
+export const dailyCounts = p.pgTable(
+  "daily_counts",
+  {
+    day: p.date("day").notNull(),
+    event: p.text("event").notNull(),
+    value: p.text("value").notNull(),
+    version: p.text("version").notNull(),
+    count: p.integer("count").notNull(),
+  },
+  (table) => [p.primaryKey({ columns: [table.day, table.event, table.value, table.version] })],
+);
+
+/** GitHub only knows how often a file was downloaded in total: what it said last, to tell what's new. */
+export const downloadTotals = p.pgTable(
+  "download_totals",
+  {
+    version: p.text("version").notNull(),
+    system: p.text("system").notNull(),
+    total: p.integer("total").notNull(),
+  },
+  (table) => [p.primaryKey({ columns: [table.version, table.system] })],
+);
+
+/** One row per kind of error, however often it happens. */
+export const errorGroups = p.pgTable(
+  "error_groups",
+  {
+    id: p.uuid("id").primaryKey().defaultRandom(),
+    fingerprint: p.text("fingerprint").notNull().unique(),
+    source: p.text("source", { enum: ["game", "app", "api"] }).notNull(),
+    code: p.text("code").notNull(),
+    name: p.text("name").notNull(),
+    /** From the first report, or the first one that had a message. */
+    message: p.text("message").notNull(),
+    stack: p.text("stack").notNull(),
+    status: p
+      .text("status", { enum: ["open", "fixed", "ignored"] })
+      .notNull()
+      .default("open"),
+    /** The newest release when it was marked as fixed: only a later one opens it again. */
+    fixedAfter: p.text("fixed_after"),
+    lastSeenAt: p.timestamp("last_seen_at").notNull(),
+    returnedAt: p.timestamp("returned_at"),
+    /** Empty until an email about it went out, and again when it comes back. */
+    notifiedAt: p.timestamp("notified_at"),
+    ...timestampColumns,
+  },
+  (table) => [p.index("error_groups_last_seen_at_index").on(table.lastSeenAt)],
+);
+
+export const errorDailyCounts = p.pgTable(
+  "error_daily_counts",
+  {
+    groupId: p
+      .uuid("group_id")
+      .notNull()
+      .references(() => errorGroups.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    day: p.date("day").notNull(),
+    version: p.text("version").notNull(),
+    system: p.text("system").notNull(),
+    count: p.integer("count").notNull(),
+  },
+  (table) => [p.primaryKey({ columns: [table.groupId, table.day, table.version, table.system] })],
 );

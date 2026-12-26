@@ -2,6 +2,8 @@ import { encodeMicFrames } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { setReportSink } from "~/lib/report";
+
 const [connected, setConnectedSignal] = createSignal<ReadonlySet<string>>(new Set());
 // Signal writes show after a flush; the store reads its own state right away.
 const setConnected = (ids: ReadonlySet<string>) => {
@@ -145,5 +147,39 @@ describe("phoneMics", () => {
     unsubscribe();
     phoneMics.receive("a", data, 130);
     expect(frames).toHaveLength(1);
+  });
+
+  it("counts how each phone did once the song is over", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    const counted: string[] = [];
+    setReportSink({ count: (key) => counted.push(key.join(" ")) });
+    const singers = ["good", "gone", "denied", "silent", "away"].map((userId) => ({ userId, color: "blue" }));
+    for (const id of ["good", "gone", "denied", "silent"]) await watchPhoneMic(id).next();
+    const sing = (id: string) =>
+      phoneMics.receive(id, encodeMicFrames([{ time: 0, hz: 440, level: 0.5 }]), performance.now());
+
+    phoneMics.setSinging(singers, song);
+    phoneMics.sync("denied", "denied");
+    sing("gone");
+    for (let second = 0; second < 5; second++) {
+      sing("good");
+      vi.advanceTimersByTime(900);
+    }
+    expect(counted).toEqual([]);
+    phoneMics.setSinging([], null);
+    expect(counted).toEqual([
+      "phones.microphone worked",
+      "phones.stay worked",
+      "phones.microphone worked",
+      "phones.stay failed",
+      "phones.microphone denied",
+      "phones.microphone failed",
+    ]);
+
+    // Left before the phones had a chance to start.
+    phoneMics.setSinging(singers, song);
+    phoneMics.setSinging([], null);
+    expect(counted).toHaveLength(6);
+    setReportSink({});
   });
 });

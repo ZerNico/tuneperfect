@@ -34,6 +34,12 @@ export default defineConfig({
         }
       : undefined,
   },
+  build: {
+    // Deployed next to the bundles but never loaded by phones: the API reads them to name the original
+    // files and lines in error reports. The function names stay in the bundle, the maps don't have them.
+    sourcemap: "hidden",
+    rolldownOptions: { output: { keepNames: true } },
+  },
   resolve: { alias: { "~": "/src" } },
   // Only scan the app itself: local scratch pages (like the gitignored *.local folders) aren't part of it.
   // ui-sdk's components and the core entries the app imports must share one copy of the core.

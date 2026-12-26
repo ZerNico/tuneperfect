@@ -15,6 +15,7 @@ Route files hold guards, loaders and search validation. Screens read them with `
 - `_auth/`: signed in
 - `_auth/_no-lobby/` and `_auth/_lobby/`: outside or inside a lobby
 - `_auth/_lobby/_connected/`: with a connection to the game
+- `_auth/admin/`: only for users with the role `admin`. The guard just hides it, the API checks every request. Its charts are TanStack Charts through the DOM host (`src/components/admin/chart.tsx`), because the Solid adapter needs Solid 1
 
 ## Data
 
@@ -30,6 +31,11 @@ Route files hold guards, loaders and search validation. Screens read them with `
 - Games of different versions connect. Check `connection.features()` before using something newer, and hide it if it's missing
 - Queue and library state follows the game through `createGameSurface`: it reconnects, pauses in the background and says when an action failed
 - `src/lib/phone-mic.tsx` analyses the microphone on the phone and only sends pitch frames. No audio leaves the phone
+
+## Error reports
+
+- `report(code, error)` (`src/lib/reports.ts`) sends an error if this phone's player agreed, without the session. Codes are in `packages/telemetry`
+- The build is minified but keeps function names. The API turns its places into original files with the source maps deployed next to the bundles (`apps/api/src/telemetry/app-sources.ts`), so keep `sourcemap` on
 
 ## Interface
 

@@ -20,7 +20,7 @@ function PrivacyPolicyComponent() {
       <div class="mb-14 flex flex-col items-start gap-4">
         <Tag>Legal</Tag>
         <h1 class="text-4xl font-bold md:text-6xl">Privacy Policy</h1>
-        <p class="text-white/50">Last updated: May 30th, 2026</p>
+        <p class="text-white/50">Last updated: December 26th, 2026</p>
       </div>
 
       <div class="space-y-12 leading-relaxed text-white/75">
@@ -122,55 +122,18 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics with PostHog (Cookieless)</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics</h2>
           <p>
-            We use PostHog, an open-source product analytics platform, in fully cookieless mode across our website,
-            companion app, and desktop game. PostHog Cloud EU (Frankfurt) is the data processor. We use this data to
-            understand aggregate usage patterns and improve our services.
+            This website has no analytics and no tracking cookies. The desktop game and the companion app can send
+            anonymous error reports, and the game also usage data, but only if you agree. Sections 4b and 4c explain
+            what they contain.
           </p>
-          <div class="mt-4 space-y-2">
-            <p>
-              <strong>What data do we collect?</strong>
-            </p>
-            <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
-              <li>
-                <strong>Pageviews and page transitions:</strong> we count which pages are visited and how visitors move
-                between them.
-              </li>
-              <li>
-                <strong>Aggregate event counts:</strong> we count occurrences of specific actions (such as starting a
-                download) without linking them to an individual.
-              </li>
-              <li>
-                <strong>Unhandled client-side errors:</strong> when the website or app crashes, the error message and
-                stack trace are captured so we can fix bugs.
-              </li>
-              <li>
-                <strong>No cookies, no localStorage, no device fingerprinting.</strong> We do not call PostHog's
-                identify() function, so analytics events are not linked to your user account. Autocapture and session
-                recording are disabled.
-              </li>
-              <li>
-                <strong>Server-side hash for unique counts:</strong> PostHog computes a privacy-preserving hash on its
-                servers from your IP address, user agent, and the hostname. The salt rotates daily and is deleted at day
-                end. The hash cannot be reversed to identify you. Your IP address itself is stripped before storage.
-              </li>
-            </ul>
-          </div>
           <p class="mt-4">
-            <strong>Why do we collect this data?</strong>
-          </p>
-          <ul class="mt-2 list-disc space-y-2 pl-6 marker:text-white/40">
-            <li>To analyze aggregate website traffic to improve our content and offerings.</li>
-            <li>To understand which platforms (e.g., Windows, macOS, Linux) are most popular for downloads.</li>
-            <li>To monitor the performance and stability of our website and apps.</li>
-            <li>To diagnose and fix bugs that occur in the website, companion app, or desktop game.</li>
-          </ul>
-          <p class="mt-4">
-            <strong>Legal basis:</strong> Because no information is stored on or read from your terminal device, Section
-            25(2) No. 2 TDDDG applies and consent is not required. For the processing of the resulting anonymous
-            aggregate data, we rely on our legitimate interest (Art. 6 para. 1 lit. f GDPR) in understanding usage and
-            improving our free open-source service. For more information, please refer to{" "}
+            <strong>Older versions of the game:</strong> Versions of the desktop game before 0.8.0 still use PostHog
+            Cloud EU (Frankfurt) in cookieless mode. They send which screens are opened and unhandled errors with their
+            stack trace. PostHog computes a hash from your IP address and user agent that changes every day, and removes
+            the IP address before storing. Nothing is linked to your account. We rely on our legitimate interest (Art. 6
+            para. 1 lit. f GDPR) in fixing bugs. Updating the game ends this. For more information, please refer to{" "}
             <a
               href="https://posthog.com/privacy"
               target="_blank"
@@ -184,22 +147,81 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4b. Backend Error Tracking</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4b. Error Reports and Usage Data from the Desktop Game</h2>
           <p>
-            We also use PostHog (Cloud EU) to capture unhandled errors that occur in our API server, so we can detect
-            and fix bugs in our backend.
+            From version 0.8.0 on, the game asks you once whether it may share error reports and usage data. It sends
+            nothing before you answer, and nothing if you decline. You can change your answer at any time in the
+            settings under General. The data goes to our own server and is not passed on to anyone.
+          </p>
+          <div class="mt-4 space-y-2">
+            <p>
+              <strong>What does an error report contain?</strong>
+            </p>
+            <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
+              <li>The kind of error and the place in our source code where it happened.</li>
+              <li>The version of the game, your operating system, and the type of processor.</li>
+              <li>
+                No account, no name, no song, no file or folder names, no microphone names, no scores, and no ID that
+                would connect several reports.
+              </li>
+            </ul>
+          </div>
+          <div class="mt-4 space-y-2">
+            <p>
+              <strong>What usage data is there?</strong>
+            </p>
+            <p>
+              Only counts of how often something happened, together with the version of the game. For example how often
+              the game was started and on which operating system, whether songs, microphones, phones and updates worked,
+              and which features and settings are used, like the difficulty, the number of singers or the rough size of
+              the song library. We add these numbers up per day for all players, each on its own. They contain no
+              account, no name, no song and no ID.
+            </p>
+          </div>
+          <p class="mt-4">
+            When the game shows an error screen, you can also send that one report yourself with "Send report". It
+            contains the error message as well. The screen shows you exactly what will be sent.
+          </p>
+          <p class="mt-4">
+            <strong>Storage:</strong> We only count how often an error happens per day. Errors that didn't happen for 90
+            days are deleted. The added up usage numbers are kept. Your IP address is not stored with either. To prevent
+            abuse, we count how many requests come from an IP address and keep that number for up to one day.
+          </p>
+          <p class="mt-4">
+            <strong>Legal basis:</strong> Your consent (Art. 6 para. 1 lit. a GDPR and Section 25(1) TDDDG), which you
+            can withdraw at any time in the settings. For limiting the number of requests, our legitimate interest in
+            the security of our service (Art. 6 para. 1 lit. f GDPR).
+          </p>
+        </section>
+
+        <section>
+          <h2 class="mb-4 text-2xl font-bold text-white">4c. Error Reports from the Companion App</h2>
+          <p>
+            The companion app asks you once in the lobby whether it may share error reports. It sends nothing before you
+            answer, and nothing if you decline. You can change your answer at any time in your profile. Your answer is
+            stored in your browser.
+          </p>
+          <p class="mt-4">
+            A report contains the kind of error, the place in our source code, and whether you use iOS, Android or
+            another system. It is sent without your login. Storage and legal basis are the same as for the desktop game
+            in section 4b.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="mb-4 text-2xl font-bold text-white">4d. Errors on Our Server</h2>
+          <p>
+            When something goes wrong on our API server, we count it so we can find and fix the bug. This happens on our
+            own server.
           </p>
           <div class="mt-4 space-y-2">
             <p>
               <strong>What data do we collect?</strong>
             </p>
             <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
-              <li>Error message, stack trace, request path, and timestamp.</li>
-              <li>
-                If you are signed in at the time of the error, your account ID is attached so we can investigate the
-                specific case. No other personal data (email, password, etc.) is sent.
-              </li>
-              <li>Your IP address is not stored alongside backend errors.</li>
+              <li>The kind of error, the place in our source code, the function that was called, and the day.</li>
+              <li>Neither your account ID nor your IP address is stored with it.</li>
+              <li>Errors that didn't happen for 90 days are deleted.</li>
             </ul>
           </div>
           <p class="mt-4">
@@ -380,11 +402,12 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">12. Cookies</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">12. Cookies and Browser Storage</h2>
           <p>
             We use essential session cookies to maintain your login status and ensure the basic functionality of our
-            service. We do not use any cookies, localStorage, or similar storage for analytics, tracking, or advertising
-            purposes (see Section 4 above).
+            service. The companion app also stores your settings in your browser, such as the language, the microphone
+            timing, and whether you share error reports. We do not use cookies or browser storage to track you or for
+            advertising.
           </p>
         </section>
 

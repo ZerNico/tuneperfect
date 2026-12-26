@@ -17,6 +17,7 @@ import { roundSummary } from "~/lib/queue/summary";
 import { NOT_ALLOWED, OK, STALE, UNAVAILABLE } from "~/lib/remote";
 import { canControl, isMember, lobbyMember } from "~/lib/remote/access";
 import { type Song, voiceCount } from "~/lib/ultrastar/song";
+import { countFeature } from "~/lib/usage";
 import { getVoiceName } from "~/lib/utils/song";
 import { isApiUser } from "~/lib/utils/user";
 import { watchState } from "~/lib/utils/watch-state";
@@ -168,7 +169,9 @@ export function dispatchQueue(userId: string, action: QueueAction): ActResult {
       action.sing,
     );
     if (lineup === false) return STALE;
-    return result(queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode, lineup));
+    const requested = queueStore.request(user.id, user.username ?? t("lobby.unknownPlayer"), entry.ref, mode, lineup);
+    if (requested) countFeature("song-request");
+    return result(requested);
   }
   if (action.type === "withdraw") return result(queueStore.review(action.id, false, userId));
   const next = queueStore.nextNow();

@@ -5,6 +5,7 @@ import * as v from "valibot";
 import { createSongSearchIndex } from "~/hooks/use-song-filter";
 import { native, safe } from "~/lib/native/client";
 import type { UsdbSearchEntry } from "~/lib/native/types.gen";
+import { report } from "~/lib/report";
 import { createPersistentStore } from "~/lib/utils/store";
 
 import {
@@ -186,6 +187,7 @@ function createUsdbStore() {
     } else {
       // Transport error — keep the persisted flag, creds may still be valid.
       console.error("USDB login failed:", error);
+      report("usdb.login", error);
     }
 
     setSessionActive(false);
@@ -257,6 +259,7 @@ function createUsdbStore() {
       return true;
     } catch (error) {
       console.error("Catalog sync error:", error);
+      if (navigator.onLine) report("usdb.sync", error);
       return false;
     } finally {
       if (started === generation) {

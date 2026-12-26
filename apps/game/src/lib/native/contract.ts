@@ -1,6 +1,8 @@
 import { eventIterator, oc, type } from "@orpc/contract";
+import { type CountKey, isCount } from "@tuneperfect/telemetry";
 import * as v from "valibot";
 
+import type { CaughtError } from "./reports";
 import type {
   Microphone,
   ParseEvent,
@@ -33,6 +35,13 @@ const microphoneOptionsSchema = v.object({
   gain: v.number(),
   threshold: v.number(),
   delay: v.number(),
+});
+
+const caughtErrorSchema = v.object({
+  code: v.custom<CaughtError["code"]>((code) => typeof code === "string"),
+  name: v.string(),
+  message: v.string(),
+  stack: v.string(),
 });
 
 /**
@@ -158,6 +167,14 @@ export const contract = {
     /** Quits the app (pending settings are saved first). */
     exit: base,
     log: base.input(v.object({ level: v.picklist(["warn", "error"]), message: v.string() })),
+  },
+  /** Errors and counters for the API. The main process removes everything personal, and asks the settings whether to send them. */
+  reports: {
+    add: base.input(caughtErrorSchema),
+    count: base.input(v.custom<CountKey>((key) => Array.isArray(key) && isCount(String(key[0]), String(key[1])))),
+    /** What `sendByHand` would send. */
+    preview: base.input(caughtErrorSchema).output(type<string>()),
+    sendByHand: base.input(caughtErrorSchema),
   },
 };
 

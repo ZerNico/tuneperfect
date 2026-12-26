@@ -17,8 +17,10 @@ import { bottomLyricsPlayer as pickBottomLyricsPlayer } from "~/lib/game/duet";
 import { createGame } from "~/lib/game/game";
 import { t } from "~/lib/i18n";
 import { phoneMics } from "~/lib/phone-mic";
+import { count, report } from "~/lib/report";
 import { notify } from "~/lib/toast";
 import { isLocalSong, isUsdbSong } from "~/lib/ultrastar/song";
+import { countSong } from "~/lib/usage";
 import { getColorVar } from "~/lib/utils/color";
 import { libraryStore } from "~/stores/library";
 import { queueStore } from "~/stores/queue-state";
@@ -111,8 +113,15 @@ export default function GameScreen() {
     if (!can || starting) return;
     starting = true;
     // An action: it reads the settings (mic playback) as they are when the round starts.
-    untrack(start).catch((error: unknown) => {
+    const begin = async () => {
+      if (!(await start())) return;
+      const round = roundStore.settings();
+      const song = round?.songs[0];
+      if (round && song) countSong(round, song, settingsStore.general());
+    };
+    untrack(begin).catch((error: unknown) => {
       console.error("Failed to start the game:", error);
+      report("round.start", error);
       notify({ message: t("game.microphonesFailed"), intent: "error" });
       // Not the song's fault: no result, so party modes don't drop it as unplayable.
       const id = roundStore.settings()?.queueItemId;
@@ -141,18 +150,36 @@ export default function GameScreen() {
     end();
   };
 
+  let videoFailed = false;
+  const countOutcome = (outcome: "worked" | "failed") => {
+    count(isOnline() ? "songs.online" : "songs.local", outcome);
+    if (localSong()?.videoUrl && outcome === "worked") count("videos.play", videoFailed ? "failed" : "worked");
+  };
+
+  const endSong = (
+    result: Parameters<typeof roundActions.endRound>[0],
+    end: "finished" | "left",
+    endMedley?: boolean,
+  ) =>
+    endOnce(() => {
+      if (started()) {
+        countOutcome("worked");
+        count("round.end", end);
+      }
+      roundActions.endRound(result, endMedley);
+    });
+
   const handleEnded = () => {
     // The last notes are scored once the mics' delay has passed: `finish` resolves with the final
     // result (or nothing once the screen was left).
     void finish().then((final) => {
-      if (final) endOnce(() => roundActions.endRound(final));
+      if (final) endSong(final, "finished");
     });
   };
 
   // From the pause menu: the round ends after the menu's own handling of the press.
-  const handleNext = () => queueMicrotask(() => endOnce(() => roundActions.endRound(result())));
-  const handleExit = () =>
-    queueMicrotask(() => endOnce(() => roundActions.endRound(result(), roundSong()?.mode === "medley")));
+  const handleNext = () => queueMicrotask(() => endSong(result(), "left"));
+  const handleExit = () => queueMicrotask(() => endSong(result(), "left", roundSong()?.mode === "medley"));
 
   const gradient = () => {
     if (isPartyRound()) {
@@ -167,6 +194,7 @@ export default function GameScreen() {
 
   const handleError = () =>
     endOnce(() => {
+      countOutcome("failed");
       notify({ message: t("game.songFailed"), intent: "error" });
       const current = queueStore.state().current;
       if (current && current.id === roundStore.settings()?.queueItemId) {
@@ -222,6 +250,9 @@ export default function GameScreen() {
                         song={localSong()}
                         onEnded={handleEnded}
                         onError={handleError}
+                        onVideoFailed={() => {
+                          videoFailed = true;
+                        }}
                         preferInstrumental={preferInstrumental()}
                         mode="play"
                         useFades={roundSong()?.length !== "full"}

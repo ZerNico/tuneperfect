@@ -1,12 +1,14 @@
 import type { ErrorComponentProps } from "@tanstack/solid-router";
 import { useNavigate } from "@tanstack/solid-router";
-import { createMemo } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 
 import KeyHints from "~/components/key-hints";
 import Layout from "~/components/layout";
 import Menu, { type MenuItem } from "~/components/menu";
 import TitleBar from "~/components/title-bar";
 import { t } from "~/lib/i18n";
+import { native } from "~/lib/native/client";
+import { report, toCaught } from "~/lib/report";
 import { notify } from "~/lib/toast";
 
 function formatErrorMessage(error: unknown): string {
@@ -47,6 +49,34 @@ export function RouteError(props: ErrorComponentProps) {
   const message = createMemo(() => formatErrorMessage(props.error));
   const fullDetails = createMemo(() => buildFullDetails(props.error, message(), props.info?.componentStack));
 
+  const caught = createMemo(() => toCaught("screen.failed", props.error));
+  createEffect(
+    () => props.error,
+    (error) => report("screen.failed", error),
+  );
+
+  // What's on screen is exactly what's sent and copied, without the folders in the original message.
+  const [preview, setPreview] = createSignal<string>();
+  onSettled(() => {
+    void native.reports
+      .preview(caught())
+      .then(setPreview)
+      .catch(() => {});
+  });
+
+  const [sent, setSent] = createSignal<"sending" | "sent">();
+  const sendReport = async () => {
+    if (sent()) return;
+    setSent("sending");
+    try {
+      await native.reports.sendByHand(caught());
+      setSent("sent");
+    } catch {
+      setSent(undefined);
+      notify({ message: t("common.routeError.sendFailed"), intent: "error" });
+    }
+  };
+
   const goHome = () => {
     void navigate({ to: "/home" });
   };
@@ -57,7 +87,7 @@ export function RouteError(props: ErrorComponentProps) {
 
   const copyDetails = async () => {
     try {
-      await navigator.clipboard.writeText(fullDetails());
+      await navigator.clipboard.writeText(preview() ?? fullDetails());
       notify({ message: t("common.routeError.copied"), intent: "success" });
     } catch {
       notify({ message: t("common.routeError.copyFailed"), intent: "error" });
@@ -81,11 +111,18 @@ export function RouteError(props: ErrorComponentProps) {
               spellcheck={false}
               class="styled-scrollbars min-h-[12rem] w-full min-w-0 resize-y rounded-[0.8cqw] bg-black/35 p-3 font-mono text-xs leading-relaxed ring-1 ring-white/10 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-white/30"
               style={{ color: "rgb(244 244 245)" }}
-              value={fullDetails()}
+              value={preview() ?? fullDetails()}
             />
           </div>
         </div>
       ),
+    },
+    {
+      type: "button",
+      label: t(sent() ? `common.routeError.${sent()!}` : "common.routeError.send"),
+      action: () => {
+        void sendReport();
+      },
     },
     {
       type: "button",

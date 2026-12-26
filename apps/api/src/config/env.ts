@@ -77,7 +77,6 @@ const ConfigSchema = v.object({
     v.pipe(v.string(), v.transform(Number), v.number(), v.integer(), v.minValue(7200)),
     "86400",
   ),
-  POSTHOG_TOKEN: v.optional(v.string()),
 });
 
 const result = v.safeParse(ConfigSchema, process.env);

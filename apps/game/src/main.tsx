@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { createRouter, RouterProvider } from "@tanstack/solid-router";
 
 import { RouteError } from "./components/route-error";
-import { native } from "./lib/native/client";
-import { initPostHog } from "./lib/posthog";
+import { native, safe } from "./lib/native/client";
+import { report, setReportSink } from "./lib/report";
 import { roundTransition } from "./lib/round-transition";
 import { forwardConsole } from "./lib/utils/console";
 import { routeTree } from "./routeTree.gen";
@@ -13,6 +13,10 @@ import "./styles.css";
 
 forwardConsole("warn", (message) => native.app.log({ level: "warn", message }));
 forwardConsole("error", (message) => native.app.log({ level: "error", message }));
+setReportSink({
+  report: (error) => safe(native.reports.add(error)),
+  count: (key) => safe(native.reports.count(key)),
+});
 // A promise that fails with nobody waiting on it would otherwise never reach the log file.
 window.addEventListener("unhandledrejection", (event) => {
   // A route's view transition is skipped when the next navigation starts before it ran: nothing went wrong.
@@ -21,10 +25,12 @@ window.addEventListener("unhandledrejection", (event) => {
     return;
   }
   console.error("Unhandled rejection:", event.reason);
+  report("window.error", event.reason);
 });
-
-const posthogToken = import.meta.env.VITE_POSTHOG_TOKEN;
-if (posthogToken) void initPostHog(posthogToken);
+window.addEventListener("error", (event) => {
+  // Without an error it's a notice, like a resize observer that gets another turn.
+  if (event.error) report("window.error", event.error);
+});
 
 export const queryClient = new QueryClient({
   defaultOptions: {

@@ -15,22 +15,24 @@ import { setupJobs } from "./lib/jobs";
 import { logger } from "./lib/logger";
 import { CookiesPlugin } from "./lib/orpc/cookies";
 import { CsrfProtectionPlugin } from "./lib/orpc/csrf-protection";
-import { captureException, posthog } from "./lib/posthog";
 import { connectRedis, redis } from "./lib/redis";
 import { lobbyRouter } from "./lobby/router";
 import { signalingRouter } from "./signaling/router";
+import { captureError, flushErrors } from "./telemetry/capture";
+import { adminRouter, telemetryRouter } from "./telemetry/router";
+import { apiVersion, telemetryService } from "./telemetry/service";
 import { updateRouter } from "./update/router";
 import { userRouter } from "./user/router";
 import { webrtcRouter } from "./webrtc/router";
 
 process.on("unhandledRejection", (reason) => {
   logger.error(reason, "Unhandled promise rejection");
-  captureException(reason, undefined, { kind: "unhandledRejection" });
+  captureError(reason, "unhandledRejection");
 });
 
 process.on("uncaughtException", (error) => {
   logger.error(error, "Uncaught exception");
-  captureException(error, undefined, { kind: "uncaughtException" });
+  captureError(error, "uncaughtException");
 });
 
 const router = {
@@ -42,9 +44,12 @@ const router = {
   update: updateRouter,
   signaling: signalingRouter,
   webrtc: webrtcRouter,
+  telemetry: telemetryRouter,
+  admin: adminRouter,
 };
 
 await runMigrations();
+await telemetryService.addRelease(apiVersion);
 // Not awaited: it keeps trying until Redis is there, and requests are served without it.
 connectRedis().catch((error: unknown) => logger.error(error, "Redis connection gave up"));
 setupJobs();
@@ -152,7 +157,7 @@ const shutdown = async () => {
   // Stop accepting new connections and drain in-flight requests.
   await server.stop();
 
-  await Promise.allSettled([posthog?.shutdown(), flushEmails()]);
+  await Promise.allSettled([flushErrors(), flushEmails()]);
   // Not quit(): that waits for an answer, forever when Redis is gone.
   if (redis.isOpen) redis.destroy();
 

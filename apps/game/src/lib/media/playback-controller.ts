@@ -1,3 +1,4 @@
+import { report } from "~/lib/report";
 import { beatToMs } from "~/lib/ultrastar/bpm";
 import { findSmartPreviewPosition } from "~/lib/ultrastar/preview";
 import type { LocalSong } from "~/lib/ultrastar/song";
@@ -327,6 +328,7 @@ export class PlaybackController {
     const failed = this.audio.getAttribute("src");
     if (!failed || failed !== this.source.audioUrl) return;
     console.error("Failed to play audio:", mediaErrorMessage(this.audio));
+    report("song.play", { name: `MediaError ${this.audio.error?.code ?? 0}` });
     this.events.onError?.();
   }
 
@@ -335,6 +337,7 @@ export class PlaybackController {
     if (!failed || failed !== this.source.videoUrl) return;
     this.loaded = { ...this.loaded, videoFailed: failed };
 
+    report(this.source.audioUrl ? "video.play" : "song.play", { name: `MediaError ${this.video.error?.code ?? 0}` });
     if (this.source.audioUrl) {
       console.warn("Failed to play video:", mediaErrorMessage(this.video));
       this.events.onVideoFailed?.(failed);
@@ -420,6 +423,7 @@ export class PlaybackController {
       if (error instanceof VideoPlayError && this.source.audioUrl && this.source.videoUrl) {
         // Like a broken video file: the song goes on without it.
         console.warn("Failed to play video:", error.cause);
+        report("video.play", error.cause);
         this.loaded = { ...this.loaded, videoFailed: this.source.videoUrl };
         this.events.onVideoFailed?.(this.source.videoUrl);
         this.update();
@@ -428,6 +432,7 @@ export class PlaybackController {
       // The song itself can't play: the round has to know, or it would wait for it forever.
       this.held = true;
       console.error("Failed to start playback:", error);
+      report("song.play", error);
       this.events.onPlayFailed?.(error);
       this.events.onError?.();
     }

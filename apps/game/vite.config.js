@@ -37,5 +37,7 @@ export default defineConfig({
     // Unminified, so errors players send in (the error screen shows the stack) name the real
     // functions and point at readable lines. The game loads from disk, so size barely matters.
     minify: false,
+    // Packaged with the app: error reports name the original files and lines (`electron/source-maps.ts`).
+    sourcemap: "hidden",
   },
 });

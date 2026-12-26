@@ -1,6 +1,8 @@
 import { dynamic, type JSX } from "@solidjs/web";
 import { Link, type LinkProps, useLocation } from "@tanstack/solid-router";
 import { type Component, For } from "solid-js";
+import IconBug from "~icons/ph/bug-fill";
+import IconChart from "~icons/ph/chart-bar-fill";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
 import IconUserCircle from "~icons/ph/user-circle-fill";
 import IconUsersThree from "~icons/ph/users-three-fill";
@@ -25,7 +27,30 @@ export default function NavItems(props: NavItemsProps) {
   const sessionQuery = useSessionQuery();
   const location = useLocation();
 
-  const tabs = (): Tab[] => [
+  const profileTab: Tab = {
+    to: "/edit-profile",
+    label: () => t("nav.profile"),
+    icon: IconUserCircle,
+    matches: (path) => path === "/edit-profile" || path === "/change-password" || path === "/devices",
+  };
+
+  const adminTabs: Tab[] = [
+    {
+      to: "/admin",
+      label: () => t("nav.overview"),
+      icon: IconChart,
+      matches: (path) => path === "/admin" || path === "/admin/",
+    },
+    {
+      to: "/admin/errors",
+      label: () => t("nav.errors"),
+      icon: IconBug,
+      matches: (path) => path.startsWith("/admin/errors"),
+    },
+    profileTab,
+  ];
+
+  const appTabs = (): Tab[] => [
     {
       // The lobby tab leads to joining while you're not in one.
       to: sessionQuery.data?.lobbyId ? "/" : "/join",
@@ -39,13 +64,10 @@ export default function NavItems(props: NavItemsProps) {
       icon: IconUsersThree,
       matches: (path) => path.startsWith("/clubs"),
     },
-    {
-      to: "/edit-profile",
-      label: () => t("nav.profile"),
-      icon: IconUserCircle,
-      matches: (path) => path === "/edit-profile" || path === "/change-password" || path === "/devices",
-    },
+    profileTab,
   ];
+
+  const tabs = () => (location().pathname.startsWith("/admin") ? adminTabs : appTabs());
 
   return (
     <nav class={cn("grid auto-cols-fr grid-flow-col", props.class)}>

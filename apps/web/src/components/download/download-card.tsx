@@ -17,7 +17,6 @@ interface DownloadCardProps {
   recommended?: boolean;
   extension: string;
   url: string;
-  onDownload?: () => void;
 }
 
 export default function DownloadCard(props: DownloadCardProps) {
@@ -54,12 +53,7 @@ export default function DownloadCard(props: DownloadCardProps) {
         </For>
       </div>
 
-      <Button
-        href={props.url}
-        intent={props.recommended ? "gradient-settings" : "primary"}
-        class="mt-auto self-start"
-        onClick={() => props.onDownload?.()}
-      >
+      <Button href={props.url} intent={props.recommended ? "gradient-settings" : "primary"} class="mt-auto self-start">
         <IconDownload />
         Download .{props.extension}
       </Button>

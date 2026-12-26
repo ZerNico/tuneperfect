@@ -5,8 +5,12 @@ import { app, dialog } from "electron";
 
 import type { UpdateInstallEvent } from "../../src/lib/native/contract";
 import { sanitizeFileName } from "../../src/lib/playlists/formats";
+import type { Counts } from "../counts";
+import { clearCrashDumps } from "../crashes";
+import type { ErrorReports } from "../error-reports";
 import type { SongFolders } from "../song-folders";
 import type { JsonStores } from "../store";
+import type { createUpdateOutcome } from "../update-outcome";
 import { checkForUpdate, installUpdate } from "../updater";
 import { os, stream } from "./base";
 
@@ -16,6 +20,9 @@ export interface PlatformDependencies {
   songFolders: SongFolders;
   youtubePlayerUrl: string | null;
   log: (level: "warn" | "error", message: string) => void;
+  reports: ErrorReports;
+  counts: Counts;
+  updateOutcome: ReturnType<typeof createUpdateOutcome>;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -36,13 +43,29 @@ const PLAYLIST_FILTERS = {
 const PLAYLIST_MAX_BYTES = 10 * 1024 * 1024;
 
 /** App and OS services: stores, dialogs, the window, updates, the YouTube embed host. */
-export function platformProcedures({ stores, songPaths, songFolders, youtubePlayerUrl, log }: PlatformDependencies) {
+export function platformProcedures({
+  stores,
+  songPaths,
+  songFolders,
+  youtubePlayerUrl,
+  log,
+  reports,
+  counts,
+  updateOutcome,
+}: PlatformDependencies) {
   // The one path the renderer may write to: what the user just picked in the save dialog.
   let savePath: string | undefined;
+  let updateFailed = false;
   return {
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
-      write: os.store.write.handler(({ input }) => stores.write(input.file, input.data)),
+      write: os.store.write.handler(({ input }) => {
+        stores.write(input.file, input.data);
+        // The player may just have agreed to share errors.
+        if (input.file !== "settings.json") return;
+        void reports.flush();
+        void counts.flush();
+      }),
       writeNow: os.store.writeNow.handler(({ input }) => stores.writeNow(input.file, input.data)),
     },
     dialog: {
@@ -111,13 +134,26 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
         return update ? { version: update.version } : null;
       }),
       install: os.updates.install.handler(() =>
-        stream<UpdateInstallEvent, void>((emit) =>
-          // The restart exits without the normal quit, so the stores are saved before it.
-          installUpdate(
-            (progress) => emit({ type: "progress", ...progress }),
-            () => stores.flush(),
-          ),
-        ),
+        stream<UpdateInstallEvent, void>(async (emit) => {
+          try {
+            // The restart exits without the normal quit, so the stores are saved before it.
+            await installUpdate(
+              (progress) => emit({ type: "progress", ...progress }),
+              async () => {
+                await stores.flush();
+                await counts.flushBeforeQuit();
+                clearCrashDumps();
+              },
+              (version) => updateOutcome.expect(version),
+            );
+          } catch (error) {
+            updateOutcome.forget();
+            // Trying again and again is still one update that didn't work.
+            if (!updateFailed) void counts.count("updates.install", "failed");
+            updateFailed = true;
+            throw error;
+          }
+        }),
       ),
     },
     youtube: {
@@ -130,6 +166,12 @@ export function platformProcedures({ stores, songPaths, songFolders, youtubePlay
         app.quit();
       }),
       log: os.app.log.handler(({ input }) => log(input.level, input.message)),
+    },
+    reports: {
+      count: os.reports.count.handler(({ input }) => counts.count(...input)),
+      add: os.reports.add.handler(({ input }) => reports.report(input)),
+      preview: os.reports.preview.handler(({ input }) => reports.preview(input)),
+      sendByHand: os.reports.sendByHand.handler(({ input }) => reports.sendByHand(input)),
     },
   };
 }

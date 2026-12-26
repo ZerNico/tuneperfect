@@ -1,8 +1,15 @@
 import path from "node:path";
 
+import { type Client, createORPCClient } from "@orpc/client";
+import { RPCLink } from "@orpc/client/fetch";
+import type { GameCounts, GameErrorReport } from "@tuneperfect/telemetry";
 import { app, BrowserWindow, session, shell, webContents } from "electron";
 
+import { caught } from "../src/lib/native/reports";
+import { createCounts } from "./counts";
+import { clearCrashDumps, watchCrashes } from "./crashes";
 import { CONTENT_SECURITY_POLICY } from "./csp";
+import { createErrorReports } from "./error-reports";
 import { PRODUCT_NAME } from "./identity";
 import { createLogger } from "./logger";
 import { attachContextMenu, setApplicationMenu } from "./menu";
@@ -11,9 +18,12 @@ import { handleMediaProtocol } from "./protocols/media";
 import { handleRendererProtocol } from "./protocols/renderer";
 import { APP_ORIGIN, originOf, registerSchemes } from "./protocols/schemes";
 import { createRpcHandler, listenForRpc } from "./rpc";
+import { createSharing } from "./sharing";
 import { SongFolders } from "./song-folders";
+import { createSourceMaps } from "./source-maps";
 import { JsonStores } from "./store";
 import { cleanUpAfterTauri, migrateFromTauri } from "./tauri-migration";
+import { createUpdateOutcome } from "./update-outcome";
 import { loadWindowState, saveWindowState } from "./window-state";
 import { startYoutubeEmbedServer } from "./youtube-embed/server";
 
@@ -36,11 +46,55 @@ app.enableSandbox();
 app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 
 registerSchemes();
+watchCrashes();
 
 const logger = createLogger(app.getPath("logs"));
 
 /** Stores and window state. `TUNEPERFECT_STORE_DIR` points it elsewhere, e.g. at a copy. */
 const dataDir = process.env.TUNEPERFECT_STORE_DIR ?? app.getPath("userData");
+
+const stores = new JsonStores(dataDir);
+
+const api: {
+  telemetry: {
+    reportError: Client<object, GameErrorReport, void, Error>;
+    count: Client<object, GameCounts, void, Error>;
+  };
+} = createORPCClient(
+  new RPCLink({
+    url: new URL("/rpc", process.env.TUNEPERFECT_API_URL || "http://localhost").href,
+    // No lobby token or cookie: a report doesn't say who sent it. The API wants to see an app it knows.
+    headers: { origin: APP_ORIGIN },
+    fetch: (request, init) => fetch(request, { ...init, signal: AbortSignal.timeout(10_000) }),
+  }),
+);
+
+/** Settled once the data directory is complete (see `migrateFromTauri`). */
+let dataIsReady = () => {};
+const dataReady = new Promise<void>((resolve) => {
+  dataIsReady = resolve;
+});
+const sharing = createSharing(stores, dataReady);
+
+const system: GameErrorReport["system"] = `${
+  process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"
+}-${process.arch === "arm64" ? "arm64" : "x64"}`;
+
+const counts = createCounts({
+  version: app.getVersion(),
+  sharing,
+  send: (batch) => api.telemetry.count(batch),
+});
+const updateOutcome = createUpdateOutcome(dataDir);
+
+const reports = createErrorReports({
+  version: app.getVersion(),
+  system,
+  sharing,
+  send: (report) => api.telemetry.reportError(report),
+  sources: createSourceMaps({ assets: path.join(rendererDir, "assets"), "dist-electron": __dirname }),
+  onFirst: () => void counts.count("game.start", "with-error"),
+});
 
 /** `--songpath <dir>` / `-s <dir>`, repeatable, like the Tauri CLI plugin accepted. */
 function songPathArgs(argv: string[]): string[] | null {
@@ -66,6 +120,15 @@ function applyDevelopmentCsp(url: string) {
       responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [CONTENT_SECURITY_POLICY] },
     });
   });
+}
+
+/** Reports a process that died by itself, not one that was closed. */
+function processGone(code: "window.crashed" | "process.crashed", type: string, reason: string) {
+  if (reason === "clean-exit") return;
+  // Helpers are also killed by the system or on the way out. The window never should be.
+  if (reason === "killed" && code === "process.crashed") return;
+  logger.write("ERROR", "tuneperfect", `${type} process is gone: ${reason}`);
+  void reports.report({ code, name: `${type} ${reason}`.replaceAll("-", "_"), message: "", stack: "" });
 }
 
 function createWindow(): BrowserWindow {
@@ -114,6 +177,8 @@ function createWindow(): BrowserWindow {
     if (originOf(url) !== appOrigin) event.preventDefault();
   });
 
+  window.webContents.on("render-process-gone", (_event, { reason }) => processGone("window.crashed", "Window", reason));
+
   void window.loadURL(appUrl);
   return window;
 }
@@ -121,6 +186,12 @@ function createWindow(): BrowserWindow {
 async function start() {
   native.setLogSink((record) => logger.write(record.level, record.target, record.message));
   setApplicationMenu();
+  void counts.count("game.start", "all");
+  void counts.count("game.system", system);
+  const updated = updateOutcome.take(app.getVersion());
+  if (updated) void counts.count("updates.install", updated);
+  if (clearCrashDumps()) void reports.report({ code: "game.crashed", name: "Crash", message: "", stack: "" });
+  app.on("child-process-gone", (_event, { type, reason }) => processGone("process.crashed", type, reason));
 
   // Packaged apps get their icon from the bundle; in development the Dock would show Electron's.
   if (!app.isPackaged && process.platform === "darwin") {
@@ -129,7 +200,7 @@ async function start() {
 
   migrateFromTauri(dataDir, logger);
   cleanUpAfterTauri(logger);
-  const stores = new JsonStores(dataDir);
+  dataIsReady();
   const songPaths = songPathArgs(process.argv);
   const songFolders = await SongFolders.atStartup(stores, songPaths ?? []);
 
@@ -161,6 +232,9 @@ async function start() {
     songFolders,
     youtubePlayerUrl: youtubeEmbed?.playerUrl ?? null,
     log: (level, message) => logger.write(level.toUpperCase(), "webview", message),
+    reports,
+    counts,
+    updateOutcome,
   });
   listenForRpc(rpc, appOrigin, (id) => {
     const contents = webContents.fromId(id);
@@ -185,6 +259,9 @@ async function start() {
       .then(() => stores.flush())
       .catch((error: unknown) => logger.write("ERROR", "tuneperfect", `Failed to save stores: ${String(error)}`))
       .then(() => logger.flush())
+      .then(() => counts.flushBeforeQuit())
+      // What crashed so far was reported while running.
+      .then(() => clearCrashDumps())
       .finally(() => app.quit());
   });
 
@@ -195,7 +272,12 @@ async function start() {
   });
 }
 
-process.on("uncaughtException", (error) => logger.write("ERROR", "tuneperfect", error.stack ?? String(error)));
+for (const event of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(event, (error: unknown) => {
+    logger.write("ERROR", "tuneperfect", error instanceof Error ? (error.stack ?? error.message) : String(error));
+    void reports.report(caught("main.error", error));
+  });
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

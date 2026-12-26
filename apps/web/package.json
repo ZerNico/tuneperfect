@@ -17,7 +17,6 @@
     "@tanstack/solid-start": "2.0.0-rc.12",
     "cn": "catalog:",
     "cva": "catalog:",
-    "posthog-js": "catalog:",
     "solid-js": "catalog:",
     "tailwindcss": "catalog:"
   },

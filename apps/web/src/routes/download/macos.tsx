@@ -5,7 +5,6 @@ import IconCpu from "~icons/ph/cpu-fill";
 import CodeBlock from "~/components/download/code-block";
 import DownloadCard from "~/components/download/download-card";
 import PlatformPage, { InfoPanel, Requirements } from "~/components/download/platform-page";
-import { posthog } from "~/lib/posthog";
 
 export const Route = createFileRoute("/download/macos")({
   component: RouteComponent,
@@ -15,15 +14,6 @@ function RouteComponent() {
   const context = Route.useRouteContext();
   const version = () => context()?.config?.DOWNLOAD_VERSION?.replace(/^v/, "") || "";
   const githubRepo = () => context()?.config?.GITHUB_REPO || "";
-
-  const handleDownload = (architecture: string, extension: string) => {
-    posthog.capture("download_started", {
-      download_os: "macos",
-      download_version: version(),
-      download_architecture: architecture,
-      download_extension: extension,
-    });
-  };
 
   return (
     <PlatformPage
@@ -40,7 +30,6 @@ function RouteComponent() {
           tags={["arm64"]}
           recommended
           extension="dmg"
-          onDownload={() => handleDownload("arm64", "dmg")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_aarch64.dmg`}
         />
         <DownloadCard
@@ -50,7 +39,6 @@ function RouteComponent() {
           description="For older Macs with Intel processors."
           tags={["x86_64"]}
           extension="dmg"
-          onDownload={() => handleDownload("x86_64", "dmg")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_x64.dmg`}
         />
       </div>

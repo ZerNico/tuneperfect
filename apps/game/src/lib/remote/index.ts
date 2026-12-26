@@ -9,6 +9,7 @@ import {
 import { createEffect, createRoot, createSignal, onSettled, runWithOwner, untrack } from "solid-js";
 
 import { type Action, activeActions, cancelRemote, pressRemote, releaseRemote, topLayer } from "~/hooks/navigation";
+import { countFeature } from "~/lib/usage";
 import { watchState } from "~/lib/utils/watch-state";
 
 import { canControl } from "./access";
@@ -222,6 +223,7 @@ export function dispatchRemote(userId: string, action: RemoteAction): ActResult 
     // The screen changed since the phone got its buttons.
     if (!enabled(action.action)) return STALE;
     pressRemote(userId, action.action, action.state ?? "tap");
+    countFeature("phone-remote");
     return OK;
   }
   if ("surface" in action) {

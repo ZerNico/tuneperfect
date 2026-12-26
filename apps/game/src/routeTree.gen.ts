@@ -14,6 +14,7 @@ import { Route as CreateLobbyRouteImport } from './routes/create-lobby'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as LoadingRouteImport } from './routes/loading'
 import { Route as QuitRouteImport } from './routes/quit'
+import { Route as ShareReportsRouteImport } from './routes/share-reports'
 import { Route as GameIndexRouteImport } from './routes/game/index'
 import { Route as GameNextRouteImport } from './routes/game/next'
 import { Route as GameRestartRouteImport } from './routes/game/restart'
@@ -67,6 +68,11 @@ const LoadingRoute = LoadingRouteImport.update({
 const QuitRoute = QuitRouteImport.update({
   id: '/quit',
   path: '/quit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareReportsRoute = ShareReportsRouteImport.update({
+  id: '/share-reports',
+  path: '/share-reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GameIndexRoute = GameIndexRouteImport.update({
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/home': typeof HomeRoute
   '/loading': typeof LoadingRoute
   '/quit': typeof QuitRoute
+  '/share-reports': typeof ShareReportsRoute
   '/game/next': typeof GameNextRoute
   '/game/restart': typeof GameRestartRoute
   '/game/score': typeof GameScoreRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/home': typeof HomeRoute
   '/loading': typeof LoadingRoute
   '/quit': typeof QuitRoute
+  '/share-reports': typeof ShareReportsRoute
   '/game/next': typeof GameNextRoute
   '/game/restart': typeof GameRestartRoute
   '/game/score': typeof GameScoreRoute
@@ -297,6 +305,7 @@ export interface FileRoutesById {
   '/home': typeof HomeRoute
   '/loading': typeof LoadingRoute
   '/quit': typeof QuitRoute
+  '/share-reports': typeof ShareReportsRoute
   '/game/next': typeof GameNextRoute
   '/game/restart': typeof GameRestartRoute
   '/game/score': typeof GameScoreRoute
@@ -335,6 +344,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/loading'
     | '/quit'
+    | '/share-reports'
     | '/game/next'
     | '/game/restart'
     | '/game/score'
@@ -371,6 +381,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/loading'
     | '/quit'
+    | '/share-reports'
     | '/game/next'
     | '/game/restart'
     | '/game/score'
@@ -407,6 +418,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/loading'
     | '/quit'
+    | '/share-reports'
     | '/game/next'
     | '/game/restart'
     | '/game/score'
@@ -444,6 +456,7 @@ export interface RootRouteChildren {
   HomeRoute: typeof HomeRoute
   LoadingRoute: typeof LoadingRoute
   QuitRoute: typeof QuitRoute
+  ShareReportsRoute: typeof ShareReportsRoute
   GameNextRoute: typeof GameNextRoute
   GameRestartRoute: typeof GameRestartRoute
   GameScoreRoute: typeof GameScoreRoute
@@ -510,6 +523,13 @@ declare module '@tanstack/solid-router' {
       path: '/quit'
       fullPath: '/quit'
       preLoaderRoute: typeof QuitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share-reports': {
+      id: '/share-reports'
+      path: '/share-reports'
+      fullPath: '/share-reports'
+      preLoaderRoute: typeof ShareReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/game/': {
@@ -724,6 +744,7 @@ const rootRouteChildren: RootRouteChildren = {
   HomeRoute: HomeRoute,
   LoadingRoute: LoadingRoute,
   QuitRoute: QuitRoute,
+  ShareReportsRoute: ShareReportsRoute,
   GameNextRoute: GameNextRoute,
   GameRestartRoute: GameRestartRoute,
   GameScoreRoute: GameScoreRoute,

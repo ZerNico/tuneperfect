@@ -121,12 +121,41 @@ export function getClientIp(headers?: Headers): string {
   return headers?.get("x-real-ip") ?? "unknown";
 }
 
+/** One key per connection: a home gets a whole IPv6 /64, so its devices could otherwise change address for every request. */
+export function rateLimitSubject(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const address = URL.parse(`http://[${ip.replace(/%.*$/, "")}]/`)?.hostname.slice(1, -1);
+  if (!address) return ip;
+  const mapped = /^::ffff:([\da-f]+):([\da-f]+)$/.exec(address);
+  if (mapped) {
+    const [high, low] = [Number.parseInt(mapped[1]!, 16), Number.parseInt(mapped[2]!, 16)];
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+  const [start = "", end] = address.split("::");
+  const groups = start ? start.split(":") : [];
+  if (end !== undefined) {
+    const rest = end ? end.split(":") : [];
+    groups.push(...Array.from({ length: 8 - groups.length - rest.length }, () => "0"), ...rest);
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+/** Counts one more and says whether that's still within the limit. Unlike `rateLimit`, it's a no without Redis. */
+export async function withinLimit(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const [error, result] = await tryCatch(executeRateLimit(`limit:${key}`, limit, windowMs));
+  if (error) {
+    logger.warn(error, "Limit check failed, refusing");
+    return false;
+  }
+  return result[0] <= limit;
+}
+
 export const rateLimit = init.middleware(async ({ procedure, next, path, errors, context }) => {
   const rateLimitMeta = procedure["~orpc"].meta.rateLimit;
   const windowMs = rateLimitMeta?.windowMs;
   const limit = rateLimitMeta?.limit;
 
-  const ip = getClientIp(context.headers);
+  const ip = rateLimitSubject(getClientIp(context.headers));
   const key = `rate-limit:${path.join(":")}:${ip}`;
 
   const [error, result] = await tryCatch(executeRateLimit(key, limit, windowMs));

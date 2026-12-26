@@ -13,6 +13,7 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as NoAuthRouteImport } from './routes/_no-auth'
 import { Route as AuthLobbyRouteImport } from './routes/_auth/_lobby'
 import { Route as AuthNoLobbyRouteImport } from './routes/_auth/_no-lobby'
+import { Route as AuthAdminRouteImport } from './routes/_auth/admin'
 import { Route as AuthChangePasswordRouteImport } from './routes/_auth/change-password'
 import { Route as AuthCompleteProfileRouteImport } from './routes/_auth/complete-profile'
 import { Route as AuthDevicesRouteImport } from './routes/_auth/devices'
@@ -24,6 +25,8 @@ import { Route as NoAuthSignUpRouteImport } from './routes/_no-auth/sign-up'
 import { Route as NoAuthVerifyEmailRouteImport } from './routes/_no-auth/verify-email'
 import { Route as AuthLobbyIndexRouteImport } from './routes/_auth/_lobby/index'
 import { Route as AuthLobbyConnectedRouteImport } from './routes/_auth/_lobby/_connected'
+import { Route as AuthAdminIndexRouteImport } from './routes/_auth/admin/index'
+import { Route as AuthAdminErrorsRouteImport } from './routes/_auth/admin/errors'
 import { Route as AuthClubsIndexRouteImport } from './routes/_auth/clubs/index'
 import { Route as AuthClubsIdRouteImport } from './routes/_auth/clubs/$id'
 import { Route as AuthLobbyConnectedControllerRouteImport } from './routes/_auth/_lobby/_connected/controller'
@@ -45,6 +48,11 @@ const AuthLobbyRoute = AuthLobbyRouteImport.update({
 } as any)
 const AuthNoLobbyRoute = AuthNoLobbyRouteImport.update({
   id: '/_no-lobby',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthAdminRoute = AuthAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthChangePasswordRoute = AuthChangePasswordRouteImport.update({
@@ -101,6 +109,16 @@ const AuthLobbyConnectedRoute = AuthLobbyConnectedRouteImport.update({
   id: '/_connected',
   getParentRoute: () => AuthLobbyRoute,
 } as any)
+const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthAdminErrorsRoute = AuthAdminErrorsRouteImport.update({
+  id: '/errors',
+  path: '/errors',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
 const AuthClubsIndexRoute = AuthClubsIndexRouteImport.update({
   id: '/clubs/',
   path: '/clubs/',
@@ -135,6 +153,7 @@ const AuthNoLobbyJoinIdRoute = AuthNoLobbyJoinIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthLobbyIndexRoute
+  '/admin': typeof AuthAdminRouteWithChildren
   '/change-password': typeof AuthChangePasswordRoute
   '/complete-profile': typeof AuthCompleteProfileRoute
   '/devices': typeof AuthDevicesRoute
@@ -144,7 +163,9 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof NoAuthSignInRoute
   '/sign-up': typeof NoAuthSignUpRoute
   '/verify-email': typeof NoAuthVerifyEmailRoute
+  '/admin/errors': typeof AuthAdminErrorsRoute
   '/clubs/$id': typeof AuthClubsIdRoute
+  '/admin/': typeof AuthAdminIndexRoute
   '/clubs/': typeof AuthClubsIndexRoute
   '/controller': typeof AuthLobbyConnectedControllerRoute
   '/songs': typeof AuthLobbyConnectedSongsRoute
@@ -162,7 +183,9 @@ export interface FileRoutesByTo {
   '/sign-in': typeof NoAuthSignInRoute
   '/sign-up': typeof NoAuthSignUpRoute
   '/verify-email': typeof NoAuthVerifyEmailRoute
+  '/admin/errors': typeof AuthAdminErrorsRoute
   '/clubs/$id': typeof AuthClubsIdRoute
+  '/admin': typeof AuthAdminIndexRoute
   '/clubs': typeof AuthClubsIndexRoute
   '/controller': typeof AuthLobbyConnectedControllerRoute
   '/songs': typeof AuthLobbyConnectedSongsRoute
@@ -175,6 +198,7 @@ export interface FileRoutesById {
   '/_no-auth': typeof NoAuthRouteWithChildren
   '/_auth/_lobby': typeof AuthLobbyRouteWithChildren
   '/_auth/_no-lobby': typeof AuthNoLobbyRouteWithChildren
+  '/_auth/admin': typeof AuthAdminRouteWithChildren
   '/_auth/change-password': typeof AuthChangePasswordRoute
   '/_auth/complete-profile': typeof AuthCompleteProfileRoute
   '/_auth/devices': typeof AuthDevicesRoute
@@ -185,8 +209,10 @@ export interface FileRoutesById {
   '/_no-auth/sign-up': typeof NoAuthSignUpRoute
   '/_no-auth/verify-email': typeof NoAuthVerifyEmailRoute
   '/_auth/_lobby/_connected': typeof AuthLobbyConnectedRouteWithChildren
+  '/_auth/admin/errors': typeof AuthAdminErrorsRoute
   '/_auth/clubs/$id': typeof AuthClubsIdRoute
   '/_auth/_lobby/': typeof AuthLobbyIndexRoute
+  '/_auth/admin/': typeof AuthAdminIndexRoute
   '/_auth/clubs/': typeof AuthClubsIndexRoute
   '/_auth/_lobby/_connected/controller': typeof AuthLobbyConnectedControllerRoute
   '/_auth/_lobby/_connected/songs': typeof AuthLobbyConnectedSongsRoute
@@ -197,6 +223,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/change-password'
     | '/complete-profile'
     | '/devices'
@@ -206,7 +233,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
+    | '/admin/errors'
     | '/clubs/$id'
+    | '/admin/'
     | '/clubs/'
     | '/controller'
     | '/songs'
@@ -224,7 +253,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/verify-email'
+    | '/admin/errors'
     | '/clubs/$id'
+    | '/admin'
     | '/clubs'
     | '/controller'
     | '/songs'
@@ -236,6 +267,7 @@ export interface FileRouteTypes {
     | '/_no-auth'
     | '/_auth/_lobby'
     | '/_auth/_no-lobby'
+    | '/_auth/admin'
     | '/_auth/change-password'
     | '/_auth/complete-profile'
     | '/_auth/devices'
@@ -246,8 +278,10 @@ export interface FileRouteTypes {
     | '/_no-auth/sign-up'
     | '/_no-auth/verify-email'
     | '/_auth/_lobby/_connected'
+    | '/_auth/admin/errors'
     | '/_auth/clubs/$id'
     | '/_auth/_lobby/'
+    | '/_auth/admin/'
     | '/_auth/clubs/'
     | '/_auth/_lobby/_connected/controller'
     | '/_auth/_lobby/_connected/songs'
@@ -288,6 +322,13 @@ declare module '@tanstack/solid-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthNoLobbyRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/admin': {
+      id: '/_auth/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthAdminRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/change-password': {
@@ -366,6 +407,20 @@ declare module '@tanstack/solid-router' {
       fullPath: '/'
       preLoaderRoute: typeof AuthLobbyConnectedRouteImport
       parentRoute: typeof AuthLobbyRoute
+    }
+    '/_auth/admin/': {
+      id: '/_auth/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AuthAdminIndexRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/errors': {
+      id: '/_auth/admin/errors'
+      path: '/errors'
+      fullPath: '/admin/errors'
+      preLoaderRoute: typeof AuthAdminErrorsRouteImport
+      parentRoute: typeof AuthAdminRoute
     }
     '/_auth/clubs/': {
       id: '/_auth/clubs/'
@@ -453,9 +508,24 @@ const AuthNoLobbyRouteWithChildren = AuthNoLobbyRoute._addFileChildren(
   AuthNoLobbyRouteChildren,
 )
 
+interface AuthAdminRouteChildren {
+  AuthAdminErrorsRoute: typeof AuthAdminErrorsRoute
+  AuthAdminIndexRoute: typeof AuthAdminIndexRoute
+}
+
+const AuthAdminRouteChildren: AuthAdminRouteChildren = {
+  AuthAdminErrorsRoute: AuthAdminErrorsRoute,
+  AuthAdminIndexRoute: AuthAdminIndexRoute,
+}
+
+const AuthAdminRouteWithChildren = AuthAdminRoute._addFileChildren(
+  AuthAdminRouteChildren,
+)
+
 interface AuthRouteChildren {
   AuthLobbyRoute: typeof AuthLobbyRouteWithChildren
   AuthNoLobbyRoute: typeof AuthNoLobbyRouteWithChildren
+  AuthAdminRoute: typeof AuthAdminRouteWithChildren
   AuthChangePasswordRoute: typeof AuthChangePasswordRoute
   AuthCompleteProfileRoute: typeof AuthCompleteProfileRoute
   AuthDevicesRoute: typeof AuthDevicesRoute
@@ -467,6 +537,7 @@ interface AuthRouteChildren {
 const AuthRouteChildren: AuthRouteChildren = {
   AuthLobbyRoute: AuthLobbyRouteWithChildren,
   AuthNoLobbyRoute: AuthNoLobbyRouteWithChildren,
+  AuthAdminRoute: AuthAdminRouteWithChildren,
   AuthChangePasswordRoute: AuthChangePasswordRoute,
   AuthCompleteProfileRoute: AuthCompleteProfileRoute,
   AuthDevicesRoute: AuthDevicesRoute,

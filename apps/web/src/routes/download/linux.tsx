@@ -5,7 +5,6 @@ import IconPackage from "~icons/ph/package-fill";
 import CodeBlock from "~/components/download/code-block";
 import DownloadCard from "~/components/download/download-card";
 import PlatformPage, { InfoPanel, Requirements } from "~/components/download/platform-page";
-import { posthog } from "~/lib/posthog";
 
 export const Route = createFileRoute("/download/linux")({
   component: RouteComponent,
@@ -15,15 +14,6 @@ function RouteComponent() {
   const context = Route.useRouteContext();
   const version = () => context()?.config?.DOWNLOAD_VERSION?.replace(/^v/, "") || "";
   const githubRepo = () => context()?.config?.GITHUB_REPO || "";
-
-  const handleDownload = (architecture: string, extension: string) => {
-    posthog.capture("download_started", {
-      download_os: "linux",
-      download_version: version(),
-      download_architecture: architecture,
-      download_extension: extension,
-    });
-  };
 
   return (
     <PlatformPage
@@ -41,7 +31,6 @@ function RouteComponent() {
           tags={["amd64"]}
           recommended
           extension="AppImage"
-          onDownload={() => handleDownload("amd64", "AppImage")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_amd64.AppImage`}
         />
         <DownloadCard
@@ -51,7 +40,6 @@ function RouteComponent() {
           description="For Debian, Ubuntu, Linux Mint, Pop!_OS and other Debian-based distributions."
           tags={["amd64"]}
           extension="deb"
-          onDownload={() => handleDownload("amd64", "deb")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_amd64.deb`}
         />
         <DownloadCard
@@ -61,7 +49,6 @@ function RouteComponent() {
           description="For Fedora, RHEL, openSUSE and other RPM-based distributions."
           tags={["x86_64"]}
           extension="rpm"
-          onDownload={() => handleDownload("x86_64", "rpm")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect-${version()}-1.x86_64.rpm`}
         />
       </div>

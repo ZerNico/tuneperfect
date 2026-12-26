@@ -1,3 +1,5 @@
+import { report } from "~/lib/report";
+
 /** How long to wait before subscribing again after a stream broke off, growing up to the max. */
 const RETRY_MS = 100;
 const MAX_RETRY_MS = 2000;
@@ -22,6 +24,7 @@ export function subscribeStream<T>(
       } catch (error) {
         if (signal.aborted) return;
         console.warn("A native stream broke off, subscribing again:", error);
+        report("microphones.stream", error);
       }
       await new Promise((resolve) => setTimeout(resolve, retryMs));
       retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);

@@ -1,12 +1,10 @@
-import { HydrationScript, isServer } from "@solidjs/web";
+import { HydrationScript } from "@solidjs/web";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/solid-router";
-import { onSettled } from "solid-js";
 
 import Footer from "~/components/footer";
 import Header from "~/components/header";
 import NotFound from "~/components/not-found";
 import { config, githubUrl } from "~/lib/config";
-import { initPostHog } from "~/lib/posthog";
 
 import styles from "../styles.css?url";
 
@@ -66,16 +64,6 @@ function RootComponent() {
 
   const appUrl = () => context().config.VITE_APP_URL ?? "";
   const github = () => githubUrl(context().config.GITHUB_REPO);
-
-  onSettled(() => {
-    const token = context().config.VITE_POSTHOG_TOKEN;
-
-    if (isServer || !token) {
-      return;
-    }
-
-    initPostHog(token);
-  });
 
   return (
     <html lang="en">

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import { orpcClient } from "~/lib/orpc";
 import { phoneMics } from "~/lib/phone-mic";
+import { count, report } from "~/lib/report";
 import { createHostConnection, type HostConnection } from "~/lib/webrtc/host-connection";
 import { getIceServers } from "~/lib/webrtc/ice-servers";
 
@@ -72,10 +73,23 @@ function createWebRTCStore() {
   const signalQueues = new Map<string, Promise<void>>();
   let abortController: AbortController | null = null;
 
+  /** How each phone did last. It connects again whenever it wakes up, so only a change counts. */
+  const outcomes = new Map<string, "worked" | "failed">();
+  const countConnection = (userId: string, outcome: "worked" | "failed") => {
+    if (outcomes.get(userId) === outcome) return;
+    outcomes.set(userId, outcome);
+    count("phones.connect", outcome);
+  };
+  /** Connections that got through at least once. */
+  const reached = new WeakSet<HostConnection>();
+
   const enqueue = (generation: Generation, userId: string, task: () => Promise<void>) => {
     const next = (signalQueues.get(userId) ?? Promise.resolve())
       .then(() => (generation.signal.aborted ? undefined : task()))
-      .catch((error: unknown) => console.error(`[WebRTC] Failed to handle a signal from ${userId}:`, error));
+      .catch((error: unknown) => {
+        console.error(`[WebRTC] Failed to handle a signal from ${userId}:`, error);
+        report("phone.connection", error);
+      });
     signalQueues.set(userId, next);
     void next.finally(() => {
       if (signalQueues.get(userId) === next) signalQueues.delete(userId);
@@ -102,6 +116,8 @@ function createWebRTCStore() {
     }
 
     if (existing) {
+      // The phone gave up on this attempt and starts over.
+      if (!reached.has(existing)) countConnection(userId, "failed");
       existing.close();
       deleteConnection(userId);
     }
@@ -131,12 +147,15 @@ function createWebRTCStore() {
         if (state === "failed" || state === "closed") {
           // The next phone's offer fetches TURN credentials again: these may be why it failed.
           if (state === "failed") getIceServers.invalidate();
+          if (state === "failed" && !reached.has(connection)) countConnection(userId, "failed");
           dispose();
         } else if (state === "disconnected") {
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(dispose, DISCONNECT_GRACE_MS);
         } else if (state === "connected") {
           clearTimeout(disconnectTimer);
+          countConnection(userId, "worked");
+          reached.add(connection);
         }
       },
     });
@@ -160,6 +179,8 @@ function createWebRTCStore() {
       await sendToPhone(userId, { type: "answer", sdp: answerSdp, from, to: userId, session });
     } catch (error) {
       console.error(`[WebRTC] Failed to handle offer from ${userId}:`, error);
+      report("phone.connection", error);
+      if (!generation.signal.aborted && !reached.has(connection)) countConnection(userId, "failed");
       dispose();
     }
   };
@@ -215,6 +236,7 @@ function createWebRTCStore() {
         } catch (error) {
           if (controller.signal.aborted) break;
           console.error("[WebRTC] Signaling subscription error:", error);
+          report("phone.signaling", error);
         }
 
         // A stream that keeps dying right after opening backs off; one that lasted starts over.

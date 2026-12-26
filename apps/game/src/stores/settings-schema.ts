@@ -53,6 +53,8 @@ export const settingsStoreSchema = v.object({
     singingView: v.fallback(v.picklist(["classic", "scrolling"]), "classic"),
     outputLatency: v.fallback(v.number(), 0),
     visualEffects: v.fallback(v.picklist(["full", "reduced"]), "full"),
+    /** Whether errors may be sent. Missing until the player was asked. The main process reads it, too. */
+    shareReports: v.fallback(v.optional(v.boolean()), undefined),
   }),
   volume: section({
     master: v.fallback(v.number(), 1),

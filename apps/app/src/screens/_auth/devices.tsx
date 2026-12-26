@@ -8,8 +8,9 @@ import PageHeader from "~/components/page-header";
 import { LoadError } from "~/components/query-boundary";
 import IconButton from "~/components/ui/icon-button";
 import { confirm } from "~/lib/dialog";
-import { locale, t } from "~/lib/i18n";
+import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
+import { timeAgo } from "~/lib/time-ago";
 import { notify } from "~/lib/toast";
 import { describeUserAgent } from "~/lib/user-agent";
 
@@ -20,20 +21,6 @@ function deviceName(userAgent: string) {
   const { browser, os } = describeUserAgent(userAgent);
   if (browser && os) return t("devices.browserOn", { browser, os });
   return browser ?? os ?? t("devices.unknown");
-}
-
-function timeAgo(date: Date, now: number) {
-  const seconds = (date.getTime() - now) / 1000;
-  const format = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["day", 86_400],
-    ["hour", 3_600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
-  }
-  return t("devices.justNow");
 }
 
 export default function DevicesScreen() {

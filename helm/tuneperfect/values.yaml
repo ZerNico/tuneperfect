@@ -30,7 +30,6 @@ secrets:
     googleClientSecret: ""
     discordClientId: ""
     discordClientSecret: ""
-    posthogToken: ""
 
 # PostgreSQL: the cluster's shared CloudNativePG cluster (k8s-infra). The chart declares its
 # own database and user there through postgresql-access-operator.
