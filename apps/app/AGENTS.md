@@ -15,7 +15,7 @@ Route files hold guards, loaders and search validation. Screens read them with `
 - `_auth/`: signed in
 - `_auth/_no-lobby/` and `_auth/_lobby/`: outside or inside a lobby
 - `_auth/_lobby/_connected/`: with a connection to the game
-- `_auth/admin/`: only for users with the role `admin`. The guard just hides it, the API checks every request
+- `_auth/admin/`: only for users with the role `admin`. The guard just hides it, the API checks every request. Its charts are TanStack Charts through the DOM host (`src/components/admin/chart.tsx`), because the Solid adapter needs Solid 1
 
 ## Data
 

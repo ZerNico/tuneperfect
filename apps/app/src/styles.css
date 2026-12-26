@@ -266,3 +266,14 @@ body {
   background-color: rgb(16 16 36);
   -webkit-font-smoothing: antialiased;
 }
+
+/* TanStack Charts reads its tooltip's look from these. */
+.chart {
+  --ts-chart-tooltip-background: rgb(13 18 28 / 0.95);
+  --ts-chart-tooltip-color: white;
+  --ts-chart-tooltip-border: 1px solid rgb(255 255 255 / 0.14);
+  --ts-chart-tooltip-border-radius: 10px;
+  --ts-chart-tooltip-padding: 9px 12px;
+  --ts-chart-tooltip-shadow: none;
+  --ts-chart-tooltip-font: 13px / 1.5 var(--font-primary);
+}
