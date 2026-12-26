@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, Errored, Loading, onCleanup, Show } from "solid-js";
 import * as v from "valibot";
+import IconBug from "~icons/ph/bug-bold";
 import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconDevices from "~icons/ph/devices-bold";
 import IconLockKey from "~icons/ph/lock-key-bold";
@@ -210,6 +211,16 @@ export default function EditProfileScreen() {
 
       <section class="mt-6 flex flex-col gap-2">
         <SectionHeading>{t("editProfile.account")}</SectionHeading>
+        <Show when={sessionQuery.data?.role === "admin"}>
+          <Link
+            to="/admin"
+            class="flex min-h-14 items-center gap-3 rounded-[12px] bg-white/7 px-4 font-bold transition-colors hover:bg-white/10"
+          >
+            <IconBug class="text-xl text-white/60" />
+            <span class="grow">{t("editProfile.admin")}</span>
+            <IconCaretRight class="text-white/40" />
+          </Link>
+        </Show>
         <Link
           to="/change-password"
           class="flex min-h-14 items-center gap-3 rounded-[12px] bg-white/7 px-4 font-bold transition-colors hover:bg-white/10"
