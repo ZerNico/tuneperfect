@@ -5,7 +5,7 @@ import path from "node:path";
 
 /**
  * Chromium is linked against CUPS for printing, which the game never does, and doesn't start without it. Systems made
- * for a TV, like Batocera, don't have it, so the AppImage brings a library with the same functions that do nothing.
+ * for a TV, like Batocera, don't have it, so the game brings a library with the same functions that do nothing.
  * The real one would need about 20 more libraries.
  */
 export function buildCupsStandIn(electronBinary: string, outputFile: string, compiler: string) {
