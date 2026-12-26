@@ -163,13 +163,31 @@ const config: Configuration = {
   appImage: { artifactName: `${productName}_${version}_${releaseArch.linux}.AppImage` },
   deb: {
     artifactName: `${productName}_${version}_${releaseArch.linux}.deb`,
-    // cpal records through ALSA.
-    depends: ["libasound2 | libasound2t64"],
+    // What Electron links against, ALSA also for recording. Setting `depends` replaces electron-builder's own list.
+    // The t64 names are the ones since Ubuntu 24.04 and Debian 13.
+    depends: [
+      "libasound2 | libasound2t64",
+      "libatspi2.0-0 | libatspi2.0-0t64",
+      "libcups2 | libcups2t64",
+      "libgbm1",
+      "libgtk-3-0 | libgtk-3-0t64",
+      "libnss3",
+      "xdg-utils",
+    ],
     fpm: replacesTauriPackage,
   },
   rpm: {
     artifactName: `${productName}-${version}-1.${releaseArch.rpm}.rpm`,
-    depends: ["alsa-lib"],
+    // The same by library, since Fedora and openSUSE name the packages differently.
+    depends: [
+      "libasound.so.2()(64bit)",
+      "libatspi.so.0()(64bit)",
+      "libcups.so.2()(64bit)",
+      "libgbm.so.1()(64bit)",
+      "libgtk-3.so.0()(64bit)",
+      "libnss3.so()(64bit)",
+      "xdg-utils",
+    ],
     fpm: replacesTauriPackage,
   },
   publish: null,
