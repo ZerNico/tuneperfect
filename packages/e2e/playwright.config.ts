@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { chromium, defineConfig } from "@playwright/test";
@@ -7,7 +7,9 @@ const { E2E_DIR, E2E_POSTGRES_PORT, E2E_REDIS_PORT } = process.env;
 if (!E2E_DIR || !E2E_POSTGRES_PORT || !E2E_REDIS_PORT) throw new Error("Run bun run test:e2e from the repository root");
 const api = "http://127.0.0.1:42302";
 const phone = "http://127.0.0.1:42301";
-const frontend = { VITE_API_URL: api, VITE_APP_URL: phone, VITE_WEB_URL: phone, VITE_POSTHOG_TOKEN: "" };
+// The API only takes error reports of versions it was deployed as.
+const game = JSON.parse(readFileSync("../../apps/game/package.json", "utf8")) as { version: string };
+const frontend = { VITE_API_URL: api, VITE_APP_URL: phone, VITE_WEB_URL: phone };
 
 export default defineConfig({
   testMatch: "*.spec.ts",
@@ -46,8 +48,7 @@ export default defineConfig({
         GOOGLE_CLIENT_SECRET: "test",
         DISCORD_CLIENT_ID: "test",
         DISCORD_CLIENT_SECRET: "test",
-        VERSION: "0.0.0-test",
-        POSTHOG_TOKEN: "",
+        VERSION: game.version,
         STUN_URL: "",
         TURN_URLS: "",
       },

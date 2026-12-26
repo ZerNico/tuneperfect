@@ -1,51 +1,43 @@
 import { execFileSync } from "node:child_process";
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { solidDiagnostics, test, title } from "./game";
+
+/** Only the Compose service created for this invocation. Authentication still goes through the real API. */
+function sql(input: string, variables: Record<string, string> = {}) {
+  const compose = ["compose", "-f", "compose.yaml", "-p", process.env.E2E_PROJECT!, "exec", "-T", "postgres"];
+  const psql = ["psql", "-U", "postgres", "-d", "tuneperfect_test", "-tA", "-v", "ON_ERROR_STOP=1"];
+  const values = Object.entries(variables).flatMap(([name, value]) => ["-v", `${name}=${value}`]);
+  return execFileSync("docker", [...compose, ...psql, ...values], { input, encoding: "utf8" }).trim();
+}
+
+function addUser(name: string, email: string, role = "user") {
+  sql(
+    `INSERT INTO users (username, email, password, email_verified, role, created_at, updated_at)
+     VALUES (:'name', :'email', :'hash', true, :'role', now(), now())
+     ON CONFLICT (email) DO UPDATE SET lobby_id = NULL, role = :'role';`,
+    { name, email, role, hash: process.env.E2E_PASSWORD_HASH! },
+  );
+}
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/sign-in");
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(process.env.E2E_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
 
 test("sign in, restore the session, join the TV, queue a song and leave", async ({ page, game }) => {
   // Include errors from the old document during reload and subscription teardown on leave.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const diagnostics = solidDiagnostics(page);
-  // Only the Compose service created for this invocation. Authentication still goes through the real API.
   const email = "singer@example.invalid";
-  execFileSync(
-    "docker",
-    [
-      "compose",
-      "-f",
-      "compose.yaml",
-      "-p",
-      process.env.E2E_PROJECT!,
-      "exec",
-      "-T",
-      "postgres",
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "tuneperfect_test",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-v",
-      `hash=${process.env.E2E_PASSWORD_HASH}`,
-      "-v",
-      `email=${email}`,
-    ],
-    {
-      input: `INSERT INTO users (username, email, password, email_verified, created_at, updated_at)
-            VALUES ('Singer', :'email', :'hash', true, now(), now())
-            ON CONFLICT (email) DO UPDATE SET lobby_id = NULL;`,
-    },
-  );
+  addUser("Singer", email);
   const code = game.getByText(/^[A-HJ-NP-Z2-9]{8}$/);
   await expect(code).toBeVisible();
-  await page.goto("/sign-in");
-  await page.locator('input[name="email"]').fill(email);
-  await page.locator('input[name="password"]').fill(process.env.E2E_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn(page, email);
   const lobbyCode = page.getByLabel("Lobby code");
   await expect(lobbyCode).toBeVisible();
   await page.context().clearCookies({ name: "access_token" });
@@ -210,5 +202,44 @@ test.describe("gameplay", () => {
     await expect(game.getByText(title, { exact: true }).first()).toBeVisible();
     await expect(game.getByText(/^100[,.\s]?000$/).first()).toBeVisible();
     await expect(song).toBeVisible();
+  });
+});
+
+test.describe("errors", () => {
+  test.use({ mode: "unasked" });
+  test("an error only reaches the admin once the player agreed", async ({ page, game }) => {
+    const diagnostics = solidDiagnostics(page);
+    const errors = () => sql("SELECT count(*) FROM error_groups WHERE source = 'game'");
+    const agree = game.getByRole("button", { name: "Yes, share", exact: true });
+    await expect(agree).toBeVisible();
+    await game.evaluate(() => {
+      setTimeout(() => {
+        throw new TypeError("song.start is not a function");
+      });
+    });
+    await game.waitForTimeout(1000);
+    expect(errors()).toBe("0");
+
+    await agree.click();
+    await expect.poll(errors).toBe("1");
+
+    const email = "admin@example.invalid";
+    addUser("Admin", email, "admin");
+    await signIn(page, email);
+    await page.getByRole("link", { name: "Profile", exact: true }).first().click();
+    await page.getByRole("link", { name: "Admin", exact: true }).click();
+    const row = page.getByRole("link", { name: /TypeError: song\.start is not a function/ });
+    await row.click();
+    await expect(page.getByText("game, window.error")).toBeVisible();
+    await page.getByRole("button", { name: "Mark as fixed" }).click();
+    await expect(page.getByText("No open errors")).toBeVisible();
+    await page.getByRole("link", { name: "Fixed", exact: true }).click();
+    await expect(row).toBeVisible();
+
+    addUser("Admin", email, "user");
+    await page.reload();
+    await expect(page).not.toHaveURL(/admin/);
+    await expect(page.getByLabel("Lobby code")).toBeVisible();
+    expect(diagnostics).toEqual([]);
   });
 });
