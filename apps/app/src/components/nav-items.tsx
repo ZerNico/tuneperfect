@@ -2,6 +2,7 @@ import { dynamic, type JSX } from "@solidjs/web";
 import { Link, type LinkProps, useLocation } from "@tanstack/solid-router";
 import { type Component, For } from "solid-js";
 import IconBug from "~icons/ph/bug-fill";
+import IconChart from "~icons/ph/chart-bar-fill";
 import IconMicrophone from "~icons/ph/microphone-stage-fill";
 import IconUserCircle from "~icons/ph/user-circle-fill";
 import IconUsersThree from "~icons/ph/users-three-fill";
@@ -34,6 +35,12 @@ export default function NavItems(props: NavItemsProps) {
   };
 
   const adminTabs: Tab[] = [
+    {
+      to: "/admin",
+      label: () => t("nav.overview"),
+      icon: IconChart,
+      matches: (path) => path === "/admin" || path === "/admin/",
+    },
     {
       to: "/admin/errors",
       label: () => t("nav.errors"),
