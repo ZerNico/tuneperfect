@@ -2,7 +2,7 @@
 
 The desktop game: an Electron app with a Solid interface and a Rust addon for microphones, pitch detection and song files.
 
-Set up the repository as described in the [root README](../../README.md), then:
+Set up the repository as described in the [root README](../../README.md#development), then:
 
 ```bash
 bun run tuneperfect dev --filter game --filter api
