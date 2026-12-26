@@ -163,12 +163,11 @@ const config: Configuration = {
   appImage: { artifactName: `${productName}_${version}_${releaseArch.linux}.AppImage` },
   deb: {
     artifactName: `${productName}_${version}_${releaseArch.linux}.deb`,
-    // What Electron links against, ALSA also for recording. Setting `depends` replaces electron-builder's own list.
+    // What Electron links against besides CUPS (see `buildCupsStandIn`), ALSA also for recording. Setting `depends` replaces electron-builder's own list.
     // The t64 names are the ones since Ubuntu 24.04 and Debian 13.
     depends: [
       "libasound2 | libasound2t64",
       "libatspi2.0-0 | libatspi2.0-0t64",
-      "libcups2 | libcups2t64",
       "libgbm1",
       "libgtk-3-0 | libgtk-3-0t64",
       "libnss3",
@@ -182,7 +181,6 @@ const config: Configuration = {
     depends: [
       "libasound.so.2()(64bit)",
       "libatspi.so.0()(64bit)",
-      "libcups.so.2()(64bit)",
       "libgbm.so.1()(64bit)",
       "libgtk-3.so.0()(64bit)",
       "libnss3.so()(64bit)",
@@ -198,12 +196,13 @@ const config: Configuration = {
     await context.packager.addElectronFuses(context, fuses);
 
     if (context.electronPlatformName === "linux") {
-      // Only the AppImage looks for libraries here. Installed from the deb or rpm, the game uses the real one.
+      // Next to the binary, only the game itself finds it. The AppImage's `usr/lib` is also searched by programs the
+      // game starts, and a browser needs the real one.
       const compiler =
         archName === process.arch ? "cc" : `${archName === "arm64" ? "aarch64" : "x86_64"}-linux-gnu-gcc`;
       buildCupsStandIn(
         path.join(context.appOutDir, "tuneperfect"),
-        path.join(context.appOutDir, "usr/lib/libcups.so.2"),
+        path.join(context.appOutDir, "libcups.so.2"),
         compiler,
       );
     }
