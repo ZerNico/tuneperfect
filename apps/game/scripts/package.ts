@@ -20,6 +20,7 @@ import { Arch, build, type Configuration, Platform } from "electron-builder";
 
 import { APP_ID, COPYRIGHT, PRODUCT_NAME } from "../electron/identity";
 import packageJson from "../package.json";
+import { buildCupsStandIn } from "./cups-stand-in";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stageDir = path.join(root, ".electron-app");
@@ -162,13 +163,29 @@ const config: Configuration = {
   appImage: { artifactName: `${productName}_${version}_${releaseArch.linux}.AppImage` },
   deb: {
     artifactName: `${productName}_${version}_${releaseArch.linux}.deb`,
-    // cpal records through ALSA.
-    depends: ["libasound2 | libasound2t64"],
+    // What Electron links against besides CUPS (see `buildCupsStandIn`), ALSA also for recording. Setting `depends` replaces electron-builder's own list.
+    // The t64 names are the ones since Ubuntu 24.04 and Debian 13.
+    depends: [
+      "libasound2 | libasound2t64",
+      "libatspi2.0-0 | libatspi2.0-0t64",
+      "libgbm1",
+      "libgtk-3-0 | libgtk-3-0t64",
+      "libnss3",
+      "xdg-utils",
+    ],
     fpm: replacesTauriPackage,
   },
   rpm: {
     artifactName: `${productName}-${version}-1.${releaseArch.rpm}.rpm`,
-    depends: ["alsa-lib"],
+    // The same by library, since Fedora and openSUSE name the packages differently.
+    depends: [
+      "libasound.so.2()(64bit)",
+      "libatspi.so.0()(64bit)",
+      "libgbm.so.1()(64bit)",
+      "libgtk-3.so.0()(64bit)",
+      "libnss3.so()(64bit)",
+      "xdg-utils",
+    ],
     fpm: replacesTauriPackage,
   },
   publish: null,
@@ -177,6 +194,18 @@ const config: Configuration = {
     // Applied here instead of through `electronFuses`, which electron-builder runs after
     // this hook: flipping fuses modifies the binary, so it has to happen before signing.
     await context.packager.addElectronFuses(context, fuses);
+
+    if (context.electronPlatformName === "linux") {
+      // Next to the binary, only the game itself finds it. The AppImage's `usr/lib` is also searched by programs the
+      // game starts, and a browser needs the real one.
+      const compiler =
+        archName === process.arch ? "cc" : `${archName === "arm64" ? "aarch64" : "x86_64"}-linux-gnu-gcc`;
+      buildCupsStandIn(
+        path.join(context.appOutDir, "tuneperfect"),
+        path.join(context.appOutDir, "libcups.so.2"),
+        compiler,
+      );
+    }
 
     if (context.electronPlatformName === "darwin") {
       const app = path.join(context.appOutDir, `${productName}.app`);

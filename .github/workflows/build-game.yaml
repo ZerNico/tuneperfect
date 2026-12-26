@@ -45,8 +45,8 @@ jobs:
         working-directory: .
         run: |
           sudo apt-get update
-          # ALSA for microphone capture (cpal), rpm to build the .rpm package.
-          sudo apt-get install -y build-essential pkg-config libasound2-dev rpm
+          # ALSA for microphone capture (cpal), rpm to build the .rpm package, CUPS for its stand-in in the AppImage.
+          sudo apt-get install -y build-essential pkg-config libasound2-dev rpm libcups2t64
 
       - name: Install ARM64 build tools (Windows ARM64 only)
         if: matrix.platform.target == 'aarch64-pc-windows-msvc'
@@ -77,6 +77,15 @@ jobs:
 
       - name: Build and package
         run: bun run package --arch ${{ matrix.platform.arch }}
+
+      # The way Batocera runs it: without CUPS, and as root.
+      - name: Check that the AppImage starts (ubuntu only)
+        if: matrix.platform.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libgbm1
+          sudo rm /usr/lib/x86_64-linux-gnu/libcups.so.2*
+          xvfb-run -a bun scripts/check-start.ts release/*.AppImage
+          sudo xvfb-run -a "$(which bun)" scripts/check-start.ts release/*.AppImage --no-sandbox
 
       - name: Sign update artifacts
         env:
