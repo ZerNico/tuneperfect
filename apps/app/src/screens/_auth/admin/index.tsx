@@ -33,11 +33,7 @@ export default function OverviewScreen() {
     const [from, to] = range().split(" ") as [string, string];
     return { from, to };
   };
-  const pick = (from: string, to: string) => {
-    if (!from || !to) return;
-    // Picked the wrong way around: still the days in between.
-    void navigate({ search: from <= to ? { from, to } : { from: to, to: from } });
-  };
+  const pick = (from: string, to: string) => void navigate({ search: { from, to } });
 
   const tab = (active: boolean) =>
     cn(
@@ -84,8 +80,20 @@ export default function OverviewScreen() {
             </p>
           }
         >
-          <DateInput label={t("admin.overview.from")} value={dates().from} onChange={(day) => pick(day, dates().to)} />
-          <DateInput label={t("admin.overview.to")} value={dates().to} onChange={(day) => pick(dates().from, day)} />
+          <DateInput
+            label={t("admin.overview.from")}
+            value={dates().from}
+            min="2026-01-01"
+            max={dates().to}
+            onChange={(day) => pick(day, dates().to)}
+          />
+          <DateInput
+            label={t("admin.overview.to")}
+            value={dates().to}
+            min={dates().from}
+            max={lastDays(1).to}
+            onChange={(day) => pick(dates().from, day)}
+          />
         </Show>
       </div>
       {/* Each range on its own: switching shows the placeholder instead of the old range's numbers. */}
@@ -103,7 +111,7 @@ export default function OverviewScreen() {
   );
 }
 
-function DateInput(props: { label: string; value: string; onChange: (day: string) => void }) {
+function DateInput(props: { label: string; value: string; min: string; max: string; onChange: (day: string) => void }) {
   return (
     <label class="flex items-center gap-2 text-sm text-white/60">
       {props.label}
@@ -111,8 +119,13 @@ function DateInput(props: { label: string; value: string; onChange: (day: string
         type="date"
         class="h-10 rounded-[10px] bg-white/7 px-3 text-white scheme-dark focus-visible:outline-2 focus-visible:outline-white"
         value={props.value}
-        max={lastDays(1).to}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        min={props.min}
+        max={props.max}
+        onChange={(event) => {
+          // Typing passes through other dates, like the year 0202. They wait until they fit.
+          const { value, validity } = event.currentTarget;
+          if (value && validity.valid) props.onChange(value);
+        }}
       />
     </label>
   );

@@ -29,10 +29,15 @@ export default function ErrorsScreen() {
   const status = () => search().status ?? "open";
   const selectedId = () => search().id;
   const errorsQuery = useQuery(() => client.admin.errors.queryOptions());
+  // A link to an error that's gone or has another status shows the list, so it needs its header.
+  const showsError = () =>
+    !errorsQuery.isPending &&
+    !errorsQuery.isLoadingError &&
+    errorsQuery.data.some((error) => error.id === selectedId() && error.status === status());
 
   return (
     <main class="mx-auto flex w-full max-w-6xl grow flex-col px-6 pt-4 pb-8">
-      <div class={cn(selectedId() && "max-lg:hidden")}>
+      <div class={cn(showsError() && "max-lg:hidden")}>
         <PageHeader title={t("admin.errors.title")} />
         <StatusTabs status={status()} />
       </div>
