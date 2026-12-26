@@ -1,6 +1,6 @@
 import { type Client, createORPCClient, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
-import { makePersisted } from "@solid-primitives/storage";
+import { makePersisted, storageSync } from "@solid-primitives/storage";
 import { type AppErrorCode, type AppErrorReport, createReportQueue, describeBundled } from "@tuneperfect/telemetry";
 import { createSignal } from "solid-js";
 import { joinURL } from "ufo";
@@ -8,8 +8,13 @@ import { joinURL } from "ufo";
 import { config } from "./config";
 import { describeUserAgent } from "./user-agent";
 
+const STORAGE_KEY = "share-reports";
+
 /** Whether this phone sends error reports. Null until its player was asked. */
-const [sharing, setSharingSignal] = makePersisted(createSignal<boolean | null>(null), { name: "share-reports" });
+const [sharing, setSharingSignal] = makePersisted(createSignal<boolean | null>(null), {
+  name: STORAGE_KEY,
+  sync: storageSync,
+});
 export { sharing };
 
 /** Its own client: without the session cookie, a report doesn't say who sent it. */
@@ -20,18 +25,27 @@ const api: { telemetry: { reportAppError: Client<object, AppErrorReport, void, E
   }),
 );
 
-/** An answer given just now: the signal only shows it after the update. */
-let answer: boolean | undefined;
+/** Straight from the storage: another tab may have changed the answer. */
+function currentAnswer(): boolean | undefined {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    return typeof stored === "boolean" ? stored : undefined;
+  } catch {
+    // Without storage there's nothing to remember an answer with, so nothing is sent.
+    return undefined;
+  }
+}
+
 const queue = createReportQueue<AppErrorReport>({
-  // Asked each time: the stored answer isn't there yet when this module loads.
-  sharing: () => answer ?? sharing() ?? undefined,
+  sharing: currentAnswer,
   send: (report) => api.telemetry.reportAppError(report),
 });
 
-export function setSharing(next: boolean) {
-  answer = next;
+export async function setSharing(next: boolean) {
   setSharingSignal(next);
-  void queue.flush();
+  // The signal is stored with the next update.
+  await Promise.resolve();
+  await queue.flush();
 }
 
 const seen = new Set<string>();

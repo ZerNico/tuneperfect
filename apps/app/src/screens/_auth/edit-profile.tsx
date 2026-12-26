@@ -212,7 +212,7 @@ export default function EditProfileScreen() {
         <button
           type="button"
           aria-pressed={sharing() ? "true" : "false"}
-          onClick={() => setSharing(!sharing())}
+          onClick={() => void setSharing(!sharing())}
           class="flex min-h-14 cursor-pointer items-center gap-3 rounded-[12px] bg-white/7 px-4 text-start font-bold transition-colors hover:bg-white/10"
         >
           <IconPaperPlane class="text-xl text-white/60" />

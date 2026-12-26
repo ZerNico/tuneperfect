@@ -58,8 +58,8 @@ export function Usage(props: { usage: GameUsage }) {
         />
         <Shares
           title={t("admin.usage.end")}
-          of={t("admin.usage.ofEnded")}
-          total={total("round.end")}
+          of={t("admin.usage.ofSongs")}
+          total={songs()}
           shares={[{ label: t("admin.usage.finished"), count: count("round.end", "finished") }]}
         />
       </div>

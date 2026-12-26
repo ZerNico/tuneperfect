@@ -18,6 +18,7 @@ beforeEach(() => {
   fetched.mockReset().mockImplementation(async () => Response.json({ json: null, meta: [] }));
   vi.stubGlobal("fetch", fetched);
   vi.stubGlobal("navigator", { userAgent: "iPhone" });
+  vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, value),
@@ -34,7 +35,7 @@ it("waits for the answer, then sends without the session", async () => {
   await settled();
   expect(fetched).not.toHaveBeenCalled();
 
-  reports.setSharing(true);
+  await reports.setSharing(true);
   await settled();
   expect(fetched).toHaveBeenCalledTimes(1);
   const [request, init] = fetched.mock.calls[0]!;
@@ -45,7 +46,7 @@ it("waits for the answer, then sends without the session", async () => {
 });
 
 it("remembers the answer the next time", async () => {
-  (await open()).setSharing(true);
+  await (await open()).setSharing(true);
   await settled();
   const reports = await open();
   reports.report("window.error", failure());
@@ -54,8 +55,17 @@ it("remembers the answer the next time", async () => {
   expect(fetched).toHaveBeenCalledTimes(1);
 });
 
+it("notices when another tab turned it off", async () => {
+  const reports = await open();
+  await reports.setSharing(true);
+  stored.set("share-reports", "false");
+  reports.report("window.error", failure());
+  await settled();
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 it("sends nothing after a no", async () => {
-  (await open()).setSharing(false);
+  await (await open()).setSharing(false);
   await settled();
   const reports = await open();
   reports.report("window.error", failure());

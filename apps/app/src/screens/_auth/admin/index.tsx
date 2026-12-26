@@ -129,7 +129,7 @@ function Numbers(props: { from: string; to: string }) {
       <Attention errors={overview().errors} reliability={overview().reliability} />
       {/* On a phone, what needs work comes before how many play. */}
       <div class="flex flex-col gap-3 max-lg:flex-col-reverse">
-        <Trends overview={overview()} from={props.from} />
+        <Trends overview={overview()} from={props.from} to={props.to} />
         <div class="grid items-start gap-3 lg:grid-cols-[2fr_1fr]">
           <ReliabilityTable rows={overview().reliability} />
           <Versions versions={overview().versions} />

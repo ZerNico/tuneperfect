@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { Metric, Overview } from "~/lib/admin";
-import { change, isWeekly, type Point, toPoints } from "~/lib/chart-data";
+import { change, isWeekly, lastDays, type Point, toPoints } from "~/lib/chart-data";
 import { cn } from "~/lib/cn";
 import { t } from "~/lib/i18n";
 
@@ -16,7 +16,7 @@ const smooth = (values: number[]) =>
   values.length < 21 ? values : values.slice(6).map((_, index) => sum(values.slice(index, index + 7)) / 7);
 
 /** The numbers that show whether the game grows. Picking one shows it in the chart. */
-export function Trends(props: { overview: Overview; from: string }) {
+export function Trends(props: { overview: Overview; from: string; to: string }) {
   const [metric, setMetric] = createSignal<Metric>("starts");
   // Read when the chart is made: turning a phone doesn't need another height.
   const isWide = () => window.matchMedia("(min-width: 640px)").matches;
@@ -44,7 +44,9 @@ export function Trends(props: { overview: Overview; from: string }) {
         <For each={METRICS}>
           {(name) => {
             const values = () => props.overview.trends[name];
-            const difference = () => change(sum(values().now), sum(values().before));
+            // Today isn't over: against a whole day it would always look like less.
+            const complete = (days: number[]) => (props.to === lastDays(1).to ? days.slice(0, -1) : days);
+            const difference = () => change(sum(complete(values().now)), sum(complete(values().before)));
             return (
               <button
                 type="button"
