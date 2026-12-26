@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { describeError, describeForPlayer, parseStack } from ".";
+import { describeBundled, describeError, describeForPlayer, parseStack } from ".";
 
 const withStack = (message: string, frames: string[], name = "TypeError") => ({
   name,
@@ -106,6 +106,14 @@ describe("what's sent without asking", () => {
     for (const thrown of ["Waterloo", null, undefined, 5, {}, { stack: 5, name: {} }]) {
       expect(describeError(thrown)).toEqual({ name: "Error", message: "", frames: [] });
     }
+  });
+});
+
+describe("a minified bundle", () => {
+  it("keeps the column to find the original later", () => {
+    const { frames } = describeBundled(withStack("x", ["at a (https://app.example/assets/index-Dg3.js:1:4711)"]));
+    expect(frames).toEqual([{ name: "a", file: "assets/index-Dg3.js", line: 1, column: 4711 }]);
+    expect(describeBundled("Waterloo")).toEqual({ name: "Error", message: "", frames: [] });
   });
 });
 

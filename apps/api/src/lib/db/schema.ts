@@ -236,7 +236,7 @@ export const errorGroups = p.pgTable(
   {
     id: p.uuid("id").primaryKey().defaultRandom(),
     fingerprint: p.text("fingerprint").notNull().unique(),
-    source: p.text("source", { enum: ["game", "api"] }).notNull(),
+    source: p.text("source", { enum: ["game", "app", "api"] }).notNull(),
     code: p.text("code").notNull(),
     name: p.text("name").notNull(),
     /** From the first report, or the first one that had a message. */

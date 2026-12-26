@@ -11,7 +11,7 @@ import type { DownloadTotal } from "./downloads";
 import type { ErrorStatus } from "./models";
 
 export interface ErrorReport extends ErrorDescription {
-  source: "game" | "api";
+  source: "game" | "app" | "api";
   code: string;
   version: string;
   system: string;

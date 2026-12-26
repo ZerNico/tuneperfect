@@ -1,0 +1,60 @@
+import { SourceMap } from "node:module";
+
+import { type BundledFrame, cleanFrame, type ReportFrame } from "@tuneperfect/telemetry";
+
+import { env } from "../config/env";
+
+/** Only our own bundles, and only their names: the address is always the app's. */
+const BUNDLE = /^assets\/([\w-]+\.js)$/;
+/** The app's biggest map is about 5 MB, and errors rarely come from many files at once. */
+const KEPT = 3;
+const MAX_BYTES = 20_000_000;
+const TIMEOUT_MS = 5000;
+
+const maps = new Map<string, Promise<SourceMap | null>>();
+
+async function load(file: string): Promise<SourceMap | null> {
+  try {
+    const response = await fetch(new URL(`/assets/${file}.map`, env.APP_URL), {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    // A file that's gone since the last release is answered with the app's page.
+    if (!response.ok || !response.headers.get("content-type")?.includes("json")) return null;
+    const text = await response.text();
+    return text.length > MAX_BYTES ? null : new SourceMap(JSON.parse(text) as never);
+  } catch {
+    return null;
+  }
+}
+
+function sourceMap(file: string) {
+  const known = maps.get(file);
+  // Back to the end, so the one that wasn't used for the longest time goes first.
+  maps.delete(file);
+  const map = known ?? load(file);
+  maps.set(file, map);
+  if (maps.size > KEPT) maps.delete(maps.keys().next().value!);
+  return map;
+}
+
+/** Empty when the map has nothing for a place. */
+interface Original {
+  originalSource: string;
+  originalLine: number;
+}
+
+/** Turns places in the deployed phone app into the original files and lines. What can't be found stays as it is. */
+export async function originalFrames(frames: readonly BundledFrame[]): Promise<ReportFrame[]> {
+  const originals: ReportFrame[] = [];
+  for (const { column, ...frame } of frames) {
+    const file = BUNDLE.exec(frame.file)?.[1];
+    const map = file ? await sourceMap(file) : null;
+    const entry = map?.findEntry(frame.line - 1, column - 1) as Partial<Original> | undefined;
+    originals.push(
+      entry?.originalSource && entry.originalLine !== undefined
+        ? cleanFrame({ name: frame.name, file: entry.originalSource, line: entry.originalLine + 1, column: 0 })
+        : frame,
+    );
+  }
+  return originals;
+}

@@ -1,3 +1,7 @@
+export { APP_ERROR_CODES, APP_SYSTEMS, type AppErrorCode, type AppErrorReport, type BundledFrame } from "./app";
+import type { BundledFrame } from "./app";
+
+export { createReportQueue, isRefusal } from "./queue";
 export { type CountEvent, type CountKey, COUNTS, type GameCounts, isCount, MAX_COUNT, MAX_COUNTS } from "./counts";
 export { GAME_ERROR_CODES, type GameErrorCode, type GameErrorReport, SYSTEMS } from "./game";
 
@@ -78,7 +82,7 @@ function cleanFile(file: string): string {
   return (SOURCE.exec(path)?.[2] ?? "unknown").slice(0, MAX_FILE);
 }
 
-function cleanFrame(frame: RawFrame): ReportFrame {
+export function cleanFrame(frame: RawFrame): ReportFrame {
   const name = frame.name.replace(/^(async|new) /, "").replace(/ \[as .*\]$/, "");
   return {
     name: /^[\w$.<>#]+$/.test(name) ? name.slice(0, MAX_FUNCTION) : "anonymous",
@@ -103,6 +107,17 @@ export function describeError(error: unknown, resolve: (frame: RawFrame) => RawF
     message: KNOWN_MESSAGES.some((known) => known.test(text)) ? text.slice(0, MAX_MESSAGE) : "",
     frames: typeof stack === "string" ? parseStack(stack).map((frame) => cleanFrame(resolve(frame))) : [],
   } satisfies ErrorDescription;
+}
+
+/** The same with columns, for a minified bundle whose source maps are elsewhere. */
+export function describeBundled(error: unknown): Omit<ErrorDescription, "frames"> & { frames: BundledFrame[] } {
+  const description = describeError(error);
+  const { stack } = errorLike(error);
+  const raw = typeof stack === "string" ? parseStack(stack) : [];
+  return {
+    ...description,
+    frames: description.frames.map((frame, index) => ({ ...frame, column: raw[index]!.column })),
+  };
 }
 
 /** The same with the message, for a report the player reads before sending it. Folders are cut off even here. */

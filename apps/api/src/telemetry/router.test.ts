@@ -72,6 +72,36 @@ describe("reportError", () => {
   });
 });
 
+describe("reportAppError", () => {
+  const appReport = {
+    code: "microphone.start" as const,
+    name: "TypeError",
+    message: "",
+    frames: [{ name: "start", file: "unknown", line: 1, column: 2 }],
+    system: "ios" as const,
+  };
+
+  it("counts an error of the phone app for the deployed version", async () => {
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    await call(telemetryRouter.reportAppError, appReport, { context: context() });
+    expect(record).toHaveBeenCalledWith({
+      ...appReport,
+      frames: [{ name: "start", file: "unknown", line: 1 }],
+      source: "app",
+      version: "0.0.0-test",
+    });
+  });
+
+  it("refuses what the app doesn't send", async () => {
+    for (const wrong of [{ code: "round.start" }, { system: "windows-x64" }, { name: "" }]) {
+      await expectORPCError(
+        call(telemetryRouter.reportAppError, { ...appReport, ...wrong } as never, { context: context() }),
+        "BAD_REQUEST",
+      );
+    }
+  });
+});
+
 describe("count", () => {
   const counts = { version: "0.8.0", counts: [{ event: "songs.local", value: "worked", count: 1 }] };
 

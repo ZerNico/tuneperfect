@@ -4,8 +4,9 @@ import * as v from "valibot";
 import { requireAdmin, requireUser } from "../auth/middleware";
 import { base } from "../base";
 import { getClientIp, rateLimitSubject, withinLimit } from "../lib/orpc/rate-limit";
-import { ErrorStatusSchema, GameCountsSchema, GameErrorSchema, OverviewSchema } from "./models";
-import { telemetryService } from "./service";
+import { originalFrames } from "./app-sources";
+import { AppErrorSchema, ErrorStatusSchema, GameCountsSchema, GameErrorSchema, OverviewSchema } from "./models";
+import { apiVersion, telemetryService } from "./service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The same error is only sent once per start, so this is a lot for one home. */
@@ -36,6 +37,17 @@ export const telemetryRouter = os.router({
       if (!allowed) throw errors.RATE_LIMIT_EXCEEDED();
 
       await telemetryService.recordError({ ...input, source: "game" });
+    }),
+
+  /** From the phone app, which is always the version that was deployed with this API. */
+  reportAppError: base
+    .meta({ rateLimit: { limit: 30, windowMs: 1000 * 60 * 5 } })
+    .input(AppErrorSchema)
+    .handler(async ({ context, input, errors }) => {
+      const allowed = await withinDay("app-errors", context.headers, REPORTS_PER_CONNECTION, REPORTS_FOR_EVERYONE);
+      if (!allowed) throw errors.RATE_LIMIT_EXCEEDED();
+      const frames = await originalFrames(input.frames);
+      await telemetryService.recordError({ ...input, frames, source: "app", version: apiVersion });
     }),
 
   count: base

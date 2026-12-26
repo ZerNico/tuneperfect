@@ -1,4 +1,5 @@
 import {
+  createReportQueue,
   describeError,
   describeForPlayer,
   formatFrame,
@@ -7,9 +8,6 @@ import {
 } from "@tuneperfect/telemetry";
 
 import type { CaughtError } from "../src/lib/native/reports";
-
-/** Kept while the player hasn't answered yet or the game is offline. */
-const MAX_WAITING = 50;
 
 export interface ErrorReportOptions {
   version: string;
@@ -29,35 +27,7 @@ export interface ErrorReportOptions {
  */
 export function createErrorReports({ version, system, sharing, send, sources, onFirst }: ErrorReportOptions) {
   const seen = new Set<string>();
-  let waiting: GameErrorReport[] = [];
-  let sending: Promise<void> | undefined;
-
-  const deliver = async () => {
-    while (waiting.length > 0) {
-      const share = await sharing();
-      if (share === undefined) return;
-      if (!share) {
-        waiting = [];
-        return;
-      }
-      const next = waiting[0]!;
-      try {
-        await send(next);
-      } catch (error) {
-        // The API turned it down: it would again. Without an answer (offline) it waits for the next error.
-        if (!isRefusal(error)) return;
-      }
-      waiting = waiting.filter((report) => report !== next);
-    }
-  };
-
-  /** Sends what's waiting, e.g. once the player has answered. */
-  const flush = () =>
-    (sending ??= deliver()
-      .catch(() => {})
-      .finally(() => {
-        sending = undefined;
-      }));
+  const queue = createReportQueue({ sharing, send });
 
   const prepare = async (error: CaughtError, describe: typeof describeError | typeof describeForPlayer) => ({
     ...describe(error, await sources(error.stack)),
@@ -67,17 +37,17 @@ export function createErrorReports({ version, system, sharing, send, sources, on
   });
 
   return {
-    flush,
+    /** Sends what's waiting, e.g. once the player has answered. */
+    flush: queue.flush,
 
     async report(error: CaughtError): Promise<void> {
       try {
         const report = await prepare(error, describeError);
         const key = JSON.stringify([report.code, report.name, report.message, report.frames[0]]);
-        if (seen.has(key) || waiting.length >= MAX_WAITING) return;
+        if (seen.has(key)) return;
         if (seen.size === 0) onFirst?.();
         seen.add(key);
-        waiting.push(report);
-        await flush();
+        await queue.add(report);
       } catch {
         // An error about an error helps nobody.
       }
@@ -100,9 +70,3 @@ export function createErrorReports({ version, system, sharing, send, sources, on
 }
 
 export type ErrorReports = ReturnType<typeof createErrorReports>;
-
-/** The API answered, and said no. */
-export const isRefusal = (error: unknown) => {
-  const status = (error as { status?: unknown } | null | undefined)?.status;
-  return typeof status === "number" && status >= 400 && status < 500;
-};

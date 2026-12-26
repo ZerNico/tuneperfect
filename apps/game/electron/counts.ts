@@ -1,6 +1,4 @@
-import { type CountKey, type GameCounts, MAX_COUNT, MAX_COUNTS } from "@tuneperfect/telemetry";
-
-import { isRefusal } from "./error-reports";
+import { type CountKey, type GameCounts, isRefusal, MAX_COUNT, MAX_COUNTS } from "@tuneperfect/telemetry";
 
 /** Everything a song counts when it ends goes out in one request. */
 const COLLECT_MS = 10_000;
