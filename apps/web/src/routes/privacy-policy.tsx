@@ -124,8 +124,9 @@ function PrivacyPolicyComponent() {
         <section>
           <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics</h2>
           <p>
-            Our website doesn't track you. There are no analytics on it, no cookies for tracking, and no third-party
-            services that follow you.
+            This website has no analytics and no tracking cookies. The desktop game and the companion app can send
+            anonymous error reports, and the game also usage data, but only if you agree. Sections 4b and 4c explain
+            what they contain.
           </p>
           <p class="mt-4">
             <strong>Older versions of the game:</strong> Versions of the desktop game before 0.8.0 still use PostHog
@@ -401,11 +402,12 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">12. Cookies</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">12. Cookies and Browser Storage</h2>
           <p>
             We use essential session cookies to maintain your login status and ensure the basic functionality of our
-            service. We do not use any cookies, localStorage, or similar storage for analytics, tracking, or advertising
-            purposes (see Section 4 above).
+            service. The companion app also stores your settings in your browser, such as the language, the microphone
+            timing, and whether you share error reports. We do not use cookies or browser storage to track you or for
+            advertising.
           </p>
         </section>
 
