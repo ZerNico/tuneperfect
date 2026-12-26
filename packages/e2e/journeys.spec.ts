@@ -228,6 +228,16 @@ test.describe("errors", () => {
     await signIn(page, email);
     await page.getByRole("link", { name: "Profile", exact: true }).first().click();
     await page.getByRole("link", { name: "Admin", exact: true }).click();
+    // The numbers follow about ten seconds after the answer.
+    await expect
+      .poll(() => sql("SELECT value, count FROM daily_counts WHERE event = 'game.start' ORDER BY value"), {
+        timeout: 20_000,
+      })
+      .toBe("all|1\nwith-error|1");
+    await page.reload();
+    await expect(page.getByText("New errors: 1")).toBeVisible();
+    await expect(page.getByRole("row", { name: /^\d+\.\d+\.\d+ 1 1/ })).toBeVisible();
+    await page.getByRole("link", { name: "Errors", exact: true }).first().click();
     const row = page.getByRole("link", { name: /TypeError: song\.start is not a function/ });
     await row.click();
     await expect(page.getByText("game, window.error")).toBeVisible();
