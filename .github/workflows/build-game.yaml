@@ -45,8 +45,8 @@ jobs:
         working-directory: .
         run: |
           sudo apt-get update
-          # ALSA for microphone capture (cpal), rpm to build the .rpm package.
-          sudo apt-get install -y build-essential pkg-config libasound2-dev rpm
+          # ALSA for microphone capture (cpal), rpm to build the .rpm package, CUPS for its stand-in in the AppImage.
+          sudo apt-get install -y build-essential pkg-config libasound2-dev rpm libcups2t64
 
       - name: Install ARM64 build tools (Windows ARM64 only)
         if: matrix.platform.target == 'aarch64-pc-windows-msvc'
