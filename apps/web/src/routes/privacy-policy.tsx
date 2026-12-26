@@ -211,8 +211,10 @@ function PrivacyPolicyComponent() {
             </p>
             <p>
               Only counts of how often something happened, together with the version of the game. For example how often
-              the game was started, or whether songs, microphones, phones and updates worked. We add these numbers up
-              per day for all players. They contain no account, no name, no song and no ID.
+              the game was started and on which operating system, whether songs, microphones, phones and updates worked,
+              and which features and settings are used, like the difficulty, the number of singers or the rough size of
+              the song library. We add these numbers up per day for all players, each on its own. They contain no
+              account, no name, no song and no ID.
             </p>
           </div>
           <p class="mt-4">
