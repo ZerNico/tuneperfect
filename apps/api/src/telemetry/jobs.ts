@@ -1,0 +1,52 @@
+import { renderErrorDigest } from "@tuneperfect/email";
+import { Cron } from "croner";
+
+import { env } from "../config/env";
+import { sendEmail } from "../lib/email";
+import { logger } from "../lib/logger";
+import { telemetryService } from "./service";
+
+/** More than this in one email helps nobody, the page has them all. */
+const LISTED = 10;
+
+/** One email with everything new or back since the last one. */
+export async function announceErrors() {
+  const errors = await telemetryService.unannouncedErrors();
+  if (errors.length === 0) return;
+  const emails = await telemetryService.adminEmails();
+  if (emails.length === 0) return;
+
+  const first = errors[0]!;
+  const { html, text } = await renderErrorDigest({
+    errors: errors.slice(0, LISTED).map((error) => ({
+      code: error.code,
+      title: error.message || error.name,
+      returned: error.returnedAt !== null,
+    })),
+    more: Math.max(0, errors.length - LISTED),
+    url: new URL("/admin/errors", env.APP_URL).href,
+  });
+  const subject = errors.length === 1 ? `Error: ${first.code}` : `${errors.length} new errors`;
+  await Promise.all(emails.map((email) => sendEmail(email, subject, html, text)));
+  // Afterwards: when the mail server is down, the next run tries again.
+  await telemetryService.markAnnounced(errors.map((error) => error.id));
+}
+
+export function setupTelemetryJobs() {
+  // `protect`: a slow mail server mustn't make the next run send the same errors again.
+  const announce = new Cron("*/15 * * * *", { protect: true }, async () => {
+    try {
+      await announceErrors();
+    } catch (error) {
+      logger.error(error, "Failed to email new errors");
+    }
+  });
+  const cleanUp = new Cron("30 3 * * *", async () => {
+    try {
+      logger.info(`Deleted ${await telemetryService.deleteOldErrors()} old errors`);
+    } catch (error) {
+      logger.error(error, "Failed to delete old errors");
+    }
+  });
+  logger.info(`Error jobs scheduled: ${String(announce.nextRun())}, ${String(cleanUp.nextRun())}`);
+}

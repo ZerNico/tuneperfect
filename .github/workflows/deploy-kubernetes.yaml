@@ -84,7 +84,6 @@ jobs:
             --set secrets.api.googleClientSecret=$GOOGLE_CLIENT_SECRET \
             --set secrets.api.discordClientId=$DISCORD_CLIENT_ID \
             --set secrets.api.discordClientSecret=$DISCORD_CLIENT_SECRET \
-            --set secrets.api.posthogToken=$POSTHOG_TOKEN \
             --set apps.web.ingress.enabled=true \
             --set apps.web.ingress.hosts[0].host=$DOMAIN_NAME \
             --set apps.web.ingress.tls[0].hosts[0]=$DOMAIN_NAME \

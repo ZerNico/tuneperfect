@@ -27,6 +27,7 @@ export function makeUser(overrides: Partial<User> = {}): User {
     emailVerified: true,
     image: null,
     lobbyId: null,
+    role: "user",
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

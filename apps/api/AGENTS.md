@@ -53,8 +53,14 @@ export const thingRouter = os.prefix("/things").router({
 - `webrtc.getIceServers` must keep returning an array: released games read it that way. TURN is only included once a game and a phone share a lobby, because creating a lobby needs no account
 - TURN credentials are signed with `TURN_SECRET` and expire. Never hand out a static password. Helm generates the secret in production (`helm/tuneperfect/README.md`), locally it matches `docker-compose.dev.yml`
 
+## Errors and admins
+
+- `src/telemetry/` counts errors of the game and of this API: one row per kind of error, daily numbers next to it, never single events. `captureError` is for our own ones
+- Anyone can send reports, the game is public. New fields need a fixed list or a maximum length. `withinLimit` refuses without Redis, unlike the normal rate limit
+- `requireAdmin` needs `role = 'admin'` on the user, set by hand in the database. It answers "not found" to everyone else
+
 ## Tests
 
-`test/setup.ts` is preloaded and replaces `src/lib/db`, `redis`, `email` and `posthog` with stubs. Call routes directly with `call(router.route, input, { context })` and the helpers in `test/helpers.ts`. Set what the database returns per test: `(db.query.users.findFirst as Mock).mockResolvedValue(user)`.
+`test/setup.ts` is preloaded and replaces `src/lib/db`, `redis`, `email` and the error capture with stubs. Call routes directly with `call(router.route, input, { context })` and the helpers in `test/helpers.ts`. Set what the database returns per test: `(db.query.users.findFirst as Mock).mockResolvedValue(user)`.
 
 `src/released-games.test.ts` has the requests installed games send. When it fails, add something new next to the old route instead of editing the request.

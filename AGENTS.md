@@ -14,6 +14,7 @@ Monorepo with Bun workspaces and Turborepo. TypeScript everywhere, Rust for audi
 | `packages/webrtc`            | Phone ↔ game connection and its oRPC contracts         |          |
 | `packages/pitch`             | Pitch analysis (Rust, native and WebAssembly)          |          |
 | `packages/solid`             | Solid helpers shared by game and app                   |          |
+| `packages/error-report`      | What of an error may leave a device                    |          |
 | `packages/email`             | Email templates (React Email)                          | 3003     |
 | `packages/cli`               | `bun run tuneperfect …`: setup and the dev environment |          |
 | `packages/oracles`           | Model-based tests for the queue, scoring, WebRTC, …    |          |

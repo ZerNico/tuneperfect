@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, type Mock, mock, spyOn } from "bun:test";
+
+import { call } from "@orpc/server";
+
+import { authedContext, expectORPCError, makeUser } from "../../test/helpers";
+import { db } from "../lib/db";
+import { redis } from "../lib/redis";
+import { publicUserColumns } from "../user/models";
+import { userRouter } from "../user/router";
+import { userService } from "../user/service";
+import { adminRouter, telemetryRouter } from "./router";
+import { telemetryService } from "./service";
+
+const context = () => ({ headers: new Headers({ "x-forwarded-for": "203.0.113.7" }), resHeaders: new Headers() });
+
+const report = {
+  code: "round.start" as const,
+  name: "TypeError",
+  message: "",
+  frames: [{ name: "start", file: "src/lib/round.ts", line: 1 }],
+  version: "0.8.0",
+  system: "windows-x64" as const,
+};
+
+afterEach(() => {
+  mock.restore();
+  (redis.evalSha as unknown as Mock<() => Promise<unknown>>).mockImplementation(async () => [1, 1000]);
+});
+
+describe("reportError", () => {
+  it("counts an error of a released game without a login", async () => {
+    spyOn(telemetryService, "isReleased").mockResolvedValue(true);
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    await call(telemetryRouter.reportError, report, { context: context() });
+    expect(record).toHaveBeenCalledWith({ ...report, source: "game" });
+  });
+
+  it("ignores versions that never existed", async () => {
+    spyOn(telemetryService, "isReleased").mockResolvedValue(false);
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    await call(telemetryRouter.reportError, report, { context: context() });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("refuses unknown codes, systems and oversized reports", async () => {
+    for (const wrong of [
+      { code: "made.up" },
+      { system: "toaster" },
+      { message: "x".repeat(301) },
+      { frames: Array.from({ length: 21 }, () => report.frames[0]) },
+    ]) {
+      await expectORPCError(
+        call(telemetryRouter.reportError, { ...report, ...wrong } as typeof report, { context: context() }),
+        "BAD_REQUEST",
+      );
+    }
+  });
+
+  it("takes nothing over the limit, and nothing without Redis", async () => {
+    spyOn(telemetryService, "isReleased").mockResolvedValue(true);
+    const record = spyOn(telemetryService, "recordError").mockResolvedValue();
+    const counter = redis.evalSha as unknown as Mock<() => Promise<unknown>>;
+
+    counter.mockImplementationOnce(async () => [1, 1000]).mockImplementationOnce(async () => [201, 1000]);
+    await expectORPCError(call(telemetryRouter.reportError, report, { context: context() }), "RATE_LIMIT_EXCEEDED");
+
+    counter.mockImplementation(async () => {
+      throw new Error("Redis is gone");
+    });
+    await expectORPCError(call(telemetryRouter.reportError, report, { context: context() }), "RATE_LIMIT_EXCEEDED");
+    expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin", () => {
+  const findUser = db.query.users.findFirst as unknown as Mock<() => Promise<unknown>>;
+
+  it("shows errors to admins", async () => {
+    findUser.mockResolvedValueOnce({ role: "admin" });
+    spyOn(telemetryService, "listErrors").mockResolvedValue([]);
+    expect(await call(adminRouter.errors, undefined, { context: await authedContext(makeUser()) })).toEqual([]);
+  });
+
+  it("doesn't exist for anyone else", async () => {
+    const id = crypto.randomUUID();
+    const calls = [
+      (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errors, undefined, { context }),
+      (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errorDays, { id }, { context }),
+      (context: Awaited<ReturnType<typeof authedContext>>) =>
+        call(adminRouter.setErrorStatus, { id, status: "fixed" }, { context }),
+    ];
+    for (const request of calls) {
+      findUser.mockResolvedValueOnce({ role: "user" });
+      await expectORPCError(request(await authedContext(makeUser({ role: "admin" }))), "NOT_FOUND");
+      await expectORPCError(request({ headers: new Headers() } as never), "UNAUTHORIZED");
+    }
+  });
+
+  it("can't be reached through the profile, and others don't see it", async () => {
+    const user = makeUser();
+    const update = spyOn(userService, "updateUser").mockResolvedValue({ ...user, password: null });
+    spyOn(userService, "getUserByUsername").mockResolvedValue(undefined);
+    await call(userRouter.updateMe, { username: "newname", role: "admin" } as never, {
+      context: await authedContext(user),
+    });
+    expect(update).toHaveBeenCalledWith(user.id, { username: "newname" });
+    expect(publicUserColumns).not.toHaveProperty("role");
+  });
+});

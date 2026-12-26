@@ -1,0 +1,211 @@
+import { createHash } from "node:crypto";
+
+import { type ErrorDescription, formatFrame, type ReportFrame } from "@tuneperfect/error-report";
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import semver from "semver";
+
+import { env } from "../config/env";
+import { db, type DB } from "../lib/db";
+import { errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import type { ErrorStatus } from "./models";
+
+export interface ErrorReport extends ErrorDescription {
+  source: "game" | "api";
+  code: string;
+  version: string;
+  system: string;
+}
+
+/** Per source, so made-up game reports can't keep errors of the API out. */
+export const MAX_NEW_GROUPS_PER_DAY = 100;
+export const KEEP_DAYS = 90;
+const CHART_DAYS = 14;
+const LIST_LIMIT = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+
+/** This API's version, the way games write theirs. */
+export const apiVersion = semver.clean(env.VERSION) ?? env.VERSION;
+
+/** The first function of ours. Without the line, and the bundle's hash, a new release would make every error a new one. */
+function place(frames: readonly ReportFrame[]): string {
+  const own = frames.find((frame) => /^(src|electron|dist|dist-electron|assets)\//.test(frame.file));
+  return own ? `${own.name} ${own.file.replace(/-[\w-]{8}(\.\w+)$/, "$1")}` : "";
+}
+
+export const fingerprint = (report: Pick<ErrorReport, "source" | "code" | "name" | "frames">) =>
+  createHash("sha256")
+    .update(JSON.stringify([report.source, report.code, report.name, place(report.frames)]))
+    .digest("hex");
+
+export class TelemetryService {
+  constructor(private readonly db: DB) {}
+
+  async addRelease(version: string) {
+    await this.db.insert(releases).values({ version }).onConflictDoNothing();
+  }
+
+  async isReleased(version: string) {
+    return !!(await this.db.query.releases.findFirst({ where: { version }, columns: { version: true } }));
+  }
+
+  /** Counts an error, and opens it again when it was fixed in an earlier version. */
+  async recordError(report: ErrorReport, now = new Date()) {
+    const key = fingerprint(report);
+    const seen = {
+      lastSeenAt: now,
+      message: sql`CASE WHEN ${errorGroups.message} = '' THEN ${report.message} ELSE ${errorGroups.message} END`,
+    };
+
+    await this.db.transaction(async (tx) => {
+      let [group] = await tx.update(errorGroups).set(seen).where(eq(errorGroups.fingerprint, key)).returning();
+      if (!group) {
+        const [today] = await tx
+          .select({ groups: count() })
+          .from(errorGroups)
+          .where(and(eq(errorGroups.source, report.source), gte(errorGroups.createdAt, new Date(isoDay(now)))));
+        if ((today?.groups ?? 0) >= MAX_NEW_GROUPS_PER_DAY) return;
+
+        [group] = await tx
+          .insert(errorGroups)
+          .values({
+            fingerprint: key,
+            source: report.source,
+            code: report.code,
+            name: report.name,
+            message: report.message,
+            stack: report.frames.map(formatFrame).join("\n"),
+            lastSeenAt: now,
+            createdAt: now,
+          })
+          // Another request was first.
+          .onConflictDoUpdate({ target: errorGroups.fingerprint, set: seen })
+          .returning();
+      }
+      if (!group) return;
+
+      await tx
+        .insert(errorDailyCounts)
+        .values({ groupId: group.id, day: isoDay(now), version: report.version, system: report.system, count: 1 })
+        .onConflictDoUpdate({
+          target: [errorDailyCounts.groupId, errorDailyCounts.day, errorDailyCounts.version, errorDailyCounts.system],
+          set: { count: sql`${errorDailyCounts.count} + 1` },
+        });
+
+      if (group.status === "fixed" && isLater(report.version, group.fixedAfter)) {
+        await tx
+          .update(errorGroups)
+          .set({ status: "open", returnedAt: now, notifiedAt: null })
+          .where(eq(errorGroups.id, group.id));
+      }
+    });
+  }
+
+  /** The latest ones of every status: few enough to filter in the browser. */
+  async listErrors() {
+    const groups = await this.db.select().from(errorGroups).orderBy(desc(errorGroups.lastSeenAt)).limit(LIST_LIMIT);
+    if (groups.length === 0) return [];
+
+    const totals = await this.db
+      .select({
+        groupId: errorDailyCounts.groupId,
+        count: sql<number>`sum(${errorDailyCounts.count})::int`,
+        versions: sql<string[]>`json_agg(DISTINCT ${errorDailyCounts.version})`,
+        systems: sql<string[]>`json_agg(DISTINCT ${errorDailyCounts.system})`,
+      })
+      .from(errorDailyCounts)
+      .where(
+        inArray(
+          errorDailyCounts.groupId,
+          groups.map((group) => group.id),
+        ),
+      )
+      .groupBy(errorDailyCounts.groupId);
+    const byGroup = new Map(totals.map((total) => [total.groupId, total]));
+
+    return groups.map((group) => {
+      const total = byGroup.get(group.id);
+      return {
+        id: group.id,
+        source: group.source,
+        code: group.code,
+        name: group.name,
+        message: group.message,
+        stack: group.stack,
+        status: group.status,
+        fixedAfter: group.fixedAfter,
+        firstSeenAt: group.createdAt,
+        lastSeenAt: group.lastSeenAt,
+        returnedAt: group.returnedAt,
+        count: total?.count ?? 0,
+        versions: (total?.versions ?? []).toSorted((a, b) => compareVersions(b, a)),
+        systems: (total?.systems ?? []).toSorted(),
+      };
+    });
+  }
+
+  /** How often an error happened on each of the last days, the ones without it included. */
+  async errorDays(id: string, now = new Date()) {
+    const days = Array.from({ length: CHART_DAYS }, (_, index) =>
+      isoDay(new Date(now.getTime() - (CHART_DAYS - 1 - index) * DAY_MS)),
+    );
+    const rows = await this.db
+      .select({ day: errorDailyCounts.day, count: sql<number>`sum(${errorDailyCounts.count})::int` })
+      .from(errorDailyCounts)
+      .where(and(eq(errorDailyCounts.groupId, id), gte(errorDailyCounts.day, days[0]!)))
+      .groupBy(errorDailyCounts.day);
+    const byDay = new Map(rows.map((row) => [row.day, row.count]));
+    return days.map((day) => ({ day, count: byDay.get(day) ?? 0 }));
+  }
+
+  async setErrorStatus(id: string, status: ErrorStatus) {
+    const [group] = await this.db
+      .update(errorGroups)
+      .set({ status, fixedAfter: status === "fixed" ? apiVersion : null })
+      .where(eq(errorGroups.id, id))
+      .returning({ id: errorGroups.id });
+    return !!group;
+  }
+
+  /** Open errors nobody was told about yet, the oldest first. */
+  async unannouncedErrors() {
+    return await this.db
+      .select()
+      .from(errorGroups)
+      .where(and(eq(errorGroups.status, "open"), isNull(errorGroups.notifiedAt)))
+      .orderBy(errorGroups.createdAt);
+  }
+
+  async markAnnounced(ids: string[], now = new Date()) {
+    await this.db.update(errorGroups).set({ notifiedAt: now }).where(inArray(errorGroups.id, ids));
+  }
+
+  async adminEmails() {
+    const admins = await this.db
+      .select({ email: users.email })
+      .from(users)
+      .where(and(eq(users.role, "admin"), eq(users.emailVerified, true)));
+    return admins.map((admin) => admin.email);
+  }
+
+  async deleteOldErrors(now = new Date()) {
+    const oldest = new Date(now.getTime() - KEEP_DAYS * DAY_MS);
+    await this.db.delete(errorDailyCounts).where(lt(errorDailyCounts.day, isoDay(oldest)));
+    const deleted = await this.db
+      .delete(errorGroups)
+      .where(lt(errorGroups.lastSeenAt, oldest))
+      .returning({ id: errorGroups.id });
+    return deleted.length;
+  }
+}
+
+function compareVersions(a: string, b: string) {
+  return semver.valid(a) && semver.valid(b) ? semver.compare(a, b) : a.localeCompare(b);
+}
+
+function isLater(version: string, than: string | null) {
+  return than !== null && compareVersions(version, than) > 0;
+}
+
+export const telemetryService = new TelemetryService(db);

@@ -25,6 +25,7 @@
         "@orpc/server": "catalog:",
         "@orpc/valibot": "^1.17.3",
         "@tuneperfect/email": "workspace:*",
+        "@tuneperfect/error-report": "workspace:*",
         "arctic": "^3.7.0",
         "croner": "^11.2.0",
         "date-fns": "catalog:",
@@ -33,7 +34,6 @@
         "nodemailer": "^10.6.6",
         "pino": "^10.4.0",
         "pino-pretty": "^13.2.0",
-        "posthog-node": "^6.12.0",
         "redis": "^6.4.0",
         "semver": "^7.8.6",
         "sharp": "^0.35.6",
@@ -221,6 +221,14 @@
         "@tuneperfect/typescript-config": "workspace:*",
         "@types/react": "^19.3.3",
         "react-email": "^6.11.21",
+        "typescript": "catalog:",
+      },
+    },
+    "packages/error-report": {
+      "name": "@tuneperfect/error-report",
+      "devDependencies": {
+        "@tuneperfect/typescript-config": "workspace:*",
+        "@types/bun": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -1191,6 +1199,8 @@
 
     "@tuneperfect/email": ["@tuneperfect/email@workspace:packages/email"],
 
+    "@tuneperfect/error-report": ["@tuneperfect/error-report@workspace:packages/error-report"],
+
     "@tuneperfect/game": ["@tuneperfect/game@workspace:apps/game"],
 
     "@tuneperfect/oracles": ["@tuneperfect/oracles@workspace:packages/oracles"],
@@ -2058,8 +2068,6 @@
     "postgres-interval": ["postgres-interval@1.2.0", "", { "dependencies": { "xtend": "^4.0.0" } }, "sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ=="],
 
     "posthog-js": ["posthog-js@1.467.2", "", { "dependencies": { "@posthog/browser-common": "^0.16.15", "@posthog/core": "^1.74.0", "@posthog/types": "^1.430.2", "core-js": "^3.49.0", "dompurify": "^3.5.0", "fflate": "^0.4.8", "preact": "^10.29.3", "web-vitals": "^6.2.1", "web-vitals-soft-navs": "npm:web-vitals@6.2.1" }, "peerDependencies": { "@types/react": ">=16.8.0", "react": ">=16.8.0" }, "optionalPeers": ["@types/react", "react"] }, "sha512-Tj+dR9aSLTrCDpSsyIUCRz7u1F3N2BudjrfmVepWhaooyjbwLfjoVNFUkOdEUNWyPNP98X99/fKpC3hOFn5W5g=="],
-
-    "posthog-node": ["posthog-node@6.13.1", "", { "dependencies": { "@posthog/core": "^1.74.0" }, "peerDependencies": { "@opentelemetry/api": "^1.2.0", "@react-email/render": "^2.1.0", "rxjs": "^7.0.0" }, "optionalPeers": ["@opentelemetry/api", "@react-email/render", "rxjs"] }, "sha512-8OhT2eJda54PXazcsz7OvZj53uCsbvjzWsT652kufP8RcpBuZi4SHjeIQVLzqu6RWwKaOCf2dDuNHc4f9J8egw=="],
 
     "postject": ["postject@1.0.0-alpha.6", "", { "dependencies": { "commander": "^9.4.0" }, "bin": { "postject": "dist/cli.js" } }, "sha512-b9Eb8h2eVqNE8edvKdwqkrY6O7kAwmI8kcnBv1NScolYJbo59XUF0noFq+lxbC1yN20bmC0WBEbDC5H/7ASb0A=="],
 

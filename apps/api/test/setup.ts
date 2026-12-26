@@ -38,7 +38,6 @@ process.env.UPLOADS_PATH = "./test/.uploads";
 process.env.VERSION = "0.0.0-test";
 delete process.env.TAURI_VERSION;
 delete process.env.TAURI_MIGRATION_ENABLED;
-process.env.POSTHOG_TOKEN = "";
 
 /**
  * Minimal stand-in for the Drizzle db object. Tests that exercise db-backed
@@ -124,7 +123,7 @@ await mock.module("../src/lib/email", () => ({
   flushEmails: mock(async () => undefined),
 }));
 
-await mock.module("../src/lib/posthog", () => ({
-  posthog: null,
-  captureException: mock(() => undefined),
+await mock.module("../src/telemetry/capture", () => ({
+  captureError: mock(() => undefined),
+  flushErrors: mock(async () => undefined),
 }));
