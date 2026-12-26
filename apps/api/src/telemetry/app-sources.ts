@@ -41,7 +41,8 @@ async function load(file: string): Promise<SourceMap | "gone" | null> {
 function open(file: string): Entry {
   const entry: Entry = { map: load(file), loadedAt: Date.now(), found: false };
   entry.map = entry.map.then((map) => {
-    entry.found = map !== null;
+    // "Gone" can also be the old app, still answering while the new one is being deployed.
+    entry.found = map !== null && map !== "gone";
     return map;
   });
   return entry;

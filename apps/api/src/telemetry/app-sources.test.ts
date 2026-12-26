@@ -49,6 +49,17 @@ it("tries again a minute after a failure, not for every frame", async () => {
   expect(fetched).toHaveBeenCalledTimes(2);
 });
 
+it("asks again when the new app wasn't deployed yet", async () => {
+  const fetched = spyOn(globalThis, "fetch").mockImplementationOnce(
+    (async () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } })) as never,
+  );
+  fetched.mockImplementation((async () => Response.json(map)) as never);
+  const now = spyOn(Date, "now").mockReturnValue(2_000_000);
+  expect(await originalFrames([frame("assets/new-a1.js")])).toBeNull();
+  now.mockReturnValue(2_061_000);
+  expect((await originalFrames([frame("assets/new-a1.js")]))![0]!.file).toBe("src/lib/round.ts");
+});
+
 it("never asks for anything but the app's own bundles", async () => {
   const fetched = spyOn(globalThis, "fetch");
   for (const file of ["assets/../secret.js", "https://evil.example/a.js", "assets/a.js?x", "src/a.js", "unknown"]) {
