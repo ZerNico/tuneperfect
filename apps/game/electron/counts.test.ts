@@ -90,3 +90,24 @@ it("sends the last song when quitting, but doesn't wait for a dead connection", 
   await vi.advanceTimersByTimeAsync(1000);
   expect(quit).toBe(true);
 });
+
+it("lets a running request finish when quitting, and sends what came after it", async () => {
+  const { send, counts } = setup(true);
+  let arrive = () => {};
+  send.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+  await counts.count("songs.local", "worked");
+  void counts.flush();
+  await vi.advanceTimersByTimeAsync(0);
+  await counts.count("round.end", "finished");
+
+  let quit = false;
+  void counts.flushBeforeQuit().then(() => {
+    quit = true;
+  });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(quit).toBe(false);
+  arrive();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(quit).toBe(true);
+  expect(send.mock.calls.map(([batch]) => batch.counts[0]!.event)).toEqual(["songs.local", "round.end"]);
+});

@@ -51,8 +51,13 @@ export function createCounts({ version, sharing, send }: CountsOptions) {
     flush,
     /** The last song's numbers, when the game closes right after it. */
     async flushBeforeQuit() {
-      if (waiting.size === 0) return;
-      await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, QUIT_MS))]);
+      const finish = async () => {
+        // A request that's on its way, then what came in since.
+        await sending;
+        if (waiting.size > 0) await flush();
+      };
+      if (!sending && waiting.size === 0) return;
+      await Promise.race([finish(), new Promise((resolve) => setTimeout(resolve, QUIT_MS))]);
     },
     async count(...[event, value]: CountKey) {
       // Not even kept while sharing is off: turning it on later mustn't send what happened before.
