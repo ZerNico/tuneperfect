@@ -18,6 +18,7 @@ import { handleMediaProtocol } from "./protocols/media";
 import { handleRendererProtocol } from "./protocols/renderer";
 import { APP_ORIGIN, originOf, registerSchemes } from "./protocols/schemes";
 import { createRpcHandler, listenForRpc } from "./rpc";
+import { createSharing } from "./sharing";
 import { SongFolders } from "./song-folders";
 import { createSourceMaps } from "./source-maps";
 import { JsonStores } from "./store";
@@ -68,13 +69,12 @@ const api: {
   }),
 );
 
-/** Whether the player agreed to share errors and usage. */
-const sharing = async () => {
-  const settings = await stores.read("settings.json");
-  const general = settings?.general as { shareReports?: unknown; forceOfflineMode?: unknown } | undefined;
-  if (general?.forceOfflineMode === true) return false;
-  return typeof general?.shareReports === "boolean" ? general.shareReports : undefined;
-};
+/** Settled once the data directory is complete (see `migrateFromTauri`). */
+let dataIsReady = () => {};
+const dataReady = new Promise<void>((resolve) => {
+  dataIsReady = resolve;
+});
+const sharing = createSharing(stores, dataReady);
 
 const system: GameErrorReport["system"] = `${
   process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"
@@ -200,6 +200,7 @@ async function start() {
 
   migrateFromTauri(dataDir, logger);
   cleanUpAfterTauri(logger);
+  dataIsReady();
   const songPaths = songPathArgs(process.argv);
   const songFolders = await SongFolders.atStartup(stores, songPaths ?? []);
 
