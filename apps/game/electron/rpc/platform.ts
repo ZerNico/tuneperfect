@@ -6,6 +6,7 @@ import { app, dialog } from "electron";
 import type { UpdateInstallEvent } from "../../src/lib/native/contract";
 import { sanitizeFileName } from "../../src/lib/playlists/formats";
 import type { Counts } from "../counts";
+import { clearCrashDumps } from "../crashes";
 import type { ErrorReports } from "../error-reports";
 import type { SongFolders } from "../song-folders";
 import type { JsonStores } from "../store";
@@ -54,6 +55,7 @@ export function platformProcedures({
 }: PlatformDependencies) {
   // The one path the renderer may write to: what the user just picked in the save dialog.
   let savePath: string | undefined;
+  let updateFailed = false;
   return {
     store: {
       read: os.store.read.handler(({ input }) => stores.read(input.file)),
@@ -137,12 +139,18 @@ export function platformProcedures({
             // The restart exits without the normal quit, so the stores are saved before it.
             await installUpdate(
               (progress) => emit({ type: "progress", ...progress }),
-              () => stores.flush(),
+              async () => {
+                await stores.flush();
+                await counts.flushBeforeQuit();
+                clearCrashDumps();
+              },
               (version) => updateOutcome.expect(version),
             );
           } catch (error) {
             updateOutcome.forget();
-            counts.count("updates.install", "failed");
+            // Trying again and again is still one update that didn't work.
+            if (!updateFailed) void counts.count("updates.install", "failed");
+            updateFailed = true;
             throw error;
           }
         }),

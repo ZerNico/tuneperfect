@@ -2,6 +2,8 @@ import { type CountKey, type GameCounts, isRefusal, MAX_COUNT, MAX_COUNTS } from
 
 /** Everything a song counts when it ends goes out in one request. */
 const COLLECT_MS = 10_000;
+/** Quitting never waits longer than this for the last numbers. */
+const QUIT_MS = 1000;
 
 export interface CountsOptions {
   version: string;
@@ -47,7 +49,14 @@ export function createCounts({ version, sharing, send }: CountsOptions) {
 
   return {
     flush,
-    count(...[event, value]: CountKey) {
+    /** The last song's numbers, when the game closes right after it. */
+    async flushBeforeQuit() {
+      if (waiting.size === 0) return;
+      await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, QUIT_MS))]);
+    },
+    async count(...[event, value]: CountKey) {
+      // Not even kept while sharing is off: turning it on later mustn't send what happened before.
+      if ((await sharing().catch(() => undefined)) === false) return;
       put(event, value, 1);
       timer ??= setTimeout(() => void flush(), COLLECT_MS);
     },

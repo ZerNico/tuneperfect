@@ -29,6 +29,12 @@ export function createErrorReports({ version, system, sharing, send, sources, on
   const seen = new Set<string>();
   const queue = createReportQueue({ sharing, send });
 
+  /** What makes two errors the same, however much of the message goes along. */
+  const keyOf = async (error: CaughtError) => {
+    const { name, message, frames } = describeError(error, await sources(error.stack));
+    return JSON.stringify([error.code, name, message, frames[0]]);
+  };
+
   const prepare = async (error: CaughtError, describe: typeof describeError | typeof describeForPlayer) => ({
     ...describe(error, await sources(error.stack)),
     code: error.code,
@@ -42,12 +48,11 @@ export function createErrorReports({ version, system, sharing, send, sources, on
 
     async report(error: CaughtError): Promise<void> {
       try {
-        const report = await prepare(error, describeError);
-        const key = JSON.stringify([report.code, report.name, report.message, report.frames[0]]);
+        const key = await keyOf(error);
         if (seen.has(key)) return;
         if (seen.size === 0) onFirst?.();
         seen.add(key);
-        await queue.add(report);
+        await queue.add(await prepare(error, describeError));
       } catch {
         // An error about an error helps nobody.
       }
@@ -64,7 +69,8 @@ export function createErrorReports({ version, system, sharing, send, sources, on
 
     /** The player pressed "Send report": that's the permission for this one. Fails when it didn't arrive. */
     async sendByHand(error: CaughtError): Promise<void> {
-      await send(await prepare(error, describeForPlayer));
+      const again = seen.has(await keyOf(error)) && (await sharing()) === true;
+      await send({ ...(await prepare(error, describeForPlayer)), ...(again && { again }) });
     },
   };
 }

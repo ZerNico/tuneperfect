@@ -81,3 +81,11 @@ it("counts features and the setup once per start", () => {
     "game.library 1000-4999",
   ]);
 });
+
+it("counts a restarted song once", () => {
+  const queued = { ...song, players: [singer(false)] } as never;
+  usage.countSong({ songs: [] }, queued, general);
+  const once = counted.length;
+  usage.countSong({ songs: [] }, queued, general);
+  expect(counted).toHaveLength(once);
+});

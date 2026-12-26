@@ -13,6 +13,8 @@ const MILESTONES = ["1", "3", "5", "10", "20"] as const satisfies Value<"game.so
 
 const used = new Set<Feature>();
 let songs = 0;
+/** Restarting plays the same entry again. */
+const started = new WeakSet<QueuedSong>();
 
 /** Counts a feature the first time it's used since the game was opened. */
 export function countFeature(feature: Feature) {
@@ -29,7 +31,10 @@ function origin({ returnTo, queueItemId }: RoundSettings): Value<"round.from"> {
 }
 
 /** What a song is sung with, once it starts. Each number on its own, never which ones came together. */
-export function countSong(round: RoundSettings, { players, mode, length, song }: QueuedSong, general: GeneralSettings) {
+export function countSong(round: RoundSettings, queued: QueuedSong, general: GeneralSettings) {
+  if (started.has(queued)) return;
+  started.add(queued);
+  const { players, mode, length, song } = queued;
   const phones = players.filter((player) => player.phone).length;
   count("round.singers", String(Math.min(4, Math.max(1, players.length))) as Value<"round.singers">);
   count("round.microphones", phones === 0 ? "wired" : phones === players.length ? "phones" : "both");

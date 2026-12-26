@@ -73,16 +73,15 @@ function createWebRTCStore() {
   const signalQueues = new Map<string, Promise<void>>();
   let abortController: AbortController | null = null;
 
-  // A phone tries again by itself, so its failures only count once until it gets through.
-  const unreachable = new Set<string>();
+  /** How each phone did last. It connects again whenever it wakes up, so only a change counts. */
+  const outcomes = new Map<string, "worked" | "failed">();
+  const countConnection = (userId: string, outcome: "worked" | "failed") => {
+    if (outcomes.get(userId) === outcome) return;
+    outcomes.set(userId, outcome);
+    count("phones.connect", outcome);
+  };
   /** Connections that got through at least once. */
   const reached = new WeakSet<HostConnection>();
-  const countConnection = (userId: string, connected: boolean) => {
-    if (connected) unreachable.delete(userId);
-    else if (unreachable.has(userId)) return;
-    else unreachable.add(userId);
-    count("phones.connect", connected ? "worked" : "failed");
-  };
 
   const enqueue = (generation: Generation, userId: string, task: () => Promise<void>) => {
     const next = (signalQueues.get(userId) ?? Promise.resolve())
@@ -118,7 +117,7 @@ function createWebRTCStore() {
 
     if (existing) {
       // The phone gave up on this attempt and starts over.
-      if (!reached.has(existing)) countConnection(userId, false);
+      if (!reached.has(existing)) countConnection(userId, "failed");
       existing.close();
       deleteConnection(userId);
     }
@@ -148,14 +147,14 @@ function createWebRTCStore() {
         if (state === "failed" || state === "closed") {
           // The next phone's offer fetches TURN credentials again: these may be why it failed.
           if (state === "failed") getIceServers.invalidate();
-          if (state === "failed" && !reached.has(connection)) countConnection(userId, false);
+          if (state === "failed" && !reached.has(connection)) countConnection(userId, "failed");
           dispose();
         } else if (state === "disconnected") {
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(dispose, DISCONNECT_GRACE_MS);
         } else if (state === "connected") {
           clearTimeout(disconnectTimer);
-          if (!reached.has(connection)) countConnection(userId, true);
+          countConnection(userId, "worked");
           reached.add(connection);
         }
       },
@@ -181,7 +180,7 @@ function createWebRTCStore() {
     } catch (error) {
       console.error(`[WebRTC] Failed to handle offer from ${userId}:`, error);
       report("phone.connection", error);
-      if (!generation.signal.aborted && !reached.has(connection)) countConnection(userId, false);
+      if (!generation.signal.aborted && !reached.has(connection)) countConnection(userId, "failed");
       dispose();
     }
   };

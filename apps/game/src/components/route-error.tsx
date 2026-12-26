@@ -55,7 +55,7 @@ export function RouteError(props: ErrorComponentProps) {
     (error) => report("screen.failed", error),
   );
 
-  // What's on screen is exactly what "Send report" sends. Copying has everything.
+  // What's on screen is exactly what's sent and copied, without the folders in the original message.
   const [preview, setPreview] = createSignal<string>();
   onSettled(() => {
     void native.reports
@@ -87,7 +87,7 @@ export function RouteError(props: ErrorComponentProps) {
 
   const copyDetails = async () => {
     try {
-      await navigator.clipboard.writeText(fullDetails());
+      await navigator.clipboard.writeText(preview() ?? fullDetails());
       notify({ message: t("common.routeError.copied"), intent: "success" });
     } catch {
       notify({ message: t("common.routeError.copyFailed"), intent: "error" });

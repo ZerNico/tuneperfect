@@ -93,7 +93,7 @@ const reports = createErrorReports({
   sharing,
   send: (report) => api.telemetry.reportError(report),
   sources: createSourceMaps({ assets: path.join(rendererDir, "assets"), "dist-electron": __dirname }),
-  onFirst: () => counts.count("game.start", "with-error"),
+  onFirst: () => void counts.count("game.start", "with-error"),
 });
 
 /** `--songpath <dir>` / `-s <dir>`, repeatable, like the Tauri CLI plugin accepted. */
@@ -186,10 +186,10 @@ function createWindow(): BrowserWindow {
 async function start() {
   native.setLogSink((record) => logger.write(record.level, record.target, record.message));
   setApplicationMenu();
-  counts.count("game.start", "all");
-  counts.count("game.system", system);
+  void counts.count("game.start", "all");
+  void counts.count("game.system", system);
   const updated = updateOutcome.take(app.getVersion());
-  if (updated) counts.count("updates.install", updated);
+  if (updated) void counts.count("updates.install", updated);
   if (clearCrashDumps()) void reports.report({ code: "game.crashed", name: "Crash", message: "", stack: "" });
   app.on("child-process-gone", (_event, { type, reason }) => processGone("process.crashed", type, reason));
 
@@ -258,6 +258,7 @@ async function start() {
       .then(() => stores.flush())
       .catch((error: unknown) => logger.write("ERROR", "tuneperfect", `Failed to save stores: ${String(error)}`))
       .then(() => logger.flush())
+      .then(() => counts.flushBeforeQuit())
       // What crashed so far was reported while running.
       .then(() => clearCrashDumps())
       .finally(() => app.quit());

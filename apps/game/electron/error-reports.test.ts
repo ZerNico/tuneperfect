@@ -85,6 +85,19 @@ it("sends by hand without the setting, exactly what was shown", async () => {
   await reports.sendByHand(error);
   expect(send.mock.calls[0]![0].message).toBe("Can't open '…/song.txt'");
 
+  expect(send.mock.calls[0]![0].again).toBeUndefined();
+
   send.mockRejectedValueOnce(new Error("offline"));
   await expect(reports.sendByHand(error)).rejects.toThrow("offline");
+});
+
+it("says when an error sent by hand already went out by itself", async () => {
+  const { send, reports } = setup(true);
+  const error = failure("Something broke");
+  await reports.report(error);
+  await reports.sendByHand(error);
+  expect(send.mock.calls.map(([report]) => [report.message, report.again])).toEqual([
+    ["", undefined],
+    ["Something broke", true],
+  ]);
 });

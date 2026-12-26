@@ -49,8 +49,10 @@ const { setReportSink } = await import("~/lib/report");
 const { webrtcStore } = await import("./webrtc");
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Another phone in every test, they are remembered. */
+let phone = "";
 const offer = async (session: string) => {
-  push({ type: "offer", from: "anna", sdp: "offer", session });
+  push({ type: "offer", from: phone, sdp: "offer", session });
   await settled();
   return opened.at(-1)!;
 };
@@ -60,19 +62,17 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   webrtcStore.stopSignaling();
   counted = [];
+  phone = crypto.randomUUID();
   setReportSink({ count: (key) => counted.push(key.join(" ")) });
   void webrtcStore.startSignaling();
   await settled();
-  // Gets through once, so no test starts with the failures of the one before.
-  (await offer("before")).state("connected");
-  counted = [];
 });
 
 it("counts a phone that gets through once, however often it drops out", async () => {
-  const phone = await offer("one");
-  phone.state("connected");
-  phone.state("disconnected");
-  phone.state("connected");
+  const connection = await offer("one");
+  connection.state("connected");
+  connection.state("disconnected");
+  connection.state("connected");
   expect(counted).toEqual(["phones.connect worked"]);
 });
 
@@ -92,10 +92,15 @@ it("counts a phone that never got its answer", async () => {
   expect(counted).toEqual(["phones.connect failed"]);
 });
 
+it("counts a phone that keeps coming back only once", async () => {
+  for (const session of ["one", "two", "three"]) (await offer(session)).state("connected");
+  expect(counted).toEqual(["phones.connect worked"]);
+});
+
 it("doesn't count a connection that ends after it worked", async () => {
-  const phone = await offer("one");
-  phone.state("connected");
-  phone.state("failed");
+  const connection = await offer("one");
+  connection.state("connected");
+  connection.state("failed");
   await offer("two");
   expect(counted).toEqual(["phones.connect worked"]);
 });

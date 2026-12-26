@@ -28,6 +28,7 @@ export default function ShareReportsScreen() {
         <div class="mx-auto mb-[6cqh] flex max-w-[64cqw] flex-col gap-[1cqh] text-center text-xl text-white/80">
           <p>{t("shareReports.what")}</p>
           <p>{t("shareReports.change")}</p>
+          <p class="mt-[1cqh] text-base text-white/50">tuneperfect.org/privacy-policy</p>
         </div>
         <Menu items={menuItems()} gradient="gradient-settings" class="h-min grow-0" />
       </div>
