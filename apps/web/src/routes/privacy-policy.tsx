@@ -186,15 +186,15 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4b. Error Reports from the Desktop Game</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4b. Error Reports and Usage Data from the Desktop Game</h2>
           <p>
-            From version 0.8.0 on, the game asks you once whether it may share errors. It sends nothing before you
-            answer, and nothing if you decline. You can change your answer at any time in the settings under General.
-            Reports go to our own server and are not passed on to anyone.
+            From version 0.8.0 on, the game asks you once whether it may share error reports and usage data. It sends
+            nothing before you answer, and nothing if you decline. You can change your answer at any time in the
+            settings under General. The data goes to our own server and is not passed on to anyone.
           </p>
           <div class="mt-4 space-y-2">
             <p>
-              <strong>What does a report contain?</strong>
+              <strong>What does an error report contain?</strong>
             </p>
             <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
               <li>The kind of error and the place in our source code where it happened.</li>
@@ -205,19 +205,29 @@ function PrivacyPolicyComponent() {
               </li>
             </ul>
           </div>
+          <div class="mt-4 space-y-2">
+            <p>
+              <strong>What usage data is there?</strong>
+            </p>
+            <p>
+              Only counts of how often something happened, together with the version of the game. For example how often
+              the game was started, or whether songs, microphones, phones and updates worked. We add these numbers up
+              per day for all players. They contain no account, no name, no song and no ID.
+            </p>
+          </div>
           <p class="mt-4">
             When the game shows an error screen, you can also send that one report yourself with "Send report". It
             contains the error message as well. The screen shows you exactly what will be sent.
           </p>
           <p class="mt-4">
             <strong>Storage:</strong> We only count how often an error happens per day. Errors that didn't happen for 90
-            days are deleted. Your IP address is not stored with a report. To prevent abuse, we count how many reports
-            come from an IP address and keep that number for up to one day.
+            days are deleted. The added up usage numbers are kept. Your IP address is not stored with either. To prevent
+            abuse, we count how many requests come from an IP address and keep that number for up to one day.
           </p>
           <p class="mt-4">
             <strong>Legal basis:</strong> Your consent (Art. 6 para. 1 lit. a GDPR and Section 25(1) TDDDG), which you
-            can withdraw at any time in the settings. For limiting the number of reports, our legitimate interest in the
-            security of our service (Art. 6 para. 1 lit. f GDPR).
+            can withdraw at any time in the settings. For limiting the number of requests, our legitimate interest in
+            the security of our service (Art. 6 para. 1 lit. f GDPR).
           </p>
         </section>
 
