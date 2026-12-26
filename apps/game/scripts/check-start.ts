@@ -1,7 +1,7 @@
 /**
- * Starts a packaged game and waits for its first screen, so a build that can't start is never released:
+ * Starts a packaged game on Linux and waits for its first screen, so a build that can't start is never released:
  *   bun scripts/check-start.ts <executable> [arguments for the game]
- * Uses empty data folders and leaves the ones of an installed game alone. On Linux it needs a display, e.g. xvfb-run.
+ * Uses empty data folders and leaves the ones of an installed game alone. Needs a display, e.g. from xvfb-run.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -10,6 +10,11 @@ import path from "node:path";
 
 const [executable, ...gameArgs] = process.argv.slice(2);
 if (!executable) throw new Error("Usage: bun scripts/check-start.ts <executable> [arguments for the game]");
+
+// The game moves the data of a Tauri install into its own folder, which is deleted here at the end. Only Linux takes all
+// the places it looks in from the environment.
+if (process.platform !== "linux")
+  throw new Error("This would touch the data of an installed game: only run it on Linux.");
 
 const TIMEOUT_MS = 90_000;
 /** On the question every new player gets first, in every language. */
@@ -27,6 +32,8 @@ const game = spawn(path.resolve(executable), [`--remote-debugging-port=${port}`,
     ...process.env,
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, "config"),
+    XDG_DATA_HOME: path.join(home, "data"),
+    XDG_CACHE_HOME: path.join(home, "cache"),
     TUNEPERFECT_STORE_DIR: path.join(home, "store"),
     // CI machines have no FUSE to mount an AppImage.
     APPIMAGE_EXTRACT_AND_RUN: "1",
