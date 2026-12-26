@@ -8,7 +8,10 @@ import { type BrowserWindow, type Rectangle, screen } from "electron";
 const FILE_NAME = "window-state.json";
 
 export interface WindowState {
-  /** Content bounds in DIPs, from the last time the window was neither maximized nor fullscreen. */
+  /**
+   * In DIPs, from the last time the window was neither maximized nor fullscreen. The position is the whole window's and
+   * the size its content's, like `BrowserWindow` takes them with `useContentSize`.
+   */
   bounds?: Rectangle;
   maximized: boolean;
   fullscreen: boolean;
@@ -39,12 +42,20 @@ export function writeWindowState(dir: string, state: WindowState) {
   }
 }
 
-export function saveWindowState(dir: string, window: BrowserWindow) {
+type SavedWindow = Pick<
+  BrowserWindow,
+  "isMaximized" | "isFullScreen" | "isMinimized" | "getBounds" | "getContentBounds"
+>;
+
+export function saveWindowState(dir: string, window: SavedWindow) {
   const maximized = window.isMaximized();
   const fullscreen = window.isFullScreen();
   // Keep the last normal bounds while maximized or fullscreen, so leaving those states
   // restores them.
+  const { x, y } = window.getBounds();
   const bounds =
-    maximized || fullscreen || window.isMinimized() ? loadWindowState(dir).bounds : window.getContentBounds();
+    maximized || fullscreen || window.isMinimized()
+      ? loadWindowState(dir).bounds
+      : { ...window.getContentBounds(), x, y };
   writeWindowState(dir, { bounds, maximized, fullscreen });
 }
