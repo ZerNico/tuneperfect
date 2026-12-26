@@ -219,7 +219,17 @@ const en = {
       roleOwner: "Owner",
     },
   },
+  shareReports: {
+    title: "Help improve Tune Perfect?",
+    what: "Send anonymous error reports. You can change this anytime in your profile.",
+    yes: "Yes, share",
+    no: "No thanks",
+    setting: "Share error reports",
+    on: "On",
+    off: "Off",
+  },
   error: {
+    screenFailed: "Something went wrong",
     unknown: "An unknown error occurred",
     rateLimit: "Rate limit exceeded, retry in {{ retryAfter }} seconds",
     offlineTitle: "Can't reach Tune Perfect",

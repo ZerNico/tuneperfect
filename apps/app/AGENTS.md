@@ -32,6 +32,11 @@ Route files hold guards, loaders and search validation. Screens read them with `
 - Queue and library state follows the game through `createGameSurface`: it reconnects, pauses in the background and says when an action failed
 - `src/lib/phone-mic.tsx` analyses the microphone on the phone and only sends pitch frames. No audio leaves the phone
 
+## Error reports
+
+- `report(code, error)` (`src/lib/reports.ts`) sends an error if this phone's player agreed, without the session. Codes are in `packages/telemetry`
+- The build is minified but keeps function names. The API turns its places into original files with the source maps deployed next to the bundles (`apps/api/src/telemetry/app-sources.ts`), so keep `sourcemap` on
+
 ## Interface
 
 - Primitives in `src/components/ui/` are built on ui-sdk. Its docs are in `node_modules/@ui-sdk/solid/docs/components/`. Style through its `data-*` attributes

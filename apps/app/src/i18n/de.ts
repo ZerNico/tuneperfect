@@ -222,7 +222,17 @@ const de: Dict = {
       roleOwner: "Besitzer",
     },
   },
+  shareReports: {
+    title: "Hilfst du mit, Tune Perfect zu verbessern?",
+    what: "Sende anonyme Fehlerberichte. Du kannst das jederzeit in deinem Profil ändern.",
+    yes: "Ja, teilen",
+    no: "Nein, danke",
+    setting: "Fehlerberichte teilen",
+    on: "An",
+    off: "Aus",
+  },
   error: {
+    screenFailed: "Etwas ist schiefgelaufen",
     unknown: "Ein unbekannter Fehler ist aufgetreten",
     rateLimit: "Rate-Limit überschritten, versuche es in {{ retryAfter }} Sekunden erneut",
     offlineTitle: "Tune Perfect ist nicht erreichbar",

@@ -15,6 +15,7 @@ import IconWarningCircle from "~icons/ph/warning-circle-fill";
 
 import PageHeader from "~/components/page-header";
 import QueryBoundary from "~/components/query-boundary";
+import ShareReportsCard from "~/components/share-reports-card";
 import SongCover, { SongCoverPlaceholder } from "~/components/song-cover";
 import Avatar from "~/components/ui/avatar";
 import Button from "~/components/ui/button";
@@ -82,6 +83,7 @@ export default function LobbyScreen() {
         <QueryBoundary fallback={<PlayersPlaceholder />} error={t("lobby.playersLoadFailed")}>
           <Players />
         </QueryBoundary>
+        <ShareReportsCard />
       </div>
 
       <button

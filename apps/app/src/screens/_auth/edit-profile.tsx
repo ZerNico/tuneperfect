@@ -8,6 +8,7 @@ import IconCaretRight from "~icons/ph/caret-right-bold";
 import IconDevices from "~icons/ph/devices-bold";
 import IconLockKey from "~icons/ph/lock-key-bold";
 import IconMicrophone from "~icons/ph/microphone-stage-bold";
+import IconPaperPlane from "~icons/ph/paper-plane-tilt-bold";
 import IconPencil from "~icons/ph/pencil-simple-bold";
 import IconSignOut from "~icons/ph/sign-out-bold";
 
@@ -25,6 +26,7 @@ import { createForm, revalidateLogic } from "~/lib/form";
 import { t } from "~/lib/i18n";
 import { client } from "~/lib/orpc";
 import { phoneTiming } from "~/lib/phone-timing";
+import { setSharing, sharing } from "~/lib/reports";
 import { notify } from "~/lib/toast";
 
 export default function EditProfileScreen() {
@@ -207,6 +209,16 @@ export default function EditProfileScreen() {
           <IconCaretRight class="text-white/40" />
         </button>
         <PhoneTimingSheet open={timingOpen()} onOpenChange={setTimingOpen} />
+        <button
+          type="button"
+          aria-pressed={sharing() ? "true" : "false"}
+          onClick={() => setSharing(!sharing())}
+          class="flex min-h-14 cursor-pointer items-center gap-3 rounded-[12px] bg-white/7 px-4 text-start font-bold transition-colors hover:bg-white/10"
+        >
+          <IconPaperPlane class="text-xl text-white/60" />
+          <span class="grow">{t("shareReports.setting")}</span>
+          <span class="text-sm text-white/65">{t(sharing() ? "shareReports.on" : "shareReports.off")}</span>
+        </button>
       </section>
 
       <section class="mt-6 flex flex-col gap-2">

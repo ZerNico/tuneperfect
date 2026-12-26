@@ -24,6 +24,7 @@ import {
 } from "solid-js";
 
 import { phoneTiming } from "~/lib/phone-timing";
+import { report } from "~/lib/reports";
 import { follow } from "~/lib/webrtc/follow";
 import type { GameConnection } from "~/lib/webrtc/game-connection";
 import { connectionStore } from "~/stores/connection";
@@ -297,7 +298,10 @@ export function createPhoneMic(connection: GameConnection): PhoneMic {
       if (context !== audio) return;
       release();
       const denied = error instanceof DOMException && error.name === "NotAllowedError";
-      if (!denied) console.warn("[Mic] Couldn't start the microphone:", error);
+      if (!denied) {
+        console.warn("[Mic] Couldn't start the microphone:", error);
+        report("microphone.start", error);
+      }
       setCapture(denied ? "denied" : "unavailable");
     }
   };
