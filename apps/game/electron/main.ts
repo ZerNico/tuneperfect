@@ -38,8 +38,10 @@ const rendererDir = path.join(__dirname, "../dist");
 // Electron names the data and log directories after the app, so development builds get
 // their own and never share settings, storage or the single-instance lock with a release.
 app.setName(app.isPackaged ? PRODUCT_NAME : `${PRODUCT_NAME} Dev`);
-// Every renderer is sandboxed, including any created later.
-app.enableSandbox();
+// Every renderer is sandboxed, including any created later. Chromium can't do that for root, which systems like Batocera
+// run everything as: it only starts with `--no-sandbox` there, and its processes crash when the sandbox is turned on again.
+const isRoot = process.getuid?.() === 0;
+if (!isRoot) app.enableSandbox();
 
 // Chromium would route the game's audio to the system media controls: hardware media keys
 // and the macOS "Now Playing" widget could then pause songs. The Tauri webview didn't.
@@ -146,7 +148,7 @@ function createWindow(): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
-      sandbox: true,
+      sandbox: !isRoot,
       nodeIntegration: false,
       devTools: !app.isPackaged,
       spellcheck: false,
