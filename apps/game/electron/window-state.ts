@@ -7,8 +7,14 @@ import { type BrowserWindow, type Rectangle, screen } from "electron";
 
 const FILE_NAME = "window-state.json";
 
+/** Windows has an invisible border around windows (about 7 px), so one at the edge of the screen starts outside of it. */
+const MAX_BORDER = 10;
+
 export interface WindowState {
-  /** Content bounds in DIPs, from the last time the window was neither maximized nor fullscreen. */
+  /**
+   * In DIPs, from the last time the window was neither maximized nor fullscreen. The position is the whole window's and
+   * the size its content's, like `BrowserWindow` takes them with `useContentSize`.
+   */
   bounds?: Rectangle;
   maximized: boolean;
   fullscreen: boolean;
@@ -22,7 +28,9 @@ export function loadWindowState(dir: string): WindowState {
       state.bounds &&
       screen.getAllDisplays().some(({ workArea: area }) => {
         const { x, y } = state.bounds as Rectangle;
-        return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
+        return (
+          x >= area.x - MAX_BORDER && x < area.x + area.width && y >= area.y - MAX_BORDER && y < area.y + area.height
+        );
       });
     return { ...state, bounds: visible ? state.bounds : undefined };
   } catch {
@@ -39,12 +47,20 @@ export function writeWindowState(dir: string, state: WindowState) {
   }
 }
 
-export function saveWindowState(dir: string, window: BrowserWindow) {
+type SavedWindow = Pick<
+  BrowserWindow,
+  "isMaximized" | "isFullScreen" | "isMinimized" | "getBounds" | "getContentBounds"
+>;
+
+export function saveWindowState(dir: string, window: SavedWindow) {
   const maximized = window.isMaximized();
   const fullscreen = window.isFullScreen();
   // Keep the last normal bounds while maximized or fullscreen, so leaving those states
   // restores them.
+  const { x, y } = window.getBounds();
   const bounds =
-    maximized || fullscreen || window.isMinimized() ? loadWindowState(dir).bounds : window.getContentBounds();
+    maximized || fullscreen || window.isMinimized()
+      ? loadWindowState(dir).bounds
+      : { ...window.getContentBounds(), x, y };
   writeWindowState(dir, { bounds, maximized, fullscreen });
 }
