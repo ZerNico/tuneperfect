@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import { orpcClient } from "~/lib/orpc";
 import { phoneMics } from "~/lib/phone-mic";
-import { report } from "~/lib/report";
+import { count, report } from "~/lib/report";
 import { createHostConnection, type HostConnection } from "~/lib/webrtc/host-connection";
 import { getIceServers } from "~/lib/webrtc/ice-servers";
 
@@ -73,6 +73,15 @@ function createWebRTCStore() {
   const signalQueues = new Map<string, Promise<void>>();
   let abortController: AbortController | null = null;
 
+  // A phone tries again by itself, so its failures only count once until it gets through.
+  const unreachable = new Set<string>();
+  const countConnection = (userId: string, connected: boolean) => {
+    if (connected) unreachable.delete(userId);
+    else if (unreachable.has(userId)) return;
+    else unreachable.add(userId);
+    count("phones.connect", connected ? "worked" : "failed");
+  };
+
   const enqueue = (generation: Generation, userId: string, task: () => Promise<void>) => {
     const next = (signalQueues.get(userId) ?? Promise.resolve())
       .then(() => (generation.signal.aborted ? undefined : task()))
@@ -115,6 +124,7 @@ function createWebRTCStore() {
     if (generation.signal.aborted) return;
 
     let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let connected = false;
     const dispose = () => {
       clearTimeout(disconnectTimer);
       // A newer connection from the same user may have replaced this one already.
@@ -135,12 +145,15 @@ function createWebRTCStore() {
         if (state === "failed" || state === "closed") {
           // The next phone's offer fetches TURN credentials again: these may be why it failed.
           if (state === "failed") getIceServers.invalidate();
+          if (state === "failed" && !connected) countConnection(userId, false);
           dispose();
         } else if (state === "disconnected") {
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(dispose, DISCONNECT_GRACE_MS);
         } else if (state === "connected") {
           clearTimeout(disconnectTimer);
+          if (!connected) countConnection(userId, true);
+          connected = true;
         }
       },
     });

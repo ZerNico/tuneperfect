@@ -25,7 +25,7 @@
         "@orpc/server": "catalog:",
         "@orpc/valibot": "^1.17.3",
         "@tuneperfect/email": "workspace:*",
-        "@tuneperfect/error-report": "workspace:*",
+        "@tuneperfect/telemetry": "workspace:*",
         "arctic": "^3.7.0",
         "croner": "^11.2.0",
         "date-fns": "catalog:",
@@ -118,7 +118,7 @@
         "@tanstack/solid-query": "catalog:",
         "@tanstack/solid-router": "catalog:",
         "@tuneperfect/api": "workspace:*",
-        "@tuneperfect/error-report": "workspace:*",
+        "@tuneperfect/telemetry": "workspace:*",
         "@tuneperfect/solid": "workspace:*",
         "@tuneperfect/webrtc": "workspace:*",
         "@ui-sdk/core": "catalog:",
@@ -224,8 +224,8 @@
         "typescript": "catalog:",
       },
     },
-    "packages/error-report": {
-      "name": "@tuneperfect/error-report",
+    "packages/telemetry": {
+      "name": "@tuneperfect/telemetry",
       "devDependencies": {
         "@tuneperfect/typescript-config": "workspace:*",
         "@types/bun": "catalog:",
@@ -1199,7 +1199,7 @@
 
     "@tuneperfect/email": ["@tuneperfect/email@workspace:packages/email"],
 
-    "@tuneperfect/error-report": ["@tuneperfect/error-report@workspace:packages/error-report"],
+    "@tuneperfect/telemetry": ["@tuneperfect/telemetry@workspace:packages/telemetry"],
 
     "@tuneperfect/game": ["@tuneperfect/game@workspace:apps/game"],
 

@@ -13,8 +13,9 @@ import "./styles.css";
 
 forwardConsole("warn", (message) => native.app.log({ level: "warn", message }));
 forwardConsole("error", (message) => native.app.log({ level: "error", message }));
-setReportSink(async (error) => {
-  await safe(native.reports.add(error));
+setReportSink({
+  report: (error) => safe(native.reports.add(error)),
+  count: (key) => safe(native.reports.count(key)),
 });
 // A promise that fails with nobody waiting on it would otherwise never reach the log file.
 window.addEventListener("unhandledrejection", (event) => {

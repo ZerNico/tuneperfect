@@ -5,9 +5,11 @@ import { app, dialog } from "electron";
 
 import type { UpdateInstallEvent } from "../../src/lib/native/contract";
 import { sanitizeFileName } from "../../src/lib/playlists/formats";
+import type { Counts } from "../counts";
 import type { ErrorReports } from "../error-reports";
 import type { SongFolders } from "../song-folders";
 import type { JsonStores } from "../store";
+import type { createUpdateOutcome } from "../update-outcome";
 import { checkForUpdate, installUpdate } from "../updater";
 import { os, stream } from "./base";
 
@@ -18,6 +20,8 @@ export interface PlatformDependencies {
   youtubePlayerUrl: string | null;
   log: (level: "warn" | "error", message: string) => void;
   reports: ErrorReports;
+  counts: Counts;
+  updateOutcome: ReturnType<typeof createUpdateOutcome>;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -45,6 +49,8 @@ export function platformProcedures({
   youtubePlayerUrl,
   log,
   reports,
+  counts,
+  updateOutcome,
 }: PlatformDependencies) {
   // The one path the renderer may write to: what the user just picked in the save dialog.
   let savePath: string | undefined;
@@ -54,7 +60,9 @@ export function platformProcedures({
       write: os.store.write.handler(({ input }) => {
         stores.write(input.file, input.data);
         // The player may just have agreed to share errors.
-        if (input.file === "settings.json") void reports.flush();
+        if (input.file !== "settings.json") return;
+        void reports.flush();
+        void counts.flush();
       }),
       writeNow: os.store.writeNow.handler(({ input }) => stores.writeNow(input.file, input.data)),
     },
@@ -124,13 +132,20 @@ export function platformProcedures({
         return update ? { version: update.version } : null;
       }),
       install: os.updates.install.handler(() =>
-        stream<UpdateInstallEvent, void>((emit) =>
-          // The restart exits without the normal quit, so the stores are saved before it.
-          installUpdate(
-            (progress) => emit({ type: "progress", ...progress }),
-            () => stores.flush(),
-          ),
-        ),
+        stream<UpdateInstallEvent, void>(async (emit) => {
+          try {
+            // The restart exits without the normal quit, so the stores are saved before it.
+            await installUpdate(
+              (progress) => emit({ type: "progress", ...progress }),
+              () => stores.flush(),
+              (version) => updateOutcome.expect(version),
+            );
+          } catch (error) {
+            updateOutcome.forget();
+            counts.count("updates.install", "failed");
+            throw error;
+          }
+        }),
       ),
     },
     youtube: {
@@ -145,6 +160,7 @@ export function platformProcedures({
       log: os.app.log.handler(({ input }) => log(input.level, input.message)),
     },
     reports: {
+      count: os.reports.count.handler(({ input }) => counts.count(...input)),
       add: os.reports.add.handler(({ input }) => reports.report(input)),
       preview: os.reports.preview.handler(({ input }) => reports.preview(input)),
       sendByHand: os.reports.sendByHand.handler(({ input }) => reports.sendByHand(input)),

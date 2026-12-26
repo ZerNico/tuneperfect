@@ -4,11 +4,11 @@ import { afterEach, expect, it } from "vitest";
 import type { CaughtError } from "./native/reports";
 import { report, setReportSink } from "./report";
 
-afterEach(() => setReportSink(() => {}));
+afterEach(() => setReportSink({}));
 
 function reported(error: unknown) {
   const reports: CaughtError[] = [];
-  setReportSink((entry) => reports.push(entry));
+  setReportSink({ report: (entry) => reports.push(entry) });
   report("round.start", error);
   return reports;
 }

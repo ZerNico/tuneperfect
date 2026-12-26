@@ -8,6 +8,7 @@ import {
 } from "@tuneperfect/webrtc/contracts/game";
 import { createRoot, createSignal } from "solid-js";
 
+import { count } from "~/lib/report";
 import { watchState } from "~/lib/utils/watch-state";
 
 export type MicProblem = "offline" | "starting" | "needs-tap" | "denied" | "unavailable";
@@ -73,6 +74,8 @@ function createPhoneMics() {
   const lastFrameAt = new Map<string, number>();
   const problems = new Map<string, MicProblem>();
   const reports = new Map<string, CaptureStatus>();
+  /** Phones that went quiet during this song. */
+  const interrupted = new Set<string>();
   type Feedback = () => { threshold: number; hint?: MicHint };
   const feedback = new Map<string, Feedback>();
   let checkTimer: ReturnType<typeof setInterval> | undefined;
@@ -101,8 +104,22 @@ function createPhoneMics() {
     bumpProblems((version) => version + 1);
   };
 
+  /** How the phones did in the song that's over. Ones that never connected say nothing about microphones. */
+  const countSong = () => {
+    for (const id of singing.keys()) {
+      const problem = problems.get(id);
+      if (lastFrameAt.has(id)) {
+        count("phones.microphone", "worked");
+        count("phones.stay", interrupted.has(id) ? "failed" : "worked");
+      } else if (problem === "denied") count("phones.microphone", "denied");
+      else if (watching.has(id) && problem !== "starting") count("phones.microphone", "failed");
+    }
+    interrupted.clear();
+  };
+
   /** Starts over watching the singing phones; only actual frames establish readiness, not a running AudioContext. */
   const assign = (next: ReadonlyMap<string, Assignment>) => {
+    countSong();
     singing = next;
     bumpSinging((version) => version + 1);
     clearInterval(checkTimer);
@@ -119,6 +136,7 @@ function createPhoneMics() {
       for (const id of next.keys()) {
         const last = lastFrameAt.get(id);
         const status = reports.get(id);
+        if (last !== undefined && now - last > PAUSED_AFTER_MS) interrupted.add(id);
         if (status === "denied" || status === "needs-tap" || status === "unavailable") setProblem(id, status);
         else if (last !== undefined && now - last <= PAUSED_AFTER_MS) setProblem(id, undefined);
         else setProblem(id, last === undefined && now - since < STARTUP_MS ? "starting" : "unavailable");

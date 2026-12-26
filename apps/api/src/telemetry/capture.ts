@@ -1,4 +1,4 @@
-import { describeError } from "@tuneperfect/error-report";
+import { describeError } from "@tuneperfect/telemetry";
 
 import { logger } from "../lib/logger";
 import { apiVersion, telemetryService } from "./service";

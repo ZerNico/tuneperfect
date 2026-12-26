@@ -72,6 +72,51 @@ describe("reportError", () => {
   });
 });
 
+describe("count", () => {
+  const counts = { version: "0.8.0", counts: [{ event: "songs.local", value: "worked", count: 1 }] };
+
+  it("counts for released games", async () => {
+    const released = spyOn(telemetryService, "isReleased").mockResolvedValue(true);
+    const add = spyOn(telemetryService, "addCounts").mockResolvedValue();
+    await call(telemetryRouter.count, counts, { context: context() });
+    expect(add).toHaveBeenCalledWith(counts);
+
+    released.mockResolvedValue(false);
+    await call(telemetryRouter.count, counts, { context: context() });
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses what no game counts", async () => {
+    for (const wrong of [
+      { event: "made.up", value: "worked", count: 1 },
+      { event: "songs.local", value: "Waterloo", count: 1 },
+      { event: "toString", value: "worked", count: 1 },
+      { event: "songs.local", value: "worked", count: 51 },
+      { event: "songs.local", value: "worked", count: 0 },
+      { event: "songs.local", value: "worked", count: 1.5 },
+    ]) {
+      await expectORPCError(
+        call(telemetryRouter.count, { ...counts, counts: [wrong] }, { context: context() }),
+        "BAD_REQUEST",
+      );
+    }
+    await expectORPCError(
+      call(telemetryRouter.count, { ...counts, counts: [] }, { context: context() }),
+      "BAD_REQUEST",
+    );
+  });
+
+  it("counts nothing over the limit", async () => {
+    spyOn(telemetryService, "isReleased").mockResolvedValue(true);
+    const add = spyOn(telemetryService, "addCounts").mockResolvedValue();
+    (redis.evalSha as unknown as Mock<() => Promise<unknown>>)
+      .mockImplementationOnce(async () => [1, 1000])
+      .mockImplementationOnce(async () => [1001, 1000]);
+    await expectORPCError(call(telemetryRouter.count, counts, { context: context() }), "RATE_LIMIT_EXCEEDED");
+    expect(add).not.toHaveBeenCalled();
+  });
+});
+
 describe("admin", () => {
   const findUser = db.query.users.findFirst as unknown as Mock<() => Promise<unknown>>;
 
@@ -85,6 +130,7 @@ describe("admin", () => {
     const id = crypto.randomUUID();
     const calls = [
       (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errors, undefined, { context }),
+      (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.overview, { days: 7 }, { context }),
       (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errorDays, { id }, { context }),
       (context: Awaited<ReturnType<typeof authedContext>>) =>
         call(adminRouter.setErrorStatus, { id, status: "fixed" }, { context }),

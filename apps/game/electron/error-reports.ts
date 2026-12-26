@@ -4,7 +4,7 @@ import {
   formatFrame,
   type GameErrorReport,
   type RawFrame,
-} from "@tuneperfect/error-report";
+} from "@tuneperfect/telemetry";
 
 import type { CaughtError } from "../src/lib/native/reports";
 
@@ -19,13 +19,15 @@ export interface ErrorReportOptions {
   send: (report: GameErrorReport) => Promise<unknown>;
   /** Reads the source maps for a stack, and returns what turns its frames into the original ones. */
   sources: (stack: string) => Promise<(frame: RawFrame) => RawFrame>;
+  /** The first error since the start, whether it's sent or not. */
+  onFirst?: () => void;
 }
 
 /**
  * Sends errors to the API, for the window and the main process. Only what `describeError` lets through leaves the
  * computer, only for players who agreed, and the same error once per start. Nothing waits for it and it never throws.
  */
-export function createErrorReports({ version, system, sharing, send, sources }: ErrorReportOptions) {
+export function createErrorReports({ version, system, sharing, send, sources, onFirst }: ErrorReportOptions) {
   const seen = new Set<string>();
   let waiting: GameErrorReport[] = [];
   let sending: Promise<void> | undefined;
@@ -72,6 +74,7 @@ export function createErrorReports({ version, system, sharing, send, sources }: 
         const report = await prepare(error, describeError);
         const key = JSON.stringify([report.code, report.name, report.message, report.frames[0]]);
         if (seen.has(key) || waiting.length >= MAX_WAITING) return;
+        if (seen.size === 0) onFirst?.();
         seen.add(key);
         waiting.push(report);
         await flush();
@@ -98,7 +101,8 @@ export function createErrorReports({ version, system, sharing, send, sources }: 
 
 export type ErrorReports = ReturnType<typeof createErrorReports>;
 
-const isRefusal = (error: unknown) => {
+/** The API answered, and said no. */
+export const isRefusal = (error: unknown) => {
   const status = (error as { status?: unknown } | null | undefined)?.status;
   return typeof status === "number" && status >= 400 && status < 500;
 };

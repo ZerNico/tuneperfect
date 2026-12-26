@@ -55,7 +55,7 @@ export const thingRouter = os.prefix("/things").router({
 
 ## Errors and admins
 
-- `src/telemetry/` counts errors of the game and of this API: one row per kind of error, daily numbers next to it, never single events. `captureError` is for our own ones
+- `src/telemetry/` counts errors of the game and of this API: one row per kind of error, daily numbers next to it, never single events. `captureError` is for our own ones. `daily_counts` holds everything the game counts, one row per day, event, value and version
 - Anyone can send reports, the game is public. New fields need a fixed list or a maximum length. `withinLimit` refuses without Redis, unlike the normal rate limit
 - `requireAdmin` needs `role = 'admin'` on the user, set by hand in the database. It answers "not found" to everyone else
 

@@ -1,4 +1,4 @@
-import type { GameErrorReport } from "@tuneperfect/error-report";
+import type { GameErrorReport } from "@tuneperfect/telemetry";
 import { expect, it, vi } from "vitest";
 
 import { caught } from "../src/lib/native/reports";

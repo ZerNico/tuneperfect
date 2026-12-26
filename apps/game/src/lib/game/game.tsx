@@ -17,6 +17,7 @@ import { createFrameLoop } from "~/lib/frame-loop";
 import { native } from "~/lib/native/client";
 import { logPerfReport, pauseFrames, recordClock, recordFrame, timeCall } from "~/lib/perf";
 import { phoneMics } from "~/lib/phone-mic";
+import { count } from "~/lib/report";
 import type { Song } from "~/lib/ultrastar/song";
 import { roundStore, type Score } from "~/stores/round";
 import { settingsStore } from "~/stores/settings";
@@ -172,15 +173,30 @@ export function createGame(options: Accessor<CreateGameOptions>) {
       const microphone = players[player]?.microphone;
       return microphone?.kind === "wired" ? microphone.name : "";
     });
-    stopWatchingMics = watchMissingMics(names, (missing) =>
-      setMissingMics(new Set(missing.flatMap((position) => sources.native[position] ?? []))),
-    );
+    let stayed = true;
+    const stopWatching = watchMissingMics(names, (missing) => {
+      if (missing.length > 0) stayed = false;
+      setMissingMics(new Set(missing.flatMap((position) => sources.native[position] ?? [])));
+    });
+    stopWatchingMics = () => {
+      stopWatching();
+      count("microphones.stay", stayed ? "worked" : "failed");
+    };
   };
 
   const start = async () => {
     if (!session) throw new Error("No song provided");
-    if (!(await session.start())) return false;
-    if (round.simulatedAccuracy === undefined && session.sources.native.length > 0) watchMics(session.sources);
+    const wired = round.simulatedAccuracy === undefined && session.sources.native.length > 0;
+    try {
+      if (!(await session.start())) return false;
+    } catch (error) {
+      if (wired) count("microphones.open", "failed");
+      throw error;
+    }
+    if (wired) {
+      count("microphones.open", "worked");
+      watchMics(session.sources);
+    }
 
     // A silent singer scores zero. Only a playback failure should leave the round without scores.
     setScores(() => players.map(() => ({ ...ZERO_SCORE })));

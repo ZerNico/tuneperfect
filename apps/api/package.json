@@ -21,7 +21,7 @@
     "@orpc/server": "catalog:",
     "@orpc/valibot": "^1.17.3",
     "@tuneperfect/email": "workspace:*",
-    "@tuneperfect/error-report": "workspace:*",
+    "@tuneperfect/telemetry": "workspace:*",
     "arctic": "^3.7.0",
     "croner": "^11.2.0",
     "date-fns": "catalog:",

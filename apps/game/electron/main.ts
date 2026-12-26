@@ -2,10 +2,11 @@ import path from "node:path";
 
 import { type Client, createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
-import type { GameErrorReport } from "@tuneperfect/error-report";
+import type { GameCounts, GameErrorReport } from "@tuneperfect/telemetry";
 import { app, BrowserWindow, session, shell, webContents } from "electron";
 
 import { caught } from "../src/lib/native/reports";
+import { createCounts } from "./counts";
 import { clearCrashDumps, watchCrashes } from "./crashes";
 import { CONTENT_SECURITY_POLICY } from "./csp";
 import { createErrorReports } from "./error-reports";
@@ -21,6 +22,7 @@ import { SongFolders } from "./song-folders";
 import { createSourceMaps } from "./source-maps";
 import { JsonStores } from "./store";
 import { cleanUpAfterTauri, migrateFromTauri } from "./tauri-migration";
+import { createUpdateOutcome } from "./update-outcome";
 import { loadWindowState, saveWindowState } from "./window-state";
 import { startYoutubeEmbedServer } from "./youtube-embed/server";
 
@@ -52,7 +54,12 @@ const dataDir = process.env.TUNEPERFECT_STORE_DIR ?? app.getPath("userData");
 
 const stores = new JsonStores(dataDir);
 
-const api: { telemetry: { reportError: Client<object, GameErrorReport, void, Error> } } = createORPCClient(
+const api: {
+  telemetry: {
+    reportError: Client<object, GameErrorReport, void, Error>;
+    count: Client<object, GameCounts, void, Error>;
+  };
+} = createORPCClient(
   new RPCLink({
     url: new URL("/rpc", process.env.TUNEPERFECT_API_URL || "http://localhost").href,
     // No lobby token or cookie: a report doesn't say who sent it. The API wants to see an app it knows.
@@ -61,19 +68,30 @@ const api: { telemetry: { reportError: Client<object, GameErrorReport, void, Err
   }),
 );
 
+/** Whether the player agreed to share errors and usage. */
+const sharing = async () => {
+  const settings = await stores.read("settings.json");
+  const general = settings?.general as { shareReports?: unknown; forceOfflineMode?: unknown } | undefined;
+  if (general?.forceOfflineMode === true) return false;
+  return typeof general?.shareReports === "boolean" ? general.shareReports : undefined;
+};
+
+const counts = createCounts({
+  version: app.getVersion(),
+  sharing,
+  send: (batch) => api.telemetry.count(batch),
+});
+const updateOutcome = createUpdateOutcome(dataDir);
+
 const reports = createErrorReports({
   version: app.getVersion(),
   system: `${process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux"}-${
     process.arch === "arm64" ? "arm64" : "x64"
   }`,
-  sharing: async () => {
-    const settings = await stores.read("settings.json");
-    const general = settings?.general as { shareReports?: unknown; forceOfflineMode?: unknown } | undefined;
-    if (general?.forceOfflineMode === true) return false;
-    return typeof general?.shareReports === "boolean" ? general.shareReports : undefined;
-  },
+  sharing,
   send: (report) => api.telemetry.reportError(report),
   sources: createSourceMaps({ assets: path.join(rendererDir, "assets"), "dist-electron": __dirname }),
+  onFirst: () => counts.count("game.start", "with-error"),
 });
 
 /** `--songpath <dir>` / `-s <dir>`, repeatable, like the Tauri CLI plugin accepted. */
@@ -166,6 +184,9 @@ function createWindow(): BrowserWindow {
 async function start() {
   native.setLogSink((record) => logger.write(record.level, record.target, record.message));
   setApplicationMenu();
+  counts.count("game.start", "all");
+  const updated = updateOutcome.take(app.getVersion());
+  if (updated) counts.count("updates.install", updated);
   if (clearCrashDumps()) void reports.report({ code: "game.crashed", name: "Crash", message: "", stack: "" });
   app.on("child-process-gone", (_event, { type, reason }) => processGone("process.crashed", type, reason));
 
@@ -208,6 +229,8 @@ async function start() {
     youtubePlayerUrl: youtubeEmbed?.playerUrl ?? null,
     log: (level, message) => logger.write(level.toUpperCase(), "webview", message),
     reports,
+    counts,
+    updateOutcome,
   });
   listenForRpc(rpc, appOrigin, (id) => {
     const contents = webContents.fromId(id);

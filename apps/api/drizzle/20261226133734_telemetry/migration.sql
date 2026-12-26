@@ -1,3 +1,12 @@
+CREATE TABLE "daily_counts" (
+	"day" date,
+	"event" text,
+	"value" text,
+	"version" text,
+	"count" integer NOT NULL,
+	CONSTRAINT "daily_counts_pkey" PRIMARY KEY("day","event","value","version")
+);
+--> statement-breakpoint
 CREATE TABLE "error_daily_counts" (
 	"group_id" uuid,
 	"day" date,

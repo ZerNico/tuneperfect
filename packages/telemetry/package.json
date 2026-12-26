@@ -1,5 +1,5 @@
 {
-  "name": "@tuneperfect/error-report",
+  "name": "@tuneperfect/telemetry",
   "private": true,
   "type": "module",
   "exports": {

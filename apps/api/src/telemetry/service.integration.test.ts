@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import { describePostgres } from "../../test/postgres";
-import { errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import { dailyCounts, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
 import type { ErrorStatus } from "./models";
 import { type ErrorReport, MAX_NEW_GROUPS_PER_DAY, TelemetryService } from "./service";
 
@@ -28,6 +28,7 @@ describePostgres("errors in PostgreSQL", (db) => {
   beforeEach(async () => {
     await db.delete(errorGroups);
     await db.delete(releases);
+    await db.delete(dailyCounts);
   });
 
   it("keeps one row for an error however often it happens", async () => {
@@ -121,6 +122,66 @@ describePostgres("errors in PostgreSQL", (db) => {
     await service.recordError(report({ name: "Still" }), daysAgo(1));
     expect(await service.deleteOldErrors(now)).toBe(1);
     expect(await listed("open")).toMatchObject([{ name: "Still", count: 1 }]);
+  });
+
+  it("adds up counts from many games at once in one row", async () => {
+    const counts = [
+      { event: "songs.local", value: "worked", count: 2 },
+      { event: "songs.local", value: "failed", count: 1 },
+      { event: "songs.local", value: "worked", count: 1 },
+    ];
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) =>
+        service.addCounts({ version: "0.8.0", counts: index % 2 ? counts : counts.toReversed() }, now),
+      ),
+    );
+    expect(await db.select().from(dailyCounts)).toHaveLength(2);
+    const { reliability } = await service.overview(7, now);
+    expect(reliability.find((row) => row.event === "songs.local")).toMatchObject({ worked: 60, failed: 20 });
+  });
+
+  it("compares a period with the one before", async () => {
+    const add = (days: number, value: string, count: number, version = "0.8.0") =>
+      service.addCounts({ version, counts: [{ event: "phones.connect", value, count }] }, daysAgo(days));
+    await add(0, "worked", 1);
+    await add(6, "failed", 2);
+    await add(7, "worked", 4);
+    await add(13, "failed", 8, "0.7.0");
+    await add(14, "worked", 16);
+    await add(-1, "worked", 32);
+
+    const { reliability, from, to } = await service.overview(7, now);
+    expect([from, to]).toEqual(["2026-12-20", "2026-12-26"]);
+    expect(reliability.find((row) => row.event === "phones.connect")).toEqual({
+      event: "phones.connect",
+      worked: 1,
+      failed: 2,
+      before: { worked: 4, failed: 8 },
+    });
+    expect(reliability.some((row) => row.event === "game.start")).toBe(false);
+  });
+
+  it("counts starts per version, the newest first", async () => {
+    const start = (version: string, value: string, count: number) =>
+      service.addCounts({ version, counts: [{ event: "game.start", value, count }] }, now);
+    await start("0.9.0", "all", 40);
+    await start("0.10.0", "all", 20);
+    await start("0.10.0", "with-error", 3);
+    expect((await service.overview(28, now)).versions).toEqual([
+      { version: "0.10.0", starts: 20, withError: 3 },
+      { version: "0.9.0", starts: 40, withError: 0 },
+    ]);
+  });
+
+  it("counts new and returned errors of the last week", async () => {
+    await service.recordError(report({ name: "New" }), now);
+    await service.recordError(report({ name: "Old" }), daysAgo(20));
+    await service.recordError(report({ name: "Back" }), daysAgo(20));
+    await db
+      .update(errorGroups)
+      .set({ returnedAt: daysAgo(1) })
+      .where(eq(errorGroups.name, "Back"));
+    expect((await service.overview(28, now)).errors).toEqual({ new: 1, returned: 1 });
   });
 
   it("only takes versions that were released", async () => {

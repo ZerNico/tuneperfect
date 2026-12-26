@@ -1,3 +1,4 @@
+export { type CountEvent, type CountKey, COUNTS, type GameCounts, isCount, MAX_COUNT, MAX_COUNTS } from "./counts";
 export { GAME_ERROR_CODES, type GameErrorCode, type GameErrorReport, SYSTEMS } from "./game";
 
 /** One line of a stack, as the engine wrote it. */

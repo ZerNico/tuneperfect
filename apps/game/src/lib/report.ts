@@ -1,14 +1,23 @@
 import { ORPCError } from "@orpc/client";
-import type { GameErrorCode } from "@tuneperfect/error-report";
+import type { CountKey, GameErrorCode } from "@tuneperfect/telemetry";
 
 import { type CaughtError, caught } from "./native/reports";
 
-type Sink = (error: CaughtError) => unknown;
-let sink: Sink = () => {};
+interface Sink {
+  report: (error: CaughtError) => unknown;
+  count: (key: CountKey) => unknown;
+}
+const NOWHERE: Sink = { report: () => {}, count: () => {} };
+let sink = NOWHERE;
 
-/** Where reports go: the main process, set in `main.tsx`. Until then, and in tests, nowhere. */
-export function setReportSink(next: Sink) {
-  sink = next;
+/** Where reports and counts go: the main process, set in `main.tsx`. Until then, and in tests, nowhere. */
+export function setReportSink(next: Partial<Sink>) {
+  sink = { ...NOWHERE, ...next };
+}
+
+/** Counts that something happened, if the player shares usage. The list of what's counted is in `@tuneperfect/telemetry`. */
+export function count(...key: CountKey) {
+  sink.count(key);
 }
 
 /**
@@ -16,7 +25,7 @@ export function setReportSink(next: Sink) {
  * can't be personal, so never put details in `code` or a made-up `name`.
  */
 export function report(code: GameErrorCode, error: unknown) {
-  if (!isExpected(error)) sink(toCaught(code, error));
+  if (!isExpected(error)) sink.report(toCaught(code, error));
 }
 
 /** Failures of the native addon all arrive as the same error, its type says what went wrong. */

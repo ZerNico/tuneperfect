@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "db11e499-b281-4ac5-a153-4e33906fc32c",
+  "id": "999ee98b-4dd9-4bcc-a227-07a0a3fd02f5",
   "prevIds": [
     "525cdd97-fd1d-4692-b499-e16c8bcb4ded"
   ],
@@ -21,6 +21,12 @@
     {
       "isRlsEnabled": false,
       "name": "clubs",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "daily_counts",
       "entityType": "tables",
       "schema": "public"
     },
@@ -259,6 +265,71 @@
       "entityType": "columns",
       "schema": "public",
       "table": "clubs"
+    },
+    {
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "day",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "daily_counts"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "event",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "daily_counts"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "value",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "daily_counts"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "version",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "daily_counts"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "count",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "daily_counts"
     },
     {
       "type": "uuid",
@@ -1501,6 +1572,19 @@
       "entityType": "pks",
       "schema": "public",
       "table": "club_members"
+    },
+    {
+      "columns": [
+        "day",
+        "event",
+        "value",
+        "version"
+      ],
+      "nameExplicit": false,
+      "name": "daily_counts_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "daily_counts"
     },
     {
       "columns": [

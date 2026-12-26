@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { describeError } from "@tuneperfect/error-report";
+import { describeError } from "@tuneperfect/telemetry";
 import * as esbuild from "esbuild";
 import { afterAll, beforeAll, expect, it } from "vitest";
 

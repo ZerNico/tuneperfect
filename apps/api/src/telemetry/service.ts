@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 
-import { type ErrorDescription, formatFrame, type ReportFrame } from "@tuneperfect/error-report";
-import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { COUNTS, type ErrorDescription, formatFrame, type GameCounts, type ReportFrame } from "@tuneperfect/telemetry";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import semver from "semver";
 
 import { env } from "../config/env";
 import { db, type DB } from "../lib/db";
-import { errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import { dailyCounts, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
 import type { ErrorStatus } from "./models";
 
 export interface ErrorReport extends ErrorDescription {
@@ -48,6 +48,85 @@ export class TelemetryService {
 
   async isReleased(version: string) {
     return !!(await this.db.query.releases.findFirst({ where: { version }, columns: { version: true } }));
+  }
+
+  async addCounts({ version, counts }: GameCounts, now = new Date()) {
+    const sums = new Map<string, typeof dailyCounts.$inferInsert>();
+    for (const { event, value, count } of counts) {
+      const key = `${event} ${value}`;
+      sums.set(key, { day: isoDay(now), event, value, version, count: count + (sums.get(key)?.count ?? 0) });
+    }
+    // Always in the same order, so two requests can't wait for each other's rows.
+    const rows = [...sums].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, row]) => row);
+    await this.db
+      .insert(dailyCounts)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [dailyCounts.day, dailyCounts.event, dailyCounts.value, dailyCounts.version],
+        set: { count: sql`${dailyCounts.count} + excluded.count` },
+      });
+  }
+
+  /** The last `days` days, today included, next to as many before them. */
+  async overview(days: number, now = new Date()) {
+    const day = (ago: number) => isoDay(new Date(now.getTime() - ago * DAY_MS));
+    const from = day(days - 1);
+    const total = sql<number>`sum(${dailyCounts.count})::int`;
+    const current = sql<boolean>`${dailyCounts.day} >= ${from}`;
+
+    const [outcomes, starts, [errors]] = await Promise.all([
+      this.db
+        .select({ event: dailyCounts.event, value: dailyCounts.value, current, count: total })
+        .from(dailyCounts)
+        .where(and(gte(dailyCounts.day, day(2 * days - 1)), lte(dailyCounts.day, day(0))))
+        .groupBy(dailyCounts.event, dailyCounts.value, sql`3`),
+      this.db
+        .select({ version: dailyCounts.version, value: dailyCounts.value, count: total })
+        .from(dailyCounts)
+        .where(and(eq(dailyCounts.event, "game.start"), gte(dailyCounts.day, from), lte(dailyCounts.day, day(0))))
+        .groupBy(dailyCounts.version, dailyCounts.value),
+      this.db
+        .select({
+          new: sql<number>`(count(*) FILTER (WHERE ${errorGroups.returnedAt} IS NULL))::int`,
+          returned: sql<number>`(count(*) FILTER (WHERE ${isNotNull(errorGroups.returnedAt)}))::int`,
+        })
+        .from(errorGroups)
+        .where(
+          and(
+            eq(errorGroups.status, "open"),
+            gte(
+              sql`coalesce(${errorGroups.returnedAt}, ${errorGroups.createdAt})`,
+              new Date(now.getTime() - 7 * DAY_MS),
+            ),
+          ),
+        ),
+    ]);
+
+    const sum = (event: string, value: string, isCurrent: boolean) =>
+      outcomes.find((row) => row.event === event && row.value === value && row.current === isCurrent)?.count ?? 0;
+    const startsOf = (version: string, value: string) =>
+      starts.find((row) => row.version === version && row.value === value)?.count ?? 0;
+
+    return {
+      from,
+      to: day(0),
+      errors: { new: errors?.new ?? 0, returned: errors?.returned ?? 0 },
+      reliability: Object.entries(COUNTS)
+        .filter(([, values]) => (values as readonly string[]).includes("worked"))
+        .map(([event]) => ({
+          event,
+          worked: sum(event, "worked", true),
+          failed: sum(event, "failed", true),
+          before: { worked: sum(event, "worked", false), failed: sum(event, "failed", false) },
+        })),
+      versions: [...new Set(starts.map((row) => row.version))]
+        .toSorted((a, b) => compareVersions(b, a))
+        .map((version) => ({
+          version,
+          starts: startsOf(version, "all"),
+          withError: startsOf(version, "with-error"),
+        })),
+    };
   }
 
   /** Counts an error, and opens it again when it was fixed in an earlier version. */

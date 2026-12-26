@@ -206,6 +206,19 @@ export const releases = p.pgTable("releases", {
   ...timestampColumns,
 });
 
+/** How often something happened on a day. Grows with the days, not with the players. */
+export const dailyCounts = p.pgTable(
+  "daily_counts",
+  {
+    day: p.date("day").notNull(),
+    event: p.text("event").notNull(),
+    value: p.text("value").notNull(),
+    version: p.text("version").notNull(),
+    count: p.integer("count").notNull(),
+  },
+  (table) => [p.primaryKey({ columns: [table.day, table.event, table.value, table.version] })],
+);
+
 /** One row per kind of error, however often it happens. */
 export const errorGroups = p.pgTable(
   "error_groups",

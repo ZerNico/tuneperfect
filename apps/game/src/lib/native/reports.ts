@@ -1,4 +1,4 @@
-import type { GameErrorCode } from "@tuneperfect/error-report";
+import type { GameErrorCode } from "@tuneperfect/telemetry";
 
 /** An error on its way to the main process, where it's cleaned. */
 export interface CaughtError {

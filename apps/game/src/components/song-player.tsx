@@ -25,6 +25,8 @@ interface SongPlayerProps {
   onCanPlayThrough?: () => void;
   onEnded?: () => void;
   onError?: () => void;
+  /** The song goes on without its video. */
+  onVideoFailed?: () => void;
   mode?: "play" | "preview";
   useFades?: boolean;
   preferInstrumental?: boolean;
@@ -87,7 +89,10 @@ export default function SongPlayer(props: SongPlayerProps) {
       onReady: () => untrack(() => props.onCanPlayThrough?.()),
       onEnded: () => untrack(() => props.onEnded?.()),
       onError: () => untrack(() => props.onError?.()),
-      onVideoFailed: (url) => setVideoFailed(url),
+      onVideoFailed: (url) => {
+        setVideoFailed(url);
+        untrack(() => props.onVideoFailed?.());
+      },
     },
   );
 

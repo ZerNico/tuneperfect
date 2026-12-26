@@ -234,6 +234,8 @@ export async function installUpdate(
   onProgress: (progress: DownloadProgress) => void,
   /** Runs right before the app exits for the restart (`app.exit` skips the quit sequence). */
   beforeExit: () => Promise<void>,
+  /** Runs once the download is fine and replacing the game starts. */
+  onInstalling: (version: string) => void = () => {},
 ): Promise<void> {
   const update = pending;
   if (!update) throw new Error("No update available");
@@ -246,6 +248,7 @@ export async function installUpdate(
 
   removeOldWorkDirs();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), WORK_DIR));
+  onInstalling(update.version);
   switch (target.kind) {
     case "macos":
       installMacos(target.bundle, data, workDir);

@@ -2,7 +2,7 @@ import fsp from "node:fs/promises";
 import { SourceMap } from "node:module";
 import path from "node:path";
 
-import { parseStack, type RawFrame } from "@tuneperfect/error-report";
+import { parseStack, type RawFrame } from "@tuneperfect/telemetry";
 
 /** The bundled files as they appear in stacks, by the folder they're in. */
 const BUNDLE = /(assets|dist-electron)[\\/]([\w-]+\.c?js)$/;
