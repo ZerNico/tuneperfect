@@ -71,7 +71,12 @@ export function TrendChart(props: TrendChartProps) {
     // Two releases in a row or on one day: only the newer one has room for its name. They come oldest first.
     const room = (last.getTime() - first.getTime()) * (props.labels > 4 ? 0.06 : 0.16);
     const named = props.releases.filter(
-      ({ date }, index) => !props.releases.slice(index + 1).some((newer) => +newer.date - +date < room),
+      ({ date }, index) =>
+        !props.releases.slice(index + 1).some((newer) => {
+          // Written to the right and to the left of their lines, two names share the space between them.
+          const facing = date <= late && newer.date > late;
+          return +newer.date - +date < (facing ? 2 * room : room);
+        }),
     );
 
     return {
