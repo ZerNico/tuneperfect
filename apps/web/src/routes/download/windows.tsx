@@ -4,7 +4,6 @@ import IconWindowsLogo from "~icons/ph/windows-logo-fill";
 
 import DownloadCard from "~/components/download/download-card";
 import PlatformPage, { InfoPanel, Requirements } from "~/components/download/platform-page";
-import { posthog } from "~/lib/posthog";
 
 export const Route = createFileRoute("/download/windows")({
   component: RouteComponent,
@@ -14,15 +13,6 @@ function RouteComponent() {
   const context = Route.useRouteContext();
   const version = () => context()?.config?.DOWNLOAD_VERSION?.replace(/^v/, "") || "";
   const githubRepo = () => context()?.config?.GITHUB_REPO || "";
-
-  const handleDownload = (architecture: string, extension: string) => {
-    posthog.capture("download_started", {
-      download_os: "windows",
-      download_version: version(),
-      download_architecture: architecture,
-      download_extension: extension,
-    });
-  };
 
   return (
     <PlatformPage
@@ -39,7 +29,6 @@ function RouteComponent() {
           tags={["x64"]}
           recommended
           extension="exe"
-          onDownload={() => handleDownload("x64", "exe")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_x64-setup.exe`}
         />
         <DownloadCard
@@ -49,7 +38,6 @@ function RouteComponent() {
           description="For Windows PCs with ARM processors, like Snapdragon laptops or the Surface Pro X."
           tags={["arm64"]}
           extension="exe"
-          onDownload={() => handleDownload("arm64", "exe")}
           url={`https://github.com/${githubRepo()}/releases/download/v${version()}/Tune.Perfect_${version()}_arm64-setup.exe`}
         />
       </div>

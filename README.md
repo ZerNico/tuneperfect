@@ -81,7 +81,7 @@ The other local service defaults in [apps/api/.env.example](apps/api/.env.exampl
 - **Database and email:** Keep `POSTGRES_URL`, `REDIS_URL`, `EMAIL_SMTP_URL`, `EMAIL_FROM` and `SUPPORT_EMAIL` as provided. Find verification and password reset emails in [Mailpit](http://localhost:8025).
 - **WebRTC:** Copy `STUN_URL`, `TURN_URLS` and `TURN_SECRET` together. The example `TURN_SECRET` matches coturn's `--static-auth-secret` and is for local development only. Unlike `JWT_SECRET`, don't change it on just one side. Without both `TURN_URLS` and `TURN_SECRET`, direct connections can still work but there is no TURN relay fallback. `TURN_CREDENTIAL_TTL` defaults to 86400 seconds.
 - **Sign-in:** Keep the Google and Discord client ID and secret entries in the file. The API expects them to be present, but only OAuth sign-in needs real provider credentials. Email and password work without them.
-- **URLs and optional features:** Keep the local URLs and cookie domain from the examples. The [companion](apps/app/.env.example), [game](apps/game/.env.example) and [website](apps/web/.env.example) need no extra credentials for local testing. Leave `VITE_POSTHOG_TOKEN` empty to disable analytics. API release and migration settings can stay at their example values.
+- **URLs and optional features:** Keep the local URLs and cookie domain from the examples. The [companion](apps/app/.env.example), [game](apps/game/.env.example) and [website](apps/web/.env.example) need no extra credentials for local testing. API release and migration settings can stay at their example values.
 
 ### Start development
 

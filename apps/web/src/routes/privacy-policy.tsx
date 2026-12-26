@@ -122,57 +122,17 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics with PostHog (Cookieless)</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics</h2>
           <p>
-            We use PostHog, an open-source product analytics platform, in fully cookieless mode on our website, in the
-            companion app, and in versions of the desktop game before 0.8.0. Newer versions of the game don't use it.
-            PostHog Cloud EU (Frankfurt) is the data processor. We use this data to understand aggregate usage patterns
-            and improve our services.
+            Our website doesn't track you. There are no analytics on it, no cookies for tracking, and no third-party
+            services that follow you.
           </p>
-          <div class="mt-4 space-y-2">
-            <p>
-              <strong>What data do we collect?</strong>
-            </p>
-            <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
-              <li>
-                <strong>Pageviews and page transitions:</strong> we count which pages are visited and how visitors move
-                between them.
-              </li>
-              <li>
-                <strong>Aggregate event counts:</strong> we count occurrences of specific actions (such as starting a
-                download) without linking them to an individual.
-              </li>
-              <li>
-                <strong>Unhandled client-side errors:</strong> when the website or app crashes, the error message and
-                stack trace are captured so we can fix bugs.
-              </li>
-              <li>
-                <strong>No cookies, no localStorage, no device fingerprinting.</strong> We do not call PostHog's
-                identify() function, so analytics events are not linked to your user account. Autocapture and session
-                recording are disabled.
-              </li>
-              <li>
-                <strong>Server-side hash for unique counts:</strong> PostHog computes a privacy-preserving hash on its
-                servers from your IP address, user agent, and the hostname. The salt rotates daily and is deleted at day
-                end. The hash cannot be reversed to identify you. Your IP address itself is stripped before storage.
-              </li>
-            </ul>
-          </div>
           <p class="mt-4">
-            <strong>Why do we collect this data?</strong>
-          </p>
-          <ul class="mt-2 list-disc space-y-2 pl-6 marker:text-white/40">
-            <li>To analyze aggregate website traffic to improve our content and offerings.</li>
-            <li>To understand which platforms (e.g., Windows, macOS, Linux) are most popular for downloads.</li>
-            <li>To monitor the performance and stability of our website and apps.</li>
-            <li>
-              To diagnose and fix bugs that occur in the website, companion app, or older versions of the desktop game.
-            </li>
-          </ul>
-          <p class="mt-4">
-            <strong>Legal basis:</strong> We don't store anything on your device for this. For the processing of the
-            resulting anonymous aggregate data, we rely on our legitimate interest (Art. 6 para. 1 lit. f GDPR) in
-            understanding usage and improving our free open-source service. For more information, please refer to{" "}
+            <strong>Older versions of the game:</strong> Versions of the desktop game before 0.8.0 still use PostHog
+            Cloud EU (Frankfurt) in cookieless mode. They send which screens are opened and unhandled errors with their
+            stack trace. PostHog computes a hash from your IP address and user agent that changes every day, and removes
+            the IP address before storing. Nothing is linked to your account. We rely on our legitimate interest (Art. 6
+            para. 1 lit. f GDPR) in fixing bugs. Updating the game ends this. For more information, please refer to{" "}
             <a
               href="https://posthog.com/privacy"
               target="_blank"
@@ -234,7 +194,21 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4c. Errors on Our Server</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4c. Error Reports from the Companion App</h2>
+          <p>
+            The companion app asks you once in the lobby whether it may share error reports. It sends nothing before you
+            answer, and nothing if you decline. You can change your answer at any time in your profile. Your answer is
+            stored in your browser.
+          </p>
+          <p class="mt-4">
+            A report contains the kind of error, the place in our source code, and whether you use iOS, Android or
+            another system. It is sent without your login. Storage and legal basis are the same as for the desktop game
+            in section 4b.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="mb-4 text-2xl font-bold text-white">4d. Errors on Our Server</h2>
           <p>
             When something goes wrong on our API server, we count it so we can find and fix the bug. This happens on our
             own server.

@@ -32,7 +32,6 @@
       "cva": "^1.0.0-beta.12",
       "date-fns": "^4.4.0",
       "minisearch": "^7.2.0",
-      "posthog-js": "^1.458.9",
       "solid-js": "^2.0.5",
       "tailwindcss": "^4.3.5",
       "typescript": "^7.0.2",

@@ -17,7 +17,7 @@ bun run build && bun run start
 
 ## Code
 
-- Everything also runs on the server: no `window` outside `onSettled` and event handlers. PostHog only loads in the browser
+- Everything also runs on the server: no `window` outside `onSettled` and event handlers.
 - Animate `transform` and `opacity`, pause off screen with `useInView`, and respect `prefersReducedMotion` (`src/lib/motion.ts`)
 - Frame loops work on locals, not on signals they just wrote (`useFrame`)
 - `vite.config.ts` dedupes the router packages: Start installs its own copies, and the router's context needs a single one
