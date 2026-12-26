@@ -130,7 +130,8 @@ describe("admin", () => {
     const id = crypto.randomUUID();
     const calls = [
       (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errors, undefined, { context }),
-      (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.overview, { days: 7 }, { context }),
+      (context: Awaited<ReturnType<typeof authedContext>>) =>
+        call(adminRouter.overview, { from: "2026-12-20", to: "2026-12-26" }, { context }),
       (context: Awaited<ReturnType<typeof authedContext>>) => call(adminRouter.errorDays, { id }, { context }),
       (context: Awaited<ReturnType<typeof authedContext>>) =>
         call(adminRouter.setErrorStatus, { id, status: "fixed" }, { context }),

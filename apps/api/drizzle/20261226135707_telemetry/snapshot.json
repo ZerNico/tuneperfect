@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "999ee98b-4dd9-4bcc-a227-07a0a3fd02f5",
+  "id": "0849aabd-4039-4b03-b7dd-2df9ef8cab8c",
   "prevIds": [
     "525cdd97-fd1d-4692-b499-e16c8bcb4ded"
   ],
@@ -27,6 +27,12 @@
     {
       "isRlsEnabled": false,
       "name": "daily_counts",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "download_totals",
       "entityType": "tables",
       "schema": "public"
     },
@@ -330,6 +336,45 @@
       "entityType": "columns",
       "schema": "public",
       "table": "daily_counts"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "version",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "download_totals"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "system",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "download_totals"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "total",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "download_totals"
     },
     {
       "type": "uuid",
@@ -1585,6 +1630,17 @@
       "entityType": "pks",
       "schema": "public",
       "table": "daily_counts"
+    },
+    {
+      "columns": [
+        "version",
+        "system"
+      ],
+      "nameExplicit": false,
+      "name": "download_totals_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "download_totals"
     },
     {
       "columns": [

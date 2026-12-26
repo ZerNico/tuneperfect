@@ -219,6 +219,17 @@ export const dailyCounts = p.pgTable(
   (table) => [p.primaryKey({ columns: [table.day, table.event, table.value, table.version] })],
 );
 
+/** GitHub only knows how often a file was downloaded in total: what it said last, to tell what's new. */
+export const downloadTotals = p.pgTable(
+  "download_totals",
+  {
+    version: p.text("version").notNull(),
+    system: p.text("system").notNull(),
+    total: p.integer("total").notNull(),
+  },
+  (table) => [p.primaryKey({ columns: [table.version, table.system] })],
+);
+
 /** One row per kind of error, however often it happens. */
 export const errorGroups = p.pgTable(
   "error_groups",

@@ -52,8 +52,13 @@ export const GameCountsSchema = v.object({
   ),
 }) satisfies v.GenericSchema<GameCounts>;
 
-/** Whole weeks, so the period before has the same weekdays. */
-export const OverviewDaysSchema = v.picklist([7, 28, 84, 364]);
+const day = v.pipe(v.string(), v.isoDate());
+
+export const OverviewSchema = v.pipe(
+  v.object({ from: day, to: day }),
+  v.check(({ from, to }) => from <= to, "Ends before it starts"),
+  v.check(({ from, to }) => Date.parse(to) - Date.parse(from) < 731 * 24 * 60 * 60 * 1000, "Two years at most"),
+);
 
 export const ErrorStatusSchema = v.picklist(["open", "fixed", "ignored"]);
 export type ErrorStatus = v.InferOutput<typeof ErrorStatusSchema>;

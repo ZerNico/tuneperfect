@@ -4,6 +4,7 @@ import { Cron } from "croner";
 import { env } from "../config/env";
 import { sendEmail } from "../lib/email";
 import { logger } from "../lib/logger";
+import { fetchDownloads } from "./downloads";
 import { telemetryService } from "./service";
 
 /** More than this in one email helps nobody, the page has them all. */
@@ -48,5 +49,16 @@ export function setupTelemetryJobs() {
       logger.error(error, "Failed to delete old errors");
     }
   });
+  const { GITHUB_REPO } = env;
+  if (GITHUB_REPO) {
+    const downloads = new Cron("5 * * * *", { protect: true }, async () => {
+      try {
+        await telemetryService.addDownloads(await fetchDownloads(GITHUB_REPO));
+      } catch (error) {
+        logger.warn(error, "Couldn't count downloads");
+      }
+    });
+    logger.info(`Download count scheduled: ${String(downloads.nextRun())}`);
+  }
   logger.info(`Error jobs scheduled: ${String(announce.nextRun())}, ${String(cleanUp.nextRun())}`);
 }

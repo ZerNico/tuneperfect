@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 
 import { COUNTS, type ErrorDescription, formatFrame, type GameCounts, type ReportFrame } from "@tuneperfect/telemetry";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import semver from "semver";
 
 import { env } from "../config/env";
 import { db, type DB } from "../lib/db";
-import { dailyCounts, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import { dailyCounts, downloadTotals, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import type { DownloadTotal } from "./downloads";
 import type { ErrorStatus } from "./models";
 
 export interface ErrorReport extends ErrorDescription {
@@ -23,7 +24,18 @@ const CHART_DAYS = 14;
 const LIST_LIMIT = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Only the API counts these, so it isn't in the list games may send. */
+const DOWNLOADS = "downloads";
+const TREND_OF: Record<string, string> = {
+  "game.start": "starts",
+  "songs.local": "songs",
+  "songs.online": "songs",
+  [DOWNLOADS]: "downloads",
+};
+
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+const addDays = (day: string, days: number) => isoDay(new Date(Date.parse(day) + days * DAY_MS));
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 
 /** This API's version, the way games write theirs. */
 export const apiVersion = semver.clean(env.VERSION) ?? env.VERSION;
@@ -67,24 +79,44 @@ export class TelemetryService {
       });
   }
 
-  /** The last `days` days, today included, next to as many before them. */
-  async overview(days: number, now = new Date()) {
-    const day = (ago: number) => isoDay(new Date(now.getTime() - ago * DAY_MS));
-    const from = day(days - 1);
+  /** The days from `from` to `to`, next to the same weekdays before them. */
+  async overview(from: string, to: string, now = new Date()) {
+    const days = daysBetween(from, to) + 1;
+    // Whole weeks back: a weekend is only comparable to a weekend.
+    const back = Math.ceil(days / 7) * 7;
     const total = sql<number>`sum(${dailyCounts.count})::int`;
-    const current = sql<boolean>`${dailyCounts.day} >= ${from}`;
-
-    const [outcomes, starts, [errors]] = await Promise.all([
+    const inRange = (start: string, end: string) => and(gte(dailyCounts.day, start), lte(dailyCounts.day, end));
+    const totals = (start: string, end: string) =>
       this.db
-        .select({ event: dailyCounts.event, value: dailyCounts.value, current, count: total })
+        .select({ event: dailyCounts.event, value: dailyCounts.value, count: total })
         .from(dailyCounts)
-        .where(and(gte(dailyCounts.day, day(2 * days - 1)), lte(dailyCounts.day, day(0))))
-        .groupBy(dailyCounts.event, dailyCounts.value, sql`3`),
+        .where(inRange(start, end))
+        .groupBy(dailyCounts.event, dailyCounts.value);
+    const [beforeFrom, beforeTo] = [addDays(from, -back), addDays(to, -back)];
+
+    const [current, before, trend, starts, released, [errors]] = await Promise.all([
+      totals(from, to),
+      totals(beforeFrom, beforeTo),
+      this.db
+        .select({ day: dailyCounts.day, event: dailyCounts.event, count: total })
+        .from(dailyCounts)
+        .where(
+          and(
+            or(inRange(from, to), inRange(beforeFrom, beforeTo)),
+            or(
+              and(eq(dailyCounts.event, "game.start"), eq(dailyCounts.value, "all")),
+              and(inArray(dailyCounts.event, ["songs.local", "songs.online"]), eq(dailyCounts.value, "worked")),
+              eq(dailyCounts.event, DOWNLOADS),
+            ),
+          ),
+        )
+        .groupBy(dailyCounts.day, dailyCounts.event),
       this.db
         .select({ version: dailyCounts.version, value: dailyCounts.value, count: total })
         .from(dailyCounts)
-        .where(and(eq(dailyCounts.event, "game.start"), gte(dailyCounts.day, from), lte(dailyCounts.day, day(0))))
+        .where(and(eq(dailyCounts.event, "game.start"), inRange(from, to)))
         .groupBy(dailyCounts.version, dailyCounts.value),
+      this.db.select({ version: releases.version, createdAt: releases.createdAt }).from(releases),
       this.db
         .select({
           new: sql<number>`(count(*) FILTER (WHERE ${errorGroups.returnedAt} IS NULL))::int`,
@@ -102,23 +134,33 @@ export class TelemetryService {
         ),
     ]);
 
-    const sum = (event: string, value: string, isCurrent: boolean) =>
-      outcomes.find((row) => row.event === event && row.value === value && row.current === isCurrent)?.count ?? 0;
+    const countOf = (rows: typeof current, event: string, value: string) =>
+      rows.find((row) => row.event === event && row.value === value)?.count ?? 0;
+    const outcomes = (rows: typeof current, event: string) => ({
+      worked: countOf(rows, event, "worked"),
+      failed: countOf(rows, event, "failed"),
+    });
     const startsOf = (version: string, value: string) =>
       starts.find((row) => row.version === version && row.value === value)?.count ?? 0;
 
+    const perDay = new Map<string, number>();
+    for (const row of trend) {
+      const key = `${row.day} ${TREND_OF[row.event]}`;
+      perDay.set(key, (perDay.get(key) ?? 0) + row.count);
+    }
+    const daily = (metric: string, start: string) =>
+      Array.from({ length: days }, (_, index) => perDay.get(`${addDays(start, index)} ${metric}`) ?? 0);
+    const trendOf = (metric: string) => ({ now: daily(metric, from), before: daily(metric, beforeFrom) });
+
     return {
-      from,
-      to: day(0),
       errors: { new: errors?.new ?? 0, returned: errors?.returned ?? 0 },
+      trends: { starts: trendOf("starts"), songs: trendOf("songs"), downloads: trendOf("downloads") },
+      releases: released
+        .map(({ version, createdAt }) => ({ version, day: isoDay(createdAt) }))
+        .filter(({ day }) => day >= from && day <= to),
       reliability: Object.entries(COUNTS)
         .filter(([, values]) => (values as readonly string[]).includes("worked"))
-        .map(([event]) => ({
-          event,
-          worked: sum(event, "worked", true),
-          failed: sum(event, "failed", true),
-          before: { worked: sum(event, "worked", false), failed: sum(event, "failed", false) },
-        })),
+        .map(([event]) => ({ event, ...outcomes(current, event), before: outcomes(before, event) })),
       versions: [...new Set(starts.map((row) => row.version))]
         .toSorted((a, b) => compareVersions(b, a))
         .map((version) => ({
@@ -126,7 +168,47 @@ export class TelemetryService {
           starts: startsOf(version, "all"),
           withError: startsOf(version, "with-error"),
         })),
+      /** The rest: how often each value of an event was counted. */
+      usage: Object.fromEntries(
+        Object.entries(COUNTS)
+          .filter(([event]) => event.startsWith("round.") || event.startsWith("game."))
+          .map(([event, values]) => [
+            event,
+            Object.fromEntries(values.map((value) => [value, countOf(current, event, value)])),
+          ]),
+      ),
     };
+  }
+
+  /** Counts the downloads since the last time, from GitHub's totals per version and system. */
+  async addDownloads(totals: DownloadTotal[], now = new Date()) {
+    if (totals.length === 0) return;
+    await this.db.transaction(async (tx) => {
+      const known = await tx.select().from(downloadTotals);
+      const last = new Map(known.map((row) => [`${row.version} ${row.system}`, row.total]));
+      const added = totals.flatMap(({ version, system, total }) => {
+        // The very first time, everything GitHub knows is from before.
+        const previous = known.length === 0 ? total : (last.get(`${version} ${system}`) ?? 0);
+        return total > previous
+          ? [{ day: isoDay(now), event: DOWNLOADS, value: system, version, count: total - previous }]
+          : [];
+      });
+      await tx
+        .insert(downloadTotals)
+        .values(totals)
+        .onConflictDoUpdate({
+          target: [downloadTotals.version, downloadTotals.system],
+          set: { total: sql`excluded.total` },
+        });
+      if (added.length === 0) return;
+      await tx
+        .insert(dailyCounts)
+        .values(added)
+        .onConflictDoUpdate({
+          target: [dailyCounts.day, dailyCounts.event, dailyCounts.value, dailyCounts.version],
+          set: { count: sql`${dailyCounts.count} + excluded.count` },
+        });
+    });
   }
 
   /** Counts an error, and opens it again when it was fixed in an earlier version. */

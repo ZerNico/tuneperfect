@@ -1,3 +1,5 @@
+import { SYSTEMS } from "./game";
+
 const OUTCOME = ["worked", "failed"] as const;
 
 /**
@@ -20,6 +22,29 @@ export const COUNTS = {
   "phones.stay": OUTCOME,
   "scores.upload": OUTCOME,
   "updates.install": OUTCOME,
+
+  // Once per song, when it starts.
+  "round.singers": ["1", "2", "3", "4"],
+  "round.microphones": ["wired", "phones", "both"],
+  "round.type": ["full", "medium", "short", "medley"],
+  "round.parts": ["solo", "duet"],
+  "round.view": ["classic", "scrolling"],
+  "round.difficulty": ["easy", "medium", "hard"],
+  "round.from": ["songs", "queue", "versus", "tic-tac-toe"],
+  /** How it ended. */
+  "round.end": ["finished", "left"],
+
+  // Once per start.
+  "game.system": SYSTEMS,
+  "game.language": ["en", "de"],
+  "game.effects": ["full", "reduced"],
+  "game.song-list": ["coverflow", "grid", "list"],
+  "game.microphones": ["0", "1", "2", "3", "4"],
+  "game.library": ["0", "1-99", "100-999", "1000-4999", "5000+"],
+  /** Songs since the game was opened. A start with six songs counts for 1, 3 and 5. */
+  "game.songs": ["1", "3", "5", "10", "20"],
+  /** Features used at least once since the game was opened. */
+  "game.feature": ["favorites", "playlist-import", "playlist-export", "song-request", "phone-remote", "usdb"],
 } as const;
 
 type Counts = typeof COUNTS;

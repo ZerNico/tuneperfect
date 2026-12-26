@@ -7,6 +7,13 @@ CREATE TABLE "daily_counts" (
 	CONSTRAINT "daily_counts_pkey" PRIMARY KEY("day","event","value","version")
 );
 --> statement-breakpoint
+CREATE TABLE "download_totals" (
+	"version" text,
+	"system" text,
+	"total" integer NOT NULL,
+	CONSTRAINT "download_totals_pkey" PRIMARY KEY("version","system")
+);
+--> statement-breakpoint
 CREATE TABLE "error_daily_counts" (
 	"group_id" uuid,
 	"day" date,

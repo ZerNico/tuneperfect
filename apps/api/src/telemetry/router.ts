@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { requireAdmin, requireUser } from "../auth/middleware";
 import { base } from "../base";
 import { getClientIp, rateLimitSubject, withinLimit } from "../lib/orpc/rate-limit";
-import { ErrorStatusSchema, GameCountsSchema, GameErrorSchema, OverviewDaysSchema } from "./models";
+import { ErrorStatusSchema, GameCountsSchema, GameErrorSchema, OverviewSchema } from "./models";
 import { telemetryService } from "./service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,9 +52,7 @@ export const telemetryRouter = os.router({
 const admin = base.use(requireUser).use(requireAdmin);
 
 export const adminRouter = os.router({
-  overview: admin
-    .input(v.object({ days: OverviewDaysSchema }))
-    .handler(({ input }) => telemetryService.overview(input.days)),
+  overview: admin.input(OverviewSchema).handler(({ input }) => telemetryService.overview(input.from, input.to)),
 
   errors: admin.handler(() => telemetryService.listErrors()),
 

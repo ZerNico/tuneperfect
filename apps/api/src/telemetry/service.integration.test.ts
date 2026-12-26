@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import { describePostgres } from "../../test/postgres";
-import { dailyCounts, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
+import { dailyCounts, downloadTotals, errorDailyCounts, errorGroups, releases, users } from "../lib/db/schema";
 import type { ErrorStatus } from "./models";
 import { type ErrorReport, MAX_NEW_GROUPS_PER_DAY, TelemetryService } from "./service";
 
@@ -29,6 +29,7 @@ describePostgres("errors in PostgreSQL", (db) => {
     await db.delete(errorGroups);
     await db.delete(releases);
     await db.delete(dailyCounts);
+    await db.delete(downloadTotals);
   });
 
   it("keeps one row for an error however often it happens", async () => {
@@ -136,7 +137,7 @@ describePostgres("errors in PostgreSQL", (db) => {
       ),
     );
     expect(await db.select().from(dailyCounts)).toHaveLength(2);
-    const { reliability } = await service.overview(7, now);
+    const { reliability } = await service.overview("2026-12-20", "2026-12-26", now);
     expect(reliability.find((row) => row.event === "songs.local")).toMatchObject({ worked: 60, failed: 20 });
   });
 
@@ -150,8 +151,7 @@ describePostgres("errors in PostgreSQL", (db) => {
     await add(14, "worked", 16);
     await add(-1, "worked", 32);
 
-    const { reliability, from, to } = await service.overview(7, now);
-    expect([from, to]).toEqual(["2026-12-20", "2026-12-26"]);
+    const { reliability } = await service.overview("2026-12-20", "2026-12-26", now);
     expect(reliability.find((row) => row.event === "phones.connect")).toEqual({
       event: "phones.connect",
       worked: 1,
@@ -161,13 +161,56 @@ describePostgres("errors in PostgreSQL", (db) => {
     expect(reliability.some((row) => row.event === "game.start")).toBe(false);
   });
 
+  it("lists every day of both periods, weekday by weekday", async () => {
+    const start = (days: number, count: number) =>
+      service.addCounts({ version: "0.8.0", counts: [{ event: "game.start", value: "all", count }] }, daysAgo(days));
+    await start(0, 1);
+    await start(2, 3);
+    // Three days, so the days before are a week earlier.
+    await start(7, 10);
+    await start(3, 50);
+    await service.addCounts(
+      {
+        version: "0.8.0",
+        counts: [
+          { event: "songs.local", value: "worked", count: 4 },
+          { event: "songs.online", value: "worked", count: 5 },
+          { event: "songs.online", value: "failed", count: 7 },
+          { event: "round.difficulty", value: "hard", count: 2 },
+        ],
+      },
+      now,
+    );
+    const { trends, usage } = await service.overview("2026-12-24", "2026-12-26", now);
+    expect(trends.starts).toEqual({ now: [3, 0, 1], before: [0, 0, 10] });
+    expect(trends.songs.now).toEqual([0, 0, 9]);
+    expect(usage["round.difficulty"]).toEqual({ easy: 0, medium: 0, hard: 2 });
+    expect(usage).not.toHaveProperty(["songs.local"]);
+  });
+
+  it("only counts downloads that are new", async () => {
+    const downloads = async () => (await service.overview("2026-12-26", "2026-12-26", now)).trends.downloads.now;
+    await service.addDownloads([{ version: "0.7.0", system: "windows", total: 500 }], now);
+    expect(await downloads()).toEqual([0]);
+    await service.addDownloads(
+      [
+        { version: "0.7.0", system: "windows", total: 503 },
+        { version: "0.8.0", system: "linux", total: 2 },
+      ],
+      now,
+    );
+    expect(await downloads()).toEqual([5]);
+    await service.addDownloads([{ version: "0.7.0", system: "windows", total: 503 }], now);
+    expect(await downloads()).toEqual([5]);
+  });
+
   it("counts starts per version, the newest first", async () => {
     const start = (version: string, value: string, count: number) =>
       service.addCounts({ version, counts: [{ event: "game.start", value, count }] }, now);
     await start("0.9.0", "all", 40);
     await start("0.10.0", "all", 20);
     await start("0.10.0", "with-error", 3);
-    expect((await service.overview(28, now)).versions).toEqual([
+    expect((await service.overview("2026-11-29", "2026-12-26", now)).versions).toEqual([
       { version: "0.10.0", starts: 20, withError: 3 },
       { version: "0.9.0", starts: 40, withError: 0 },
     ]);
@@ -181,7 +224,7 @@ describePostgres("errors in PostgreSQL", (db) => {
       .update(errorGroups)
       .set({ returnedAt: daysAgo(1) })
       .where(eq(errorGroups.name, "Back"));
-    expect((await service.overview(28, now)).errors).toEqual({ new: 1, returned: 1 });
+    expect((await service.overview("2026-11-29", "2026-12-26", now)).errors).toEqual({ new: 1, returned: 1 });
   });
 
   it("only takes versions that were released", async () => {
