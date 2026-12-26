@@ -20,7 +20,7 @@ function PrivacyPolicyComponent() {
       <div class="mb-14 flex flex-col items-start gap-4">
         <Tag>Legal</Tag>
         <h1 class="text-4xl font-bold md:text-6xl">Privacy Policy</h1>
-        <p class="text-white/50">Last updated: May 30th, 2026</p>
+        <p class="text-white/50">Last updated: December 26th, 2026</p>
       </div>
 
       <div class="space-y-12 leading-relaxed text-white/75">
@@ -124,9 +124,10 @@ function PrivacyPolicyComponent() {
         <section>
           <h2 class="mb-4 text-2xl font-bold text-white">4. Analytics with PostHog (Cookieless)</h2>
           <p>
-            We use PostHog, an open-source product analytics platform, in fully cookieless mode across our website,
-            companion app, and desktop game. PostHog Cloud EU (Frankfurt) is the data processor. We use this data to
-            understand aggregate usage patterns and improve our services.
+            We use PostHog, an open-source product analytics platform, in fully cookieless mode on our website, in the
+            companion app, and in versions of the desktop game before 0.8.0. Newer versions of the game don't use it.
+            PostHog Cloud EU (Frankfurt) is the data processor. We use this data to understand aggregate usage patterns
+            and improve our services.
           </p>
           <div class="mt-4 space-y-2">
             <p>
@@ -164,13 +165,14 @@ function PrivacyPolicyComponent() {
             <li>To analyze aggregate website traffic to improve our content and offerings.</li>
             <li>To understand which platforms (e.g., Windows, macOS, Linux) are most popular for downloads.</li>
             <li>To monitor the performance and stability of our website and apps.</li>
-            <li>To diagnose and fix bugs that occur in the website, companion app, or desktop game.</li>
+            <li>
+              To diagnose and fix bugs that occur in the website, companion app, or older versions of the desktop game.
+            </li>
           </ul>
           <p class="mt-4">
-            <strong>Legal basis:</strong> Because no information is stored on or read from your terminal device, Section
-            25(2) No. 2 TDDDG applies and consent is not required. For the processing of the resulting anonymous
-            aggregate data, we rely on our legitimate interest (Art. 6 para. 1 lit. f GDPR) in understanding usage and
-            improving our free open-source service. For more information, please refer to{" "}
+            <strong>Legal basis:</strong> We don't store anything on your device for this. For the processing of the
+            resulting anonymous aggregate data, we rely on our legitimate interest (Art. 6 para. 1 lit. f GDPR) in
+            understanding usage and improving our free open-source service. For more information, please refer to{" "}
             <a
               href="https://posthog.com/privacy"
               target="_blank"
@@ -184,22 +186,55 @@ function PrivacyPolicyComponent() {
         </section>
 
         <section>
-          <h2 class="mb-4 text-2xl font-bold text-white">4b. Backend Error Tracking</h2>
+          <h2 class="mb-4 text-2xl font-bold text-white">4b. Error Reports from the Desktop Game</h2>
           <p>
-            We also use PostHog (Cloud EU) to capture unhandled errors that occur in our API server, so we can detect
-            and fix bugs in our backend.
+            From version 0.8.0 on, the game asks you once whether it may share errors. It sends nothing before you
+            answer, and nothing if you decline. You can change your answer at any time in the settings under General.
+            Reports go to our own server and are not passed on to anyone.
+          </p>
+          <div class="mt-4 space-y-2">
+            <p>
+              <strong>What does a report contain?</strong>
+            </p>
+            <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
+              <li>The kind of error and the place in our source code where it happened.</li>
+              <li>The version of the game, your operating system, and the type of processor.</li>
+              <li>
+                No account, no name, no song, no file or folder names, no microphone names, no scores, and no ID that
+                would connect several reports.
+              </li>
+            </ul>
+          </div>
+          <p class="mt-4">
+            When the game shows an error screen, you can also send that one report yourself with "Send report". It
+            contains the error message as well. The screen shows you exactly what will be sent.
+          </p>
+          <p class="mt-4">
+            <strong>Storage:</strong> We only count how often an error happens per day. Errors that didn't happen for 90
+            days are deleted. Your IP address is not stored with a report. To prevent abuse, we count how many reports
+            come from an IP address and keep that number for up to one day.
+          </p>
+          <p class="mt-4">
+            <strong>Legal basis:</strong> Your consent (Art. 6 para. 1 lit. a GDPR and Section 25(1) TDDDG), which you
+            can withdraw at any time in the settings. For limiting the number of reports, our legitimate interest in the
+            security of our service (Art. 6 para. 1 lit. f GDPR).
+          </p>
+        </section>
+
+        <section>
+          <h2 class="mb-4 text-2xl font-bold text-white">4c. Errors on Our Server</h2>
+          <p>
+            When something goes wrong on our API server, we count it so we can find and fix the bug. This happens on our
+            own server.
           </p>
           <div class="mt-4 space-y-2">
             <p>
               <strong>What data do we collect?</strong>
             </p>
             <ul class="list-disc space-y-2 pl-6 marker:text-white/40">
-              <li>Error message, stack trace, request path, and timestamp.</li>
-              <li>
-                If you are signed in at the time of the error, your account ID is attached so we can investigate the
-                specific case. No other personal data (email, password, etc.) is sent.
-              </li>
-              <li>Your IP address is not stored alongside backend errors.</li>
+              <li>The kind of error, the place in our source code, the function that was called, and the day.</li>
+              <li>Neither your account ID nor your IP address is stored with it.</li>
+              <li>Errors that didn't happen for 90 days are deleted.</li>
             </ul>
           </div>
           <p class="mt-4">
